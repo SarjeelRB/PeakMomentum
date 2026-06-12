@@ -1,0 +1,190 @@
+﻿<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Focus Time Active | PeakMomentum</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;700;900&amp;family=Manrope:wght@400;600;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "on-primary": "#591700",
+                    "secondary-dim": "#f57870",
+                    "surface-dim": "#0e0e0e",
+                    "tertiary-fixed-dim": "#e190f1",
+                    "surface": "#0e0e0e",
+                    "on-surface-variant": "#adaaaa",
+                    "primary": "#ff906a",
+                    "on-primary-fixed-variant": "#551600",
+                    "surface-container-high": "#20201f",
+                    "on-primary-container": "#451000",
+                    "background": "#0e0e0e",
+                    "inverse-primary": "#ac3500",
+                    "error-dim": "#d7383b",
+                    "surface-variant": "#262626",
+                    "surface-bright": "#2c2c2c",
+                    "on-primary-fixed": "#000000",
+                    "on-secondary-fixed": "#6a0f12",
+                    "on-secondary-container": "#ffc1bc",
+                    "secondary-fixed": "#ffc3be",
+                    "inverse-on-surface": "#565555",
+                    "on-surface": "#ffffff",
+                    "primary-fixed": "#ff7949",
+                    "tertiary-fixed": "#ef9dff",
+                    "error-container": "#9f0519",
+                    "on-error-container": "#ffa8a3",
+                    "secondary-fixed-dim": "#ffafa9",
+                    "secondary-container": "#842322",
+                    "surface-tint": "#ff906a",
+                    "on-tertiary": "#68207b",
+                    "on-tertiary-fixed-variant": "#681f7a",
+                    "on-secondary": "#530006",
+                    "error": "#ff716c",
+                    "primary-fixed-dim": "#f7652f",
+                    "outline-variant": "#484847",
+                    "tertiary": "#f5b2ff",
+                    "secondary": "#fc7d75",
+                    "surface-container": "#1a1a1a",
+                    "surface-container-low": "#131313",
+                    "tertiary-dim": "#e190f1",
+                    "on-error": "#490006",
+                    "primary-dim": "#ff7442",
+                    "surface-container-lowest": "#000000",
+                    "primary-container": "#ff7949",
+                    "on-background": "#ffffff",
+                    "surface-container-highest": "#262626",
+                    "on-tertiary-fixed": "#400050",
+                    "inverse-surface": "#fcf9f8",
+                    "tertiary-container": "#ef9dff",
+                    "on-tertiary-container": "#5e1470",
+                    "outline": "#767575",
+                    "on-secondary-fixed-variant": "#912d2b"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.25rem",
+                    "lg": "0.5rem",
+                    "xl": "0.75rem",
+                    "full": "9999px"
+            },
+            "fontFamily": {
+                    "headline": ["Epilogue"],
+                    "body": ["Manrope"],
+                    "label": ["Manrope"]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .kinetic-monolith {
+            background: radial-gradient(circle at top left, #1a1a1a 0%, #0e0e0e 100%);
+        }
+        .blade-progress {
+            height: 8px;
+            background: #262626;
+            position: relative;
+            overflow: hidden;
+        }
+        .blade-progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ff906a 0%, #ff7949 100%);
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface font-body selection:bg-primary/30 antialiased overflow-hidden">
+<!-- Full Screen Overlay Container -->
+<main class="relative h-screen w-full kinetic-monolith flex flex-col items-center justify-center px-6 overflow-hidden">
+<!-- Background Accent Glow -->
+<div class="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/10 blur-[120px] rounded-full pointer-events-none"></div>
+<div class="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-tertiary/5 blur-[120px] rounded-full pointer-events-none"></div>
+<!-- The Kinetic Monolith Header -->
+<div class="w-full max-w-lg flex flex-col items-center text-center space-y-8">
+<!-- Oversized Lock Icon Unit -->
+<div class="relative group">
+<div class="absolute inset-0 bg-primary/20 blur-[40px] rounded-full scale-150 transition-transform group-hover:scale-110"></div>
+<div class="relative bg-surface-container-highest border border-outline-variant/15 w-32 h-32 flex items-center justify-center rounded-2xl shadow-2xl backdrop-blur-xl">
+<span class="material-symbols-outlined text-6xl text-primary" data-icon="lock" style="font-variation-settings: 'FILL' 1;">lock</span>
+</div>
+</div>
+<!-- Content Hierarchy -->
+<div class="space-y-4">
+<h1 class="font-headline font-black text-5xl md:text-7xl tracking-tighter text-on-surface uppercase leading-none italic">
+                    Focus Time <br/> <span class="text-primary">Active</span>
+</h1>
+<p class="font-body text-on-surface-variant text-lg max-w-sm mx-auto leading-relaxed">
+                    You cannot open Instagram during this period. Your momentum depends on this silence.
+                </p>
+</div>
+<!-- Stats Row: Bento Grid Style -->
+<div class="grid grid-cols-2 gap-4 w-full mt-8">
+<!-- Usage Card -->
+<div class="bg-surface-container-low p-6 rounded-xl flex flex-col items-start space-y-2 border border-outline-variant/10">
+<span class="font-label text-[10px] uppercase tracking-[0.2em] text-on-surface-variant">Session Usage</span>
+<div class="flex items-baseline space-x-1">
+<span class="font-headline font-bold text-3xl text-on-surface">12</span>
+<span class="font-label text-sm text-on-surface-variant lowercase">min</span>
+</div>
+<div class="w-full blade-progress rounded-full mt-2">
+<div class="blade-progress-fill w-[20%] rounded-full"></div>
+</div>
+</div>
+<!-- Opens Card -->
+<div class="bg-surface-container-low p-6 rounded-xl flex flex-col items-start space-y-2 border border-outline-variant/10">
+<span class="font-label text-[10px] uppercase tracking-[0.2em] text-on-surface-variant">App Opens</span>
+<div class="flex items-baseline space-x-1">
+<span class="font-headline font-bold text-3xl text-on-surface">0</span>
+<span class="font-label text-sm text-on-surface-variant lowercase">tries</span>
+</div>
+<div class="w-full blade-progress rounded-full mt-2">
+<div class="blade-progress-fill w-0 rounded-full"></div>
+</div>
+</div>
+</div>
+<!-- Action Area -->
+<div class="w-full space-y-6 pt-10">
+<button class="w-full py-5 bg-primary text-on-primary font-headline font-black text-xl tracking-widest uppercase rounded-lg shadow-[0_10px_40px_rgba(255,144,106,0.3)] active:scale-95 transition-all">
+                    GO TO HABITS
+                </button>
+<div class="flex items-center justify-center space-x-2 text-on-surface-variant/40">
+<span class="material-symbols-outlined text-sm" data-icon="timer">timer</span>
+<span class="font-label text-xs uppercase tracking-widest">Ending in 48:22</span>
+</div>
+</div>
+</div>
+<!-- Editorial Graphic Accents -->
+<div class="absolute bottom-12 left-12 hidden lg:block opacity-20">
+<span class="font-headline font-black text-8xl leading-none tracking-[20px] text-outline text-transparent" style="-webkit-text-stroke: 1px #484847;">
+                PEAK
+            </span>
+</div>
+<div class="absolute top-12 right-12 hidden lg:block opacity-20">
+<span class="font-headline font-black text-8xl leading-none tracking-[20px] text-outline text-transparent" style="-webkit-text-stroke: 1px #484847;">
+                FOCUS
+            </span>
+</div>
+<!-- Bottom Branding Bar (Not a Nav) -->
+<div class="absolute bottom-8 flex flex-col items-center space-y-2">
+<div class="flex items-center space-x-3">
+<span class="text-primary font-headline font-black italic tracking-tighter text-xl">PeakMomentum</span>
+<div class="h-4 w-[1px] bg-outline-variant"></div>
+<span class="font-label text-[10px] uppercase tracking-widest text-on-surface-variant">Internal Security V2.4</span>
+</div>
+</div>
+</main>
+<!-- Overlay Grain Texture (Subtle Premium Feel) -->
+<div class="fixed inset-0 pointer-events-none opacity-[0.03]" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuDi7034dB9mp09DQeXzHAYsa2r98GY0wy8-ibWrNsH7m6grTPHYivmtoizFfBzTKVpozkZSXVJYokX_Nabi09dYoGjf11Kjwap6alAIVJKso1yKsMM5JIrFAVzhurCcFLDKOPWYkgrX92Cdse_mS8vDZgSNpgY_gqMb_UEaKzPt-Z6SDjRVYRHJLDdsOYEMh432vInb8Ystb8BGAUtobhFQtIOe7ZabNAqJW89hqsoQdDUcbSMw3-fSTvvgKTwSQ3cQUqTm1wnNFoAU');"></div>
+</body></html>

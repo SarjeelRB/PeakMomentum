@@ -1,0 +1,277 @@
+﻿<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@700;800;900&amp;family=Manrope:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "on-tertiary": "#68207b",
+                    "tertiary-fixed-dim": "#e190f1",
+                    "secondary": "#fc7d75",
+                    "on-secondary": "#530006",
+                    "primary": "#ff906a",
+                    "inverse-surface": "#fcf9f8",
+                    "surface-container-lowest": "#000000",
+                    "inverse-on-surface": "#565555",
+                    "surface-container-low": "#131313",
+                    "on-primary-fixed-variant": "#551600",
+                    "outline": "#767575",
+                    "secondary-fixed": "#ffc3be",
+                    "tertiary-dim": "#e190f1",
+                    "on-primary-container": "#451000",
+                    "on-surface-variant": "#adaaaa",
+                    "surface-container-high": "#20201f",
+                    "tertiary-container": "#ef9dff",
+                    "surface-dim": "#0e0e0e",
+                    "surface-variant": "#262626",
+                    "surface-container": "#1a1a1a",
+                    "tertiary-fixed": "#ef9dff",
+                    "on-primary": "#591700",
+                    "on-secondary-fixed-variant": "#912d2b",
+                    "primary-fixed-dim": "#f7652f",
+                    "surface": "#0e0e0e",
+                    "on-tertiary-container": "#5e1470",
+                    "on-background": "#ffffff",
+                    "on-secondary-container": "#ffc1bc",
+                    "on-surface": "#ffffff",
+                    "error-container": "#9f0519",
+                    "on-error-container": "#ffa8a3",
+                    "secondary-dim": "#f57870",
+                    "error": "#ff716c",
+                    "surface-tint": "#ff906a",
+                    "error-dim": "#d7383b",
+                    "background": "#0e0e0e",
+                    "primary-fixed": "#ff7949",
+                    "on-secondary-fixed": "#6a0f12",
+                    "on-tertiary-fixed": "#400050",
+                    "surface-container-highest": "#262626",
+                    "tertiary": "#f5b2ff",
+                    "primary-container": "#ff7949",
+                    "inverse-primary": "#ac3500",
+                    "secondary-fixed-dim": "#ffafa9",
+                    "on-error": "#490006",
+                    "primary-dim": "#ff7442",
+                    "secondary-container": "#842322",
+                    "on-primary-fixed": "#000000",
+                    "on-tertiary-fixed-variant": "#681f7a",
+                    "surface-bright": "#2c2c2c",
+                    "outline-variant": "#484847"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.25rem",
+                    "lg": "0.5rem",
+                    "xl": "0.75rem",
+                    "full": "9999px"
+            },
+            "fontFamily": {
+                    "headline": ["Epilogue"],
+                    "body": ["Manrope"],
+                    "label": ["Manrope"]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        body {
+            background-color: #0e0e0e;
+            color: #ffffff;
+            font-family: 'Manrope', sans-serif;
+        }
+        .kinetic-monolith {
+            background: linear-gradient(145deg, #1a1a1a 0%, #0e0e0e 100%);
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-background min-h-screen pb-32">
+<!-- TopAppBar -->
+<header class="fixed top-0 w-full z-50 bg-[#0e0e0e]/80 backdrop-blur-xl shadow-[0_0_20px_rgba(255,144,106,0.08)]">
+<div class="flex justify-between items-center px-6 py-4 w-full">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-[#ff906a]" data-icon="bolt">bolt</span>
+<span class="font-['Epilogue'] tracking-tighter uppercase font-bold text-2xl font-black text-[#ff906a] tracking-[0.2em]">PEAKMOMENTUM</span>
+</div>
+<div class="w-10 h-10 rounded-full overflow-hidden border border-outline-variant/30">
+<img alt="User Profile" data-alt="Close-up portrait of a determined athlete in soft atmospheric dark lighting with orange rim light highlights" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDRyr5wFLMgYVLBst6sA_LpDUIe3A7nxztyU3axxxCyLgF1NYit_8WnxjPCJk_l_KmNWRf1CQv1Fw8ns-I8KF0IPmW3XZaRt7T2JC7Vp3CST-CehioDOoT3KoX5QgjHoktZlDOp7MtFRvkUoDuqiJNc0VWnthpZUv_VH7m2_Dg2wO4x4EBT5SZTnCO-Rhcl7ss9mrR40QTsUXFVBiEZ0-L6qPL1vK7iD77YzhwRdqJEmcfNycvyBxHgdYdixEE8pougtuoBwLpjblWc"/>
+</div>
+</div>
+</header>
+<main class="pt-24 px-6 max-w-2xl mx-auto">
+<!-- Hero Section -->
+<section class="mb-12">
+<h1 class="font-headline text-6xl md:text-8xl font-black tracking-tighter leading-[0.85] mb-4 text-on-surface">
+                Steady <br/>
+<span class="text-primary">progress.</span>
+</h1>
+<p class="font-body text-on-surface-variant text-lg tracking-tight">
+                You have 4 habits remaining for today.
+            </p>
+</section>
+<!-- Weekly Strip -->
+<section class="mb-12 bg-surface-container rounded-3xl p-6 shadow-sm">
+<div class="flex justify-between items-center">
+<div class="flex flex-col items-center gap-2">
+<span class="font-label text-[10px] uppercase tracking-widest text-on-surface-variant">Mon</span>
+<div class="w-10 h-10 rounded-full flex items-center justify-center bg-surface-container-highest text-on-surface border border-outline-variant/20">12</div>
+</div>
+<div class="flex flex-col items-center gap-2">
+<span class="font-label text-[10px] uppercase tracking-widest text-on-surface-variant">Tue</span>
+<div class="w-10 h-10 rounded-full flex items-center justify-center bg-primary text-on-primary font-bold shadow-[0_0_15px_rgba(255,144,106,0.3)]">13</div>
+</div>
+<div class="flex flex-col items-center gap-2">
+<span class="font-label text-[10px] uppercase tracking-widest text-on-surface-variant text-primary font-bold">Wed</span>
+<div class="w-12 h-12 rounded-full flex items-center justify-center bg-surface-container-highest text-primary border-2 border-primary font-black ring-4 ring-primary/10">14</div>
+</div>
+<div class="flex flex-col items-center gap-2">
+<span class="font-label text-[10px] uppercase tracking-widest text-on-surface-variant">Thu</span>
+<div class="w-10 h-10 rounded-full flex items-center justify-center bg-surface-container-highest text-on-surface-variant">15</div>
+</div>
+<div class="flex flex-col items-center gap-2">
+<span class="font-label text-[10px] uppercase tracking-widest text-on-surface-variant">Fri</span>
+<div class="w-10 h-10 rounded-full flex items-center justify-center bg-surface-container-highest text-on-surface-variant">16</div>
+</div>
+<div class="flex flex-col items-center gap-2">
+<span class="font-label text-[10px] uppercase tracking-widest text-on-surface-variant">Sat</span>
+<div class="w-10 h-10 rounded-full flex items-center justify-center bg-surface-container-highest text-on-surface-variant">17</div>
+</div>
+<div class="flex flex-col items-center gap-2">
+<span class="font-label text-[10px] uppercase tracking-widest text-on-surface-variant">Sun</span>
+<div class="w-10 h-10 rounded-full flex items-center justify-center bg-surface-container-highest text-on-surface-variant">18</div>
+</div>
+</div>
+</section>
+<!-- Habit Cards -->
+<div class="space-y-6">
+<!-- Habit Card 1 -->
+<div class="bg-surface-container rounded-[2rem] p-8 relative overflow-hidden group hover:bg-surface-container-high transition-all duration-300">
+<div class="flex justify-between items-start mb-8">
+<div>
+<div class="flex items-center gap-2 mb-1">
+<span class="text-xs font-label uppercase tracking-[0.2em] text-primary font-bold">Productivity</span>
+<span class="text-sm">🔥 12</span>
+</div>
+<h3 class="font-headline text-3xl font-bold tracking-tight">Deep Work session</h3>
+<p class="font-body text-on-surface-variant mt-1">Goal: 60 mins focus</p>
+</div>
+<button class="w-12 h-12 rounded-2xl bg-surface-variant flex items-center justify-center active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-primary" data-icon="play_arrow" data-weight="fill">play_arrow</span>
+</button>
+</div>
+<!-- Progress Blade -->
+<div class="w-full h-2 bg-surface-variant rounded-full overflow-hidden mb-6">
+<div class="h-full w-3/4 bg-gradient-to-r from-primary to-secondary shadow-[0_0_10px_rgba(255,144,106,0.4)]"></div>
+</div>
+<div class="flex gap-2">
+<div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary">
+<span class="material-symbols-outlined text-sm" data-icon="check">check</span>
+</div>
+<div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary">
+<span class="material-symbols-outlined text-sm" data-icon="check">check</span>
+</div>
+<div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary">
+<span class="material-symbols-outlined text-sm" data-icon="check">check</span>
+</div>
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+</div>
+</div>
+<!-- Habit Card 2 -->
+<div class="bg-surface-container rounded-[2rem] p-8 relative overflow-hidden group hover:bg-surface-container-high transition-all duration-300">
+<div class="flex justify-between items-start mb-8">
+<div>
+<div class="flex items-center gap-2 mb-1">
+<span class="text-xs font-label uppercase tracking-[0.2em] text-tertiary font-bold">Wellness</span>
+<span class="text-sm">🔥 45</span>
+</div>
+<h3 class="font-headline text-3xl font-bold tracking-tight">Hydrate well</h3>
+<p class="font-body text-on-surface-variant mt-1">Goal: 2.5 Liters</p>
+</div>
+<button class="w-12 h-12 rounded-2xl bg-surface-variant flex items-center justify-center active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-primary" data-icon="add">add</span>
+</button>
+</div>
+<div class="flex gap-2">
+<div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-on-primary">
+<span class="material-symbols-outlined text-sm" data-icon="check">check</span>
+</div>
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+</div>
+</div>
+<!-- Habit Card 3 -->
+<div class="bg-surface-container rounded-[2rem] p-8 relative overflow-hidden group hover:bg-surface-container-high transition-all duration-300">
+<div class="flex justify-between items-start mb-8">
+<div>
+<div class="flex items-center gap-2 mb-1">
+<span class="text-xs font-label uppercase tracking-[0.2em] text-secondary font-bold">Mindset</span>
+<span class="text-sm">🔥 7</span>
+</div>
+<h3 class="font-headline text-3xl font-bold tracking-tight">Evening Reading</h3>
+<p class="font-body text-on-surface-variant mt-1">Goal: 20 Pages</p>
+</div>
+<button class="w-12 h-12 rounded-2xl bg-surface-variant flex items-center justify-center active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-primary" data-icon="check">check</span>
+</button>
+</div>
+<div class="flex gap-2">
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+<div class="w-8 h-8 rounded-full bg-surface-variant"></div>
+</div>
+</div>
+</div>
+</main>
+<!-- FAB -->
+<button class="fixed bottom-28 right-6 w-16 h-16 rounded-2xl bg-primary text-on-primary shadow-[0_10px_30px_rgba(255,144,106,0.4)] flex items-center justify-center active:scale-95 transition-all z-40">
+<span class="material-symbols-outlined text-3xl font-bold" data-icon="add">add</span>
+</button>
+<!-- BottomNavBar -->
+<nav class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 pb-8 pt-4 bg-[#1a1a1a]/90 backdrop-blur-2xl rounded-t-[32px] shadow-[0_-10px_40px_rgba(0,0,0,0.5)]">
+<a class="flex flex-col items-center justify-center text-[#ff906a] bg-[#262626] rounded-xl px-4 py-2 shadow-[0_0_15px_rgba(255,144,106,0.12)] active:scale-90 duration-300" href="#">
+<span class="material-symbols-outlined mb-1" data-icon="Event_Repeat" data-weight="fill">event_repeat</span>
+<span class="font-['Manrope'] text-[10px] uppercase tracking-widest font-semibold">Habits</span>
+</a>
+<a class="flex flex-col items-center justify-center text-[#adaaaa] px-4 py-2 hover:bg-[#262626] hover:text-white transition-all active:scale-90 duration-300" href="#">
+<span class="material-symbols-outlined mb-1" data-icon="Insights">insights</span>
+<span class="font-['Manrope'] text-[10px] uppercase tracking-widest font-semibold">Progress</span>
+</a>
+<a class="flex flex-col items-center justify-center text-[#adaaaa] px-4 py-2 hover:bg-[#262626] hover:text-white transition-all active:scale-90 duration-300" href="#">
+<span class="material-symbols-outlined mb-1" data-icon="Security">security</span>
+<span class="font-['Manrope'] text-[10px] uppercase tracking-widest font-semibold">Shield</span>
+</a>
+<a class="flex flex-col items-center justify-center text-[#adaaaa] px-4 py-2 hover:bg-[#262626] hover:text-white transition-all active:scale-90 duration-300" href="#">
+<span class="material-symbols-outlined mb-1" data-icon="Assessment">assessment</span>
+<span class="font-['Manrope'] text-[10px] uppercase tracking-widest font-semibold">Report</span>
+</a>
+<a class="flex flex-col items-center justify-center text-[#adaaaa] px-4 py-2 hover:bg-[#262626] hover:text-white transition-all active:scale-90 duration-300" href="#">
+<span class="material-symbols-outlined mb-1" data-icon="Settings">settings</span>
+<span class="font-['Manrope'] text-[10px] uppercase tracking-widest font-semibold">Settings</span>
+</a>
+</nav>
+</body></html>

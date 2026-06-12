@@ -1,0 +1,274 @@
+﻿<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Settings | PeakMomentum</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@700;800;900&amp;family=Manrope:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container-lowest": "#000000",
+            "on-primary-fixed-variant": "#551600",
+            "tertiary-fixed-dim": "#e190f1",
+            "on-primary": "#591700",
+            "primary-fixed": "#ff7949",
+            "outline-variant": "#484847",
+            "on-secondary-fixed": "#6a0f12",
+            "surface": "#0e0e0e",
+            "primary": "#ff906a",
+            "inverse-on-surface": "#565555",
+            "secondary-fixed": "#ffc3be",
+            "error": "#ff716c",
+            "surface-bright": "#2c2c2c",
+            "on-tertiary-container": "#5e1470",
+            "tertiary": "#f5b2ff",
+            "surface-container-low": "#131313",
+            "on-background": "#ffffff",
+            "inverse-surface": "#fcf9f8",
+            "tertiary-fixed": "#ef9dff",
+            "surface-container-highest": "#262626",
+            "surface-container": "#1a1a1a",
+            "on-primary-fixed": "#000000",
+            "inverse-primary": "#ac3500",
+            "secondary-fixed-dim": "#ffafa9",
+            "primary-dim": "#ff7442",
+            "on-surface-variant": "#adaaaa",
+            "secondary-dim": "#f57870",
+            "on-secondary-container": "#ffc1bc",
+            "on-error": "#490006",
+            "on-tertiary-fixed-variant": "#681f7a",
+            "primary-fixed-dim": "#f7652f",
+            "on-secondary": "#530006",
+            "error-container": "#9f0519",
+            "error-dim": "#d7383b",
+            "secondary-container": "#842322",
+            "on-primary-container": "#451000",
+            "surface-container-high": "#20201f",
+            "on-tertiary-fixed": "#400050",
+            "primary-container": "#ff7949",
+            "on-secondary-fixed-variant": "#912d2b",
+            "on-error-container": "#ffa8a3",
+            "surface-variant": "#262626",
+            "on-surface": "#ffffff",
+            "background": "#0e0e0e",
+            "surface-dim": "#0e0e0e",
+            "outline": "#767575",
+            "tertiary-container": "#ef9dff",
+            "on-tertiary": "#68207b",
+            "surface-tint": "#ff906a",
+            "tertiary-dim": "#e190f1",
+            "secondary": "#fc7d75"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "fontFamily": {
+            "headline": ["Epilogue"],
+            "body": ["Manrope"],
+            "label": ["Manrope"]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+    .scrollbar-hide::-webkit-scrollbar {
+      display: none;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-surface text-on-surface font-body antialiased scrollbar-hide">
+<!-- TopAppBar Navigation Shell -->
+<header class="fixed top-0 w-full z-50 bg-[#0e0e0e]/80 backdrop-blur-xl flex items-center justify-between px-6 py-4 w-full">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[#ff906a]" data-icon="bolt">bolt</span>
+<span class="font-['Epilogue'] font-black uppercase tracking-widest text-[#ff906a] text-xl">PeakMomentum</span>
+</div>
+<div class="md:hidden">
+<div class="w-10 h-10 rounded-full bg-surface-container flex items-center justify-center">
+<span class="material-symbols-outlined text-on-surface-variant" data-icon="account_circle">account_circle</span>
+</div>
+</div>
+</header>
+<!-- Main Canvas -->
+<main class="pt-24 pb-32 px-6 max-w-lg mx-auto">
+<!-- Header Title -->
+<section class="mb-10">
+<h1 class="font-headline font-bold text-5xl tracking-tighter text-on-background mb-2">Settings</h1>
+<p class="text-on-surface-variant font-medium">Customize your focus environment</p>
+</section>
+<!-- Settings Groups -->
+<div class="space-y-12">
+<!-- GENERAL SECTION -->
+<section>
+<h2 class="font-label font-extrabold text-[10px] uppercase tracking-[0.2em] text-on-surface-variant mb-6 flex items-center gap-2">
+<span class="w-2 h-[2px] bg-primary"></span> GENERAL
+        </h2>
+<div class="space-y-2">
+<!-- Toggle Row ON -->
+<div class="flex items-center justify-between p-4 bg-surface-container rounded-xl">
+<span class="font-medium text-on-surface">Start week from Sunday</span>
+<div class="relative inline-flex items-center cursor-pointer">
+<div class="w-11 h-6 bg-primary rounded-full transition-colors"></div>
+<div class="absolute left-6 top-1 bg-on-primary w-4 h-4 rounded-full transition-transform"></div>
+</div>
+</div>
+<!-- Toggle Row OFF -->
+<div class="flex items-center justify-between p-4 bg-surface-container rounded-xl">
+<span class="font-medium text-on-surface">Use 24hr clock</span>
+<div class="relative inline-flex items-center cursor-pointer">
+<div class="w-11 h-6 bg-surface-container-highest rounded-full transition-colors"></div>
+<div class="absolute left-1 top-1 bg-on-surface-variant w-4 h-4 rounded-full transition-transform"></div>
+</div>
+</div>
+<!-- Action Row -->
+<div class="flex items-center justify-between p-4 bg-surface-container rounded-xl active:bg-surface-container-highest transition-colors">
+<span class="font-medium text-on-surface">Language</span>
+<div class="flex items-center gap-2 text-on-surface-variant">
+<span class="text-sm">English</span>
+<span class="material-symbols-outlined text-lg" data-icon="chevron_right">chevron_right</span>
+</div>
+</div>
+<!-- Action Row -->
+<div class="flex items-center justify-between p-4 bg-surface-container rounded-xl active:bg-surface-container-highest transition-colors">
+<span class="font-medium text-on-surface">Notifications</span>
+<span class="material-symbols-outlined text-on-surface-variant text-lg" data-icon="chevron_right">chevron_right</span>
+</div>
+</div>
+</section>
+<!-- APPEARANCE SECTION -->
+<section>
+<h2 class="font-label font-extrabold text-[10px] uppercase tracking-[0.2em] text-on-surface-variant mb-6 flex items-center gap-2">
+<span class="w-2 h-[2px] bg-primary"></span> APPEARANCE
+        </h2>
+<div class="grid grid-cols-1 gap-2">
+<div class="flex items-center justify-between p-4 bg-surface-container rounded-xl active:bg-surface-container-highest transition-colors">
+<span class="font-medium text-on-surface">Theme</span>
+<div class="flex items-center gap-2 text-on-surface-variant">
+<span class="text-sm">Dark</span>
+<span class="material-symbols-outlined text-lg" data-icon="chevron_right">chevron_right</span>
+</div>
+</div>
+<div class="flex items-center justify-between p-4 bg-surface-container rounded-xl active:bg-surface-container-highest transition-colors">
+<span class="font-medium text-on-surface">App Icon</span>
+<span class="material-symbols-outlined text-on-surface-variant text-lg" data-icon="chevron_right">chevron_right</span>
+</div>
+</div>
+</section>
+<!-- SHIELD SECTION -->
+<section>
+<div class="bg-primary/5 rounded-2xl p-6 border border-primary/10">
+<h2 class="font-label font-extrabold text-[10px] uppercase tracking-[0.2em] text-primary mb-6 flex items-center gap-2">
+<span class="material-symbols-outlined text-xs" data-icon="shield" style="font-variation-settings: 'FILL' 1;">shield</span> SHIELD
+          </h2>
+<div class="space-y-4">
+<div class="flex items-center justify-between group">
+<div>
+<p class="font-bold text-on-surface">Default open delay</p>
+<p class="text-xs text-on-surface-variant">Time before shield unlocks</p>
+</div>
+<div class="flex items-center gap-2 text-primary font-bold">
+<span>10 sec</span>
+<span class="material-symbols-outlined text-lg" data-icon="arrow_forward_ios">arrow_forward_ios</span>
+</div>
+</div>
+<div class="w-full h-[1px] bg-outline-variant/10"></div>
+<div class="flex items-center justify-between group">
+<div>
+<p class="font-bold text-on-surface">Default session limit</p>
+<p class="text-xs text-on-surface-variant">Max usage per session</p>
+</div>
+<div class="flex items-center gap-2 text-primary font-bold">
+<span>5 min</span>
+<span class="material-symbols-outlined text-lg" data-icon="arrow_forward_ios">arrow_forward_ios</span>
+</div>
+</div>
+<div class="w-full h-[1px] bg-outline-variant/10"></div>
+<div class="flex items-center justify-between group">
+<p class="font-bold text-on-surface">Focus Time Schedule</p>
+<span class="material-symbols-outlined text-primary text-lg" data-icon="arrow_forward_ios">arrow_forward_ios</span>
+</div>
+</div>
+</div>
+</section>
+<!-- DATA SECTION -->
+<section>
+<h2 class="font-label font-extrabold text-[10px] uppercase tracking-[0.2em] text-on-surface-variant mb-6 flex items-center gap-2">
+<span class="w-2 h-[2px] bg-primary"></span> DATA
+        </h2>
+<div class="space-y-2">
+<div class="flex items-center justify-between p-4 bg-surface-container rounded-xl active:bg-surface-container-highest transition-colors">
+<span class="font-medium text-on-surface">Export my data</span>
+<span class="material-symbols-outlined text-on-surface-variant text-lg" data-icon="download">download</span>
+</div>
+<div class="flex items-center justify-between p-4 bg-error-container/10 rounded-xl active:bg-error-container/20 transition-colors border border-error/10">
+<span class="font-bold text-error">Reset all data</span>
+<span class="material-symbols-outlined text-error text-lg" data-icon="delete">delete</span>
+</div>
+</div>
+</section>
+<!-- ABOUT SECTION -->
+<section class="pb-10">
+<h2 class="font-label font-extrabold text-[10px] uppercase tracking-[0.2em] text-on-surface-variant mb-6 flex items-center gap-2">
+<span class="w-2 h-[2px] bg-primary"></span> ABOUT
+        </h2>
+<div class="space-y-2">
+<div class="flex items-center justify-between p-4 bg-surface-container rounded-xl">
+<span class="font-medium text-on-surface">Version</span>
+<span class="text-sm font-bold text-on-surface-variant">1.0.0</span>
+</div>
+<div class="flex items-center justify-between p-4 bg-surface-container rounded-xl active:bg-surface-container-highest transition-colors">
+<span class="font-medium text-on-surface">Privacy Policy</span>
+<span class="material-symbols-outlined text-on-surface-variant text-lg" data-icon="open_in_new">open_in_new</span>
+</div>
+<div class="flex items-center justify-between p-4 bg-surface-container rounded-xl active:bg-surface-container-highest transition-colors">
+<span class="font-medium text-on-surface">Rate PeakMomentum</span>
+<span class="material-symbols-outlined text-on-surface-variant text-lg" data-icon="star">star</span>
+</div>
+</div>
+</section>
+</div>
+</main>
+<!-- BottomNavBar Shell -->
+<nav class="fixed bottom-0 left-0 w-full flex justify-around items-center px-4 pt-2 pb-8 bg-[#1a1a1a]/90 backdrop-blur-2xl border-t border-[#484847]/15 shadow-[0_-8px_40px_rgba(255,144,106,0.08)] rounded-t-2xl z-50">
+<div class="flex flex-col items-center justify-center text-[#adaaaa] hover:bg-[#262626] transition-all active:scale-90 px-3 py-1">
+<span class="material-symbols-outlined" data-icon="event_repeat">event_repeat</span>
+<span class="font-['Manrope'] text-[10px] font-bold uppercase tracking-wider">Habits</span>
+</div>
+<div class="flex flex-col items-center justify-center text-[#adaaaa] hover:bg-[#262626] transition-all active:scale-90 px-3 py-1">
+<span class="material-symbols-outlined" data-icon="query_stats">query_stats</span>
+<span class="font-['Manrope'] text-[10px] font-bold uppercase tracking-wider">Progress</span>
+</div>
+<div class="flex flex-col items-center justify-center text-[#adaaaa] hover:bg-[#262626] transition-all active:scale-90 px-3 py-1">
+<span class="material-symbols-outlined" data-icon="shield">shield</span>
+<span class="font-['Manrope'] text-[10px] font-bold uppercase tracking-wider">Shield</span>
+</div>
+<div class="flex flex-col items-center justify-center text-[#adaaaa] hover:bg-[#262626] transition-all active:scale-90 px-3 py-1">
+<span class="material-symbols-outlined" data-icon="analytics">analytics</span>
+<span class="font-['Manrope'] text-[10px] font-bold uppercase tracking-wider">Report</span>
+</div>
+<!-- ACTIVE STATE: Settings -->
+<div class="flex flex-col items-center justify-center text-[#ff906a] bg-[#ff906a]/10 rounded-xl px-3 py-1 active:scale-90 transition-all duration-200">
+<span class="material-symbols-outlined" data-icon="settings" style="font-variation-settings: 'FILL' 1;">settings</span>
+<span class="font-['Manrope'] text-[10px] font-bold uppercase tracking-wider">Settings</span>
+</div>
+</nav>
+</body></html>

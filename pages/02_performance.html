@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+<title>PeakMomentum – Performance</title>
+<link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@700;800;900&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0e0e0e;color:#fff;font-family:'Manrope',sans-serif;min-height:100dvh}
+.ms{font-family:'Material Symbols Outlined';font-size:22px;line-height:1;vertical-align:middle}
+.card{background:#1a1a1a;border-radius:24px;padding:20px}
+.stat-card{background:#1a1a1a;border-radius:20px;padding:18px;flex:1}
+.heat-cell{border-radius:5px;aspect-ratio:1;cursor:pointer;transition:transform .1s}
+.heat-cell:hover{transform:scale(1.2)}
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:space-around;align-items:center;padding:10px 10px 24px;background:rgba(19,19,19,0.95);backdrop-filter:blur(24px);border-top:1px solid #262626;z-index:50}
+.nav-btn{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:none;color:#adaaaa;font-family:Manrope;font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;padding:6px 12px;border-radius:12px;transition:all .2s}
+.nav-btn.active{color:#ff906a;background:rgba(255,144,106,0.1)}
+.nav-btn .ms{font-size:22px}
+.tab{padding:8px 20px;border-radius:10px;border:none;font-family:Manrope;font-size:13px;font-weight:700;cursor:pointer;transition:all .2s;color:#adaaaa;background:transparent}
+.tab.active{background:#262626;color:#ff906a}
+.blade{height:8px;border-radius:99px;background:#262626;overflow:hidden}
+.blade-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#ff906a,#fc7d75)}
+header{position:sticky;top:0;z-index:30;background:rgba(14,14,14,0.92);backdrop-filter:blur(20px);padding:16px 20px 12px;border-bottom:1px solid #1a1a1a}
+</style>
+</head>
+<body>
+
+<header>
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <div>
+      <div style="font-family:Epilogue;font-weight:900;font-size:13px;color:#ff906a;letter-spacing:.2em">PEAKMOMENTUM</div>
+      <div style="font-size:11px;color:#adaaaa;margin-top:2px">Performance Analysis · Apr 2025</div>
+    </div>
+    <button style="background:#1a1a1a;border:none;width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:#adaaaa">
+      <span class="ms">share</span>
+    </button>
+  </div>
+</header>
+
+<main style="padding:20px 20px 140px">
+
+  <!-- HERO TITLE -->
+  <div style="margin-bottom:24px">
+    <div style="font-family:Epilogue;font-size:48px;font-weight:900;letter-spacing:-2px;line-height:1.05">Momentum</div>
+    <div style="font-size:12px;color:#adaaaa;margin-top:6px;font-weight:600;text-transform:uppercase;letter-spacing:.15em">Kinetic density · Oct 2023</div>
+  </div>
+
+  <!-- TABS -->
+  <div style="display:flex;gap:4px;background:#131313;padding:4px;border-radius:14px;width:fit-content;margin-bottom:24px">
+    <button class="tab active" id="tab-heatmap" onclick="switchTab('heatmap')">Heatmap</button>
+    <button class="tab" id="tab-stats" onclick="switchTab('stats')">Stats</button>
+  </div>
+
+  <!-- HEATMAP VIEW -->
+  <div id="view-heatmap">
+    <!-- Heatmap Card -->
+    <div class="card" style="margin-bottom:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+        <div>
+          <div style="font-family:Epilogue;font-size:18px;font-weight:800">Activity Density</div>
+          <div style="font-size:11px;color:#adaaaa;margin-top:2px">Monthly Consistency Grid</div>
+        </div>
+        <div style="display:flex;gap:4px;align-items:center">
+          <span style="font-size:10px;color:#adaaaa;font-weight:700">LESS</span>
+          <div style="width:10px;height:10px;border-radius:3px;background:#262626"></div>
+          <div style="width:10px;height:10px;border-radius:3px;background:rgba(255,144,106,0.3)"></div>
+          <div style="width:10px;height:10px;border-radius:3px;background:rgba(255,144,106,0.6)"></div>
+          <div style="width:10px;height:10px;border-radius:3px;background:#ff906a"></div>
+          <span style="font-size:10px;color:#adaaaa;font-weight:700">MORE</span>
+        </div>
+      </div>
+      <!-- Day labels -->
+      <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:8px">
+        <div style="text-align:center;font-size:9px;font-weight:700;color:#adaaaa">MON</div>
+        <div style="text-align:center;font-size:9px;font-weight:700;color:#adaaaa">TUE</div>
+        <div style="text-align:center;font-size:9px;font-weight:700;color:#adaaaa">WED</div>
+        <div style="text-align:center;font-size:9px;font-weight:700;color:#adaaaa">THU</div>
+        <div style="text-align:center;font-size:9px;font-weight:700;color:#adaaaa">FRI</div>
+        <div style="text-align:center;font-size:9px;font-weight:700;color:#adaaaa">SAT</div>
+        <div style="text-align:center;font-size:9px;font-weight:700;color:#adaaaa">SUN</div>
+      </div>
+      <!-- Heatmap grid -->
+      <div id="heatmap-grid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px"></div>
+    </div>
+
+    <!-- Summary cards -->
+    <div style="display:flex;gap:10px;margin-bottom:16px">
+      <div class="stat-card" style="text-align:center">
+        <div style="font-size:10px;font-weight:700;color:#adaaaa;text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px">Monthly</div>
+        <div style="font-family:Epilogue;font-size:36px;font-weight:900;color:#ff906a;letter-spacing:-2px">84<span style="font-size:16px">%</span></div>
+        <div style="font-size:11px;color:#adaaaa;margin-top:4px">Completion</div>
+      </div>
+      <div class="stat-card" style="text-align:center">
+        <div style="font-size:10px;font-weight:700;color:#adaaaa;text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px">Best Streak</div>
+        <div style="font-family:Epilogue;font-size:36px;font-weight:900;color:#fc7d75;letter-spacing:-2px">12</div>
+        <div style="font-size:11px;color:#adaaaa;margin-top:4px">Days +3 last mo.</div>
+      </div>
+    </div>
+
+    <!-- Focus Hours -->
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px">
+        <div>
+          <div style="font-size:11px;font-weight:700;color:#adaaaa;text-transform:uppercase;letter-spacing:.1em;margin-bottom:4px">Focus Hours</div>
+          <div style="font-size:12px;color:#adaaaa">Your deep focus sessions increased significantly this cycle.</div>
+        </div>
+        <div style="font-family:Epilogue;font-size:32px;font-weight:900;color:#ff906a;letter-spacing:-1px;text-align:right">142.5<span style="font-size:14px;color:#adaaaa"> h</span></div>
+      </div>
+      <div class="blade"><div class="blade-fill" style="width:89%"></div></div>
+      <div style="display:flex;justify-content:space-between;margin-top:8px">
+        <span style="font-size:11px;color:#ff906a;font-weight:700">Active Production</span>
+        <span style="font-size:11px;color:#adaaaa">Goal: 160h</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- STATS VIEW -->
+  <div id="view-stats" style="display:none">
+    <div style="display:flex;flex-direction:column;gap:14px">
+
+      <div class="card">
+        <div style="font-family:Epilogue;font-size:16px;font-weight:800;margin-bottom:16px">Category Breakdown</div>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div>
+            <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+              <span style="font-size:13px;font-weight:600;color:#ff906a">Productivity</span>
+              <span style="font-size:13px;font-weight:700">92%</span>
+            </div>
+            <div class="blade"><div class="blade-fill" style="width:92%"></div></div>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+              <span style="font-size:13px;font-weight:600;color:#f5b2ff">Wellness</span>
+              <span style="font-size:13px;font-weight:700">78%</span>
+            </div>
+            <div class="blade"><div class="blade-fill" style="width:78%;background:linear-gradient(90deg,#f5b2ff,#fc7d75)"></div></div>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+              <span style="font-size:13px;font-weight:600;color:#fc7d75">Mindset</span>
+              <span style="font-size:13px;font-weight:700">65%</span>
+            </div>
+            <div class="blade"><div class="blade-fill" style="width:65%;background:linear-gradient(90deg,#fc7d75,#ff906a)"></div></div>
+          </div>
+          <div>
+            <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+              <span style="font-size:13px;font-weight:600;color:#ff906a">Fitness</span>
+              <span style="font-size:13px;font-weight:700">88%</span>
+            </div>
+            <div class="blade"><div class="blade-fill" style="width:88%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:10px">
+        <div class="stat-card" style="text-align:center">
+          <span class="ms" style="color:#ff906a;font-size:28px">bolt</span>
+          <div style="font-family:Epilogue;font-size:30px;font-weight:900;color:#ff906a;letter-spacing:-1px;margin-top:4px">94<span style="font-size:14px">%</span></div>
+          <div style="font-size:10px;color:#adaaaa;font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin-top:4px">Focus Score</div>
+        </div>
+        <div class="stat-card" style="text-align:center">
+          <span class="ms" style="color:#f5b2ff;font-size:28px">military_tech</span>
+          <div style="font-family:Epilogue;font-size:30px;font-weight:900;color:#f5b2ff;letter-spacing:-1px;margin-top:4px">Top<br/><span style="font-size:20px">1%</span></div>
+          <div style="font-size:10px;color:#adaaaa;font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin-top:4px">Global Rank</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="font-family:Epilogue;font-size:16px;font-weight:800;margin-bottom:4px">Consistency Score</div>
+        <div style="font-size:12px;color:#adaaaa;margin-bottom:16px">Elite state achieved this month</div>
+        <div style="display:flex;align-items:baseline;gap:8px">
+          <div style="font-family:Epilogue;font-size:56px;font-weight:900;color:#ff906a;letter-spacing:-3px">9.4</div>
+          <div style="font-size:16px;color:#adaaaa">/10</div>
+          <div style="background:rgba(255,144,106,0.15);color:#ff906a;border-radius:8px;padding:4px 10px;font-size:11px;font-weight:700;margin-left:8px">ELITE</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</main>
+
+<nav class="bottom-nav">
+  <button class="nav-btn" onclick="window.location.href='01_habits.html'"><span class="ms">event_repeat</span>Habits</button>
+  <button class="nav-btn active" onclick="window.location.href='02_performance.html'"><span class="ms">insights</span>Stats</button>
+  <button class="nav-btn" onclick="window.location.href='03_focus.html'"><span class="ms">timer</span>Focus</button>
+  <button class="nav-btn" onclick="window.location.href='04_shield.html'"><span class="ms">security</span>Shield</button>
+  <button class="nav-btn" onclick="window.location.href='10_settings.html'"><span class="ms">settings</span>More</button>
+</nav>
+
+<script>
+// Generate heatmap
+const grid = document.getElementById('heatmap-grid');
+const levels = [0,0,1,2,3,3,2,1,3,2,1,0,3,3,1,2,2,3,0,1,2,3,1,0,2,3,3,1,2,0];
+const colors = ['#262626','rgba(255,144,106,0.25)','rgba(255,144,106,0.55)','#ff906a'];
+for(let i=0;i<35;i++){
+  const cell = document.createElement('div');
+  const lvl = i < levels.length ? levels[i] : Math.floor(Math.random()*4);
+  cell.className='heat-cell';
+  cell.style.background = colors[lvl];
+  if(lvl===3) cell.style.boxShadow='0 0 6px rgba(255,144,106,0.5)';
+  grid.appendChild(cell);
+}
+
+function switchTab(tab){
+  document.getElementById('view-heatmap').style.display = tab==='heatmap'?'block':'none';
+  document.getElementById('view-stats').style.display = tab==='stats'?'block':'none';
+  document.getElementById('tab-heatmap').className = 'tab'+(tab==='heatmap'?' active':'');
+  document.getElementById('tab-stats').className = 'tab'+(tab==='stats'?' active':'');
+}
+</script>
+</body>
+</html>

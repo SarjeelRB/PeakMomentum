@@ -1,0 +1,197 @@
+﻿<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Add New Habit - PeakMomentum</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;700;800;900&amp;family=Manrope:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "secondary-dim": "#f57870",
+                    "error": "#ff716c",
+                    "error-container": "#9f0519",
+                    "surface-dim": "#0e0e0e",
+                    "outline-variant": "#484847",
+                    "background": "#0e0e0e",
+                    "primary-fixed": "#ff7949",
+                    "tertiary-fixed": "#ef9dff",
+                    "surface": "#0e0e0e",
+                    "tertiary": "#f5b2ff",
+                    "tertiary-fixed-dim": "#e190f1",
+                    "surface-container-low": "#131313",
+                    "on-secondary-fixed-variant": "#912d2b",
+                    "on-secondary-fixed": "#6a0f12",
+                    "on-primary-fixed": "#000000",
+                    "on-error": "#490006",
+                    "secondary-container": "#842322",
+                    "primary-dim": "#ff7442",
+                    "surface-container-lowest": "#000000",
+                    "on-background": "#ffffff",
+                    "secondary-fixed": "#ffc3be",
+                    "on-error-container": "#ffa8a3",
+                    "tertiary-container": "#ef9dff",
+                    "inverse-surface": "#fcf9f8",
+                    "on-surface": "#ffffff",
+                    "on-secondary-container": "#ffc1bc",
+                    "on-surface-variant": "#adaaaa",
+                    "on-primary-container": "#451000",
+                    "on-tertiary-fixed": "#400050",
+                    "surface-variant": "#262626",
+                    "inverse-primary": "#ac3500",
+                    "inverse-on-surface": "#565555",
+                    "on-tertiary-fixed-variant": "#681f7a",
+                    "on-primary-fixed-variant": "#551600",
+                    "surface-tint": "#ff906a",
+                    "surface-container-high": "#20201f",
+                    "tertiary-dim": "#e190f1",
+                    "surface-bright": "#2c2c2c",
+                    "primary": "#ff906a",
+                    "on-secondary": "#530006",
+                    "outline": "#767575",
+                    "error-dim": "#d7383b",
+                    "secondary": "#fc7d75",
+                    "primary-fixed-dim": "#f7652f",
+                    "on-primary": "#591700",
+                    "primary-container": "#ff7949",
+                    "on-tertiary": "#68207b",
+                    "surface-container": "#1a1a1a",
+                    "on-tertiary-container": "#5e1470",
+                    "secondary-fixed-dim": "#ffafa9",
+                    "surface-container-highest": "#262626"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.5rem",
+                    "lg": "0.5rem",
+                    "xl": "0.75rem",
+                    "full": "9999px"
+            },
+            "fontFamily": {
+                    "headline": ["Epilogue"],
+                    "body": ["Manrope"],
+                    "label": ["Manrope"]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        body {
+            background-color: #0e0e0e;
+            color: #ffffff;
+            font-family: 'Manrope', sans-serif;
+        }
+        .kinetic-input:focus {
+            background-color: #1a1a1a;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 0px;
+            background: transparent;
+        }
+        .active-ring {
+            box-shadow: 0 0 0 2px #ff906a;
+        }
+    </style>
+</head>
+<body class="bg-surface text-on-surface flex justify-center overflow-x-hidden">
+<!-- Main Viewport Container -->
+<main class="w-full max-w-md min-h-screen relative flex flex-col bg-surface overflow-y-auto custom-scrollbar pb-32">
+<!-- Header -->
+<header class="fixed top-0 w-full z-50 bg-[#0e0e0e]/80 backdrop-blur-xl flex justify-between items-center px-6 py-5">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-[#ff906a]" style="font-variation-settings: 'FILL' 1;">bolt</span>
+<span class="font-headline tracking-tighter uppercase font-black text-2xl text-[#ff906a]">PEAKMOMENTUM</span>
+</div>
+<div class="w-10 h-10 rounded-full overflow-hidden border border-neutral-800">
+<img alt="User avatar" class="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC-drLvnLw2ON8aAiQ28MJkL_AMfp1Wd6WQw3VySv-bk79Anjb-gcwDxWL02yBoZY3SBxcxUH54qmQzIuWpGuqvZi8F05u1zt3NOlpDpYFIHSys2LxFgtPQJWOmWWw6Gx7qDb_0vYrLKiF26CjQwQk2KYqeTtxnCKRho7xjomy0XsBEFPXttXnac_RFVW0UUl7wUpNQkXSnjZWOqTgEQfHDANIOdxUSFlS3HG8YaOW1OlDcsnerBteDS_hQ7oG_sKCrAQwO4DcwWAsT"/>
+</div>
+</header>
+<!-- Back & Title -->
+<div class="pt-28 px-6 mb-8">
+<button class="mb-4 flex items-center text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined">arrow_back</span>
+</button>
+<h1 class="font-headline font-black text-5xl tracking-tighter uppercase leading-[0.9]">
+                NEW<br/>HABIT
+            </h1>
+</div>
+<!-- Form Content -->
+<div class="px-6 space-y-10">
+<!-- Habit Name -->
+<div class="space-y-3">
+<label class="font-label text-[10px] tracking-[0.2em] text-on-surface-variant font-bold uppercase">Habit Name</label>
+<input class="kinetic-input w-full bg-[#131313] border-none rounded-lg p-5 text-on-surface font-body placeholder:text-neutral-700 focus:ring-0 outline-none transition-all duration-300" placeholder="e.g. Morning Run" type="text"/>
+</div>
+<!-- Goal -->
+<div class="space-y-3">
+<label class="font-label text-[10px] tracking-[0.2em] text-on-surface-variant font-bold uppercase">Goal</label>
+<input class="kinetic-input w-full bg-[#131313] border-none rounded-lg p-5 text-on-surface font-body placeholder:text-neutral-700 focus:ring-0 outline-none transition-all duration-300" placeholder="e.g. 30 minutes" type="text"/>
+</div>
+<!-- Category -->
+<div class="space-y-4">
+<label class="font-label text-[10px] tracking-[0.2em] text-on-surface-variant font-bold uppercase">Category</label>
+<div class="flex flex-wrap gap-2">
+<button class="px-6 py-3 rounded-full bg-[#ff906a] text-[#0e0e0e] text-[11px] font-black font-headline tracking-widest uppercase">PRODUCTIVITY</button>
+<button class="px-6 py-3 rounded-full bg-[#131313] text-on-surface text-[11px] font-black font-headline tracking-widest uppercase hover:bg-neutral-800 transition-colors">WELLNESS</button>
+<button class="px-6 py-3 rounded-full bg-[#131313] text-on-surface text-[11px] font-black font-headline tracking-widest uppercase hover:bg-neutral-800 transition-colors">MINDSET</button>
+</div>
+</div>
+<!-- Frequency -->
+<div class="space-y-4">
+<label class="font-label text-[10px] tracking-[0.2em] text-on-surface-variant font-bold uppercase">Frequency</label>
+<div class="grid grid-cols-3 gap-3">
+<button class="py-4 rounded-lg bg-[#131313] text-on-surface text-[10px] font-black font-headline tracking-widest uppercase ring-1 ring-[#ff906a]/30">EVERYDAY</button>
+<button class="py-4 rounded-lg bg-[#131313] text-on-surface-variant text-[10px] font-black font-headline tracking-widest uppercase hover:text-on-surface transition-colors">WEEKDAYS</button>
+<button class="py-4 rounded-lg bg-[#131313] text-on-surface-variant text-[10px] font-black font-headline tracking-widest uppercase hover:text-on-surface transition-colors">CUSTOM</button>
+</div>
+</div>
+<!-- Days -->
+<div class="space-y-4">
+<label class="font-label text-[10px] tracking-[0.2em] text-on-surface-variant font-bold uppercase">Days</label>
+<div class="flex justify-between items-center">
+<button class="w-10 h-10 rounded-full flex items-center justify-center bg-[#ff906a] text-[#0e0e0e] font-black text-xs">M</button>
+<button class="w-10 h-10 rounded-full flex items-center justify-center bg-[#ff906a] text-[#0e0e0e] font-black text-xs">T</button>
+<button class="w-10 h-10 rounded-full flex items-center justify-center bg-[#ff906a] text-[#0e0e0e] font-black text-xs">W</button>
+<button class="w-10 h-10 rounded-full flex items-center justify-center bg-[#ff906a] text-[#0e0e0e] font-black text-xs">T</button>
+<button class="w-10 h-10 rounded-full flex items-center justify-center bg-[#ff906a] text-[#0e0e0e] font-black text-xs">F</button>
+<button class="w-10 h-10 rounded-full flex items-center justify-center bg-[#131313] text-on-surface-variant font-black text-xs">S</button>
+<button class="w-10 h-10 rounded-full flex items-center justify-center bg-[#131313] text-on-surface-variant font-black text-xs">S</button>
+</div>
+</div>
+<!-- Reminder Time -->
+<div class="space-y-4">
+<label class="font-label text-[10px] tracking-[0.2em] text-on-surface-variant font-bold uppercase">Reminder Time</label>
+<div class="flex items-center justify-between p-6 bg-[#131313] rounded-lg">
+<span class="text-3xl font-headline font-black text-on-surface tracking-tighter">07:00 AM</span>
+<span class="material-symbols-outlined text-[#ff906a] text-2xl" style="font-variation-settings: 'FILL' 1;">schedule</span>
+</div>
+</div>
+<!-- Color Label -->
+<div class="space-y-4">
+<label class="font-label text-[10px] tracking-[0.2em] text-on-surface-variant font-bold uppercase">Color Label</label>
+<div class="flex justify-between items-center py-2 px-1">
+<button class="w-10 h-10 rounded-full bg-[#ff906a] ring-4 ring-[#ff906a]/20 scale-125 transition-transform"></button>
+<button class="w-8 h-8 rounded-full bg-[#ff716c] hover:scale-110 transition-transform"></button>
+<button class="w-8 h-8 rounded-full bg-[#4ade80] hover:scale-110 transition-transform"></button>
+<button class="w-8 h-8 rounded-full bg-[#60a5fa] hover:scale-110 transition-transform"></button>
+<button class="w-8 h-8 rounded-full bg-[#c084fc] hover:scale-110 transition-transform"></button>
+<button class="w-8 h-8 rounded-full bg-[#fbbf24] hover:scale-110 transition-transform"></button>
+</div>
+</div>
+</div>
+<!-- Sticky Bottom CTA -->
+<div class="fixed bottom-0 left-0 w-full p-6 bg-gradient-to-t from-[#0e0e0e] via-[#0e0e0e]/95 to-transparent backdrop-blur-sm flex justify-center">
+<button class="w-full max-w-md py-5 bg-[#ff906a] hover:brightness-110 text-[#0e0e0e] font-headline font-black text-sm tracking-[0.2em] rounded-lg shadow-[0_10px_40px_-10px_rgba(255,144,106,0.4)] transform active:scale-95 transition-all">
+                CREATE HABIT
+            </button>
+</div>
+</main>
+</body></html>
