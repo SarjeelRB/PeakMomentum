@@ -18,11 +18,102 @@
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
 <script id="tw">tailwind.config={darkMode:"class",theme:{extend:{colors:{"primary":"#ff906a","primary-container":"#ff7949","on-primary":"#591700","secondary":"#fc7d75","on-secondary":"#530006","tertiary":"#f5b2ff","on-tertiary":"#68207b","surface":"#0e0e0e","surface-container-lowest":"#000000","surface-container-low":"#131313","surface-container":"#1a1a1a","surface-container-high":"#20201f","surface-container-highest":"#262626","surface-variant":"#262626","on-surface":"#fff","on-surface-variant":"#adaaaa","outline":"#767575","outline-variant":"#484847","background":"#0e0e0e"},fontFamily:{headline:["Epilogue"],body:["Manrope"],label:["Manrope"]}}}}</script>
 <style>
+
 .material-symbols-outlined{font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24}
 body{font-family:Manrope,sans-serif;background:#0e0e0e;color:#fff;overflow:hidden;height:100dvh}
 .hf{font-family:Epilogue,sans-serif}
+
+/* ===== APP SHELL ===== */
+#app-shell{display:flex;height:100dvh;overflow:hidden}
+
+/* SIDEBAR - desktop only */
+#sidebar{
+  display:none;
+  width:240px;
+  flex-shrink:0;
+  background:#111111;
+  border-right:1px solid #262626;
+  flex-direction:column;
+  padding:24px 12px;
+  gap:4px;
+  position:relative;
+  z-index:60;
+}
+#sidebar .logo{
+  display:flex;align-items:center;gap:8px;
+  padding:8px 12px 24px;
+}
+.sidebar-btn{
+  display:flex;align-items:center;gap:12px;
+  padding:11px 14px;
+  border-radius:14px;
+  border:none;
+  background:transparent;
+  color:#adaaaa;
+  font-family:Manrope,sans-serif;
+  font-size:13px;
+  font-weight:700;
+  cursor:pointer;
+  transition:all .2s;
+  width:100%;
+  text-align:left;
+}
+.sidebar-btn:hover{background:#1a1a1a;color:#fff;}
+.sidebar-btn.active{background:rgba(255,144,106,0.14);color:#ff906a;}
+.sidebar-btn .material-symbols-outlined{font-size:20px;flex-shrink:0;}
+#sidebar .spacer{flex:1;}
+
+/* MAIN CONTENT AREA */
+#main-content{
+  flex:1;
+  overflow:hidden;
+  position:relative;
+  display:flex;
+  flex-direction:column;
+}
+
+/* SCREENS */
 .screen{display:none;position:absolute;top:72px;left:0;right:0;bottom:72px;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:20px 20px 20px}
 .screen.active{display:block}
+
+/* ===== DESKTOP LAYOUT (>=900px) ===== */
+@media(min-width:900px){
+  body{overflow:hidden;}
+  #sidebar{display:flex;}
+  #mobile-nav{display:none !important;}
+  header{left:240px !important;}
+  .screen{
+    top:72px !important;
+    bottom:0 !important;
+    padding:32px 40px 40px !important;
+  }
+  /* Content max-width centering inside screens */
+  .screen-inner{
+    max-width:880px;
+    margin:0 auto;
+  }
+  /* Habits screen: side-by-side layout */
+  #habits-desktop-grid{
+    display:grid;
+    grid-template-columns:1fr 340px;
+    gap:24px;
+    align-items:start;
+  }
+  #habits-sidebar-panel{
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+  }
+  /* Hide mobile-only elements on desktop */
+  .mobile-only{display:none !important;}
+  /* Show desktop-only elements */
+  .desktop-only{display:flex !important;}
+}
+@media(max-width:899px){
+  #habits-desktop-grid{display:block;}
+  #habits-sidebar-panel{display:none;}
+  .desktop-only{display:none !important;}
+}
 .blade{height:8px;border-radius:99px;background:#262626;overflow:hidden}
 .bf{height:100%;border-radius:99px;background:linear-gradient(90deg,#ff906a,#fc7d75);box-shadow:0 0 10px rgba(255,144,106,.35)}
 .card{background:#1a1a1a;border-radius:24px;padding:20px;margin-bottom:14px}
@@ -280,8 +371,42 @@ nav.nav-off { transform: translateY(110%) !important; opacity: 0 !important; poi
 </style>
 </head>
 <body class="bg-surface text-on-surface">
+<div id="app-shell">
+
+<!-- SIDEBAR (desktop only) -->
+<aside id="sidebar">
+  <div class="logo">
+    <span class="material-symbols-outlined text-primary" style="font-size:22px">bolt</span>
+    <span style="font-family:Epilogue,sans-serif;font-size:17px;font-weight:900;color:#ff906a;letter-spacing:0.15em">PEAK<span style="color:#fff">MOMENTUM</span></span>
+  </div>
+  <button class="sidebar-btn active" data-screen="habits" onclick="navigate('habits')">
+    <span class="material-symbols-outlined">event_repeat</span> Habits
+  </button>
+  <button class="sidebar-btn" data-screen="performance" onclick="navigate('performance')">
+    <span class="material-symbols-outlined">insights</span> Progress
+  </button>
+  <button class="sidebar-btn" data-screen="focus" onclick="navigate('focus')">
+    <span class="material-symbols-outlined">timer</span> Focus Timer
+  </button>
+  <button class="sidebar-btn" data-screen="achievements" onclick="navigate('achievements')">
+    <span class="material-symbols-outlined">military_tech</span> Achievements
+  </button>
+  <button class="sidebar-btn" data-screen="breathing" onclick="navigate('breathing')">
+    <span class="material-symbols-outlined">air</span> Breathing
+  </button>
+  <div class="spacer"></div>
+  <button class="sidebar-btn" data-screen="add" onclick="navigate('add')">
+    <span class="material-symbols-outlined">add_circle</span> Add Habit
+  </button>
+  <button class="sidebar-btn" data-screen="settings" onclick="navigate('settings')">
+    <span class="material-symbols-outlined">settings</span> Settings
+  </button>
+</aside>
+
+<!-- MAIN CONTENT AREA -->
+<div id="main-content">
 <div style="position:relative;height:100dvh">
-<header class="fixed top-0 w-full z-50 bg-[#0e0e0e]/80 backdrop-blur-xl flex justify-between items-center px-6 py-4 shadow-[0_0_20px_rgba(255,144,106,0.08)]">
+<header class="fixed top-0 z-50 bg-[#0e0e0e]/80 backdrop-blur-xl flex justify-between items-center px-6 py-4 shadow-[0_0_20px_rgba(255,144,106,0.08)]" style="left:0;right:0">
   <div class="flex items-center gap-2">
     <span class="material-symbols-outlined text-primary">bolt</span>
     <h1 class="text-xl font-black text-primary tracking-[0.2em] hf uppercase">PEAKMOMENTUM</h1>
@@ -296,20 +421,75 @@ nav.nav-off { transform: translateY(110%) !important; opacity: 0 !important; poi
 
 <!-- HABITS SCREEN -->
 <div id="s-habits" class="screen active">
-  <div class="mb-6">
-    <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs mb-1">Thursday, Apr 10</p>
-    <h2 class="hf text-5xl font-black tracking-tighter">Today's<br/><span class="text-primary">Momentum</span></h2>
-    <p class="text-on-surface-variant text-sm mt-2"><span id="habits-remaining">4 habits remaining</span> · <span class="text-primary font-bold">12-day streak 🔥</span></p>
+<div class="screen-inner">
+
+  <!-- Title row -->
+  <div class="mb-5" style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px">
+    <div>
+      <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs mb-1" id="today-date-label">Thursday, Apr 10</p>
+      <h2 class="hf text-5xl font-black tracking-tighter">Today's<br/><span class="text-primary">Momentum</span></h2>
+      <p class="text-on-surface-variant text-sm mt-2"><span id="habits-remaining">4 habits remaining</span> · <span class="text-primary font-bold">12-day streak 🔥</span></p>
+    </div>
+    <!-- Week strip — visible on both, floats right on desktop -->
+    <div class="flex gap-2 overflow-x-auto pb-1 flex-shrink-0" style="align-items:center">
+      <div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Mon</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-primary text-on-primary">7</div></div>
+      <div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Tue</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-primary text-on-primary">8</div></div>
+      <div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Wed</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-primary text-on-primary">9</div></div>
+      <div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Thu</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-surface-container-highest text-primary border border-primary">10</div></div>
+      <div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Fri</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-surface-container text-on-surface-variant">11</div></div>
+      <div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Sat</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-surface-container text-on-surface-variant">12</div></div>
+      <div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Sun</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-surface-container text-on-surface-variant">13</div></div>
+    </div>
   </div>
-  <div class="flex gap-2 overflow-x-auto pb-1 mb-5 scrollbar-none">
-    <div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Mon</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-primary text-on-primary">7</div></div><div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Tue</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-primary text-on-primary">8</div></div><div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Wed</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-primary text-on-primary">9</div></div><div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Thu</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-surface-container-highest text-primary border border-primary">10</div></div><div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Fri</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-surface-container text-on-surface-variant">11</div></div><div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Sat</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-surface-container text-on-surface-variant">12</div></div><div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Sun</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-surface-container text-on-surface-variant">13</div></div>
-  </div>
+
+  <!-- Stats row -->
   <div class="grid grid-cols-3 gap-3 mb-6">
     <div class="card text-center py-3"><div class="hf text-3xl font-black text-primary">84<span class="text-base">%</span></div><div class="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider mt-1">Monthly</div></div>
     <div class="card text-center py-3"><div class="hf text-3xl font-black text-secondary">12</div><div class="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider mt-1">Streak</div></div>
     <div class="card text-center py-3"><div class="hf text-3xl font-black text-tertiary"><span id="stat-done">3/7</span></div><div class="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider mt-1">Done</div></div>
   </div>
-  <div id="habit-list"></div>
+
+  <!-- Desktop 2-col: habit list + side panel -->
+  <div id="habits-desktop-grid">
+    <!-- LEFT: habit list -->
+    <div><div id="habit-list"></div></div>
+    <!-- RIGHT: desktop side stats panel -->
+    <div id="habits-sidebar-panel">
+      <div class="card" style="background:linear-gradient(135deg,#1a1a1a,#131313);border:1px solid rgba(255,144,106,0.12)">
+        <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-3">Today's Overview</div>
+        <div style="display:flex;align-items:center;gap:16px;margin-bottom:16px">
+          <div style="width:80px;height:80px;border-radius:50%;border:6px solid #ff906a;box-shadow:0 0 20px rgba(255,144,106,0.25);display:flex;align-items:center;justify-content:center;flex-shrink:0">
+            <div class="hf text-xl font-black text-primary">84%</div>
+          </div>
+          <div>
+            <div class="hf text-3xl font-black">3<span class="text-on-surface-variant text-lg">/7</span></div>
+            <div class="text-xs text-on-surface-variant mt-1">Habits done today</div>
+          </div>
+        </div>
+        <div class="blade"><div class="bf" style="width:84%"></div></div>
+        <div class="flex justify-between mt-2 text-[11px] font-bold">
+          <span class="text-primary">84% complete</span>
+          <span class="text-on-surface-variant">4 remaining</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-3">Streak Tracker</div>
+        <div class="hf text-5xl font-black text-primary mb-1">12 <span class="text-2xl text-on-surface-variant">days</span></div>
+        <div class="text-xs text-on-surface-variant mb-3">🔥 Keep it going! Best: 24 days</div>
+        <div class="blade"><div class="bf" style="width:50%"></div></div>
+        <div class="text-[11px] text-on-surface-variant mt-2">50% to best streak</div>
+      </div>
+      <div class="card" style="background:linear-gradient(135deg,#1a1a1a,#0f0a1e);border:1px solid rgba(245,178,255,0.1)">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="material-symbols-outlined text-tertiary">psychology</span>
+          <div class="hf text-sm font-black text-tertiary">AI Insight</div>
+        </div>
+        <div class="text-sm text-on-surface-variant">You're most productive <span class="text-white font-bold">before 10 AM</span>. Schedule deep work sessions early for max impact.</div>
+      </div>
+    </div>
+  </div>
+
+</div>
 </div>
 
 <!-- STATS SCREEN -->
@@ -814,15 +994,17 @@ nav.nav-off { transform: translateY(110%) !important; opacity: 0 !important; poi
   <div class="text-center text-[10px] text-on-surface-variant font-bold">PeakMomentum · v2.4 · Obsidian OS</div>
 </div>
 
-<!-- NAV -->
-<nav class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 pb-6 pt-3 bg-[#1a1a1a]/90 backdrop-blur-2xl rounded-t-[28px] shadow-[0_-10px_40px_rgba(0,0,0,0.5)]">
+<!-- NAV (mobile only) -->
+<nav id="mobile-nav" class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 pb-6 pt-3 bg-[#1a1a1a]/90 backdrop-blur-2xl rounded-t-[28px] shadow-[0_-10px_40px_rgba(0,0,0,0.5)]">
   <button class="nav-a flex flex-col items-center justify-center gap-1 px-3 py-2 rounded-xl cursor-pointer text-[9px] font-bold tracking-widest uppercase transition-all duration-200 active" data-screen="habits" onclick="navigate('habits')"><span class="material-symbols-outlined text-[22px]">event_repeat</span>Habits</button>
   <button class="nav-a flex flex-col items-center justify-center gap-1 px-3 py-2 rounded-xl cursor-pointer text-[9px] font-bold tracking-widest uppercase transition-all duration-200" data-screen="performance" onclick="navigate('performance')"><span class="material-symbols-outlined text-[22px]">insights</span>Progress</button>
   <button class="nav-a flex flex-col items-center justify-center gap-1 px-3 py-2 rounded-xl cursor-pointer text-[9px] font-bold tracking-widest uppercase transition-all duration-200" data-screen="focus" onclick="navigate('focus')"><span class="material-symbols-outlined text-[22px]">timer</span>Focus</button>
   <button class="nav-a flex flex-col items-center justify-center gap-1 px-3 py-2 rounded-xl cursor-pointer text-[9px] font-bold tracking-widest uppercase transition-all duration-200" data-screen="achievements" onclick="navigate('achievements')"><span class="material-symbols-outlined text-[22px]">military_tech</span>Achieve</button>
   <button class="nav-a flex flex-col items-center justify-center gap-1 px-3 py-2 rounded-xl cursor-pointer text-[9px] font-bold tracking-widest uppercase transition-all duration-200" data-screen="settings" onclick="navigate('settings')"><span class="material-symbols-outlined text-[22px]">settings</span>More</button>
 </nav>
-</div>
+</div><!-- /relative wrapper -->
+</div><!-- /main-content -->
+</div><!-- /app-shell -->
 
 <!-- THEME OVERLAY -->
 <div class="theme-overlay" id="theme-overlay" onclick="closeTheme()"></div>
@@ -902,8 +1084,12 @@ nav.nav-off { transform: translateY(110%) !important; opacity: 0 !important; poi
 // ============================================================
 function navigate(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-  document.getElementById('s-'+id).classList.add('active');
+  var el = document.getElementById('s-'+id);
+  if (el) el.classList.add('active');
+  // Sync bottom nav
   document.querySelectorAll('.nav-a').forEach(b => b.classList.toggle('active', b.getAttribute('data-screen') === id));
+  // Sync sidebar
+  document.querySelectorAll('.sidebar-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-screen') === id));
   var nav = document.querySelector('nav');
   if (nav) nav.classList.remove('nav-off');
   if (id === 'habits') renderHabits();
