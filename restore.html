@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PeakMomentum Cache Recovery Tool</title>
+  <link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@700;800;900&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0e0e0e;
+      --card-bg: #161616;
+      --border: #262626;
+      --primary: #ff906a;
+      --primary-rgb: 255, 144, 106;
+      --text: #ffffff;
+      --text-sub: #adaaaa;
+      --success: #34d399;
+      --error: #f87171;
+    }
+    body {
+      font-family: 'Manrope', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      box-sizing: border-box;
+    }
+    .container {
+      width: 90%;
+      max-width: 600px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+    h1 {
+      font-family: 'Epilogue', sans-serif;
+      font-size: 28px;
+      font-weight: 800;
+      margin-top: 0;
+      margin-bottom: 12px;
+      background: linear-gradient(135deg, #fff 0%, var(--primary) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    p {
+      color: var(--text-sub);
+      font-size: 14px;
+      line-height: 1.6;
+      margin-bottom: 24px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--primary);
+      color: #0e0e0e;
+      border: none;
+      border-radius: 12px;
+      padding: 12px 24px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(var(--primary-rgb), 0.3);
+    }
+    .btn:active {
+      transform: translateY(0);
+    }
+    .log-container {
+      margin-top: 24px;
+      background: #090909;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      font-family: monospace;
+      font-size: 13px;
+      max-height: 250px;
+      overflow-y: auto;
+      display: none;
+    }
+    .log-line {
+      margin-bottom: 8px;
+      line-height: 1.4;
+    }
+    .log-line.info { color: var(--text-sub); }
+    .log-line.success { color: var(--success); }
+    .log-line.error { color: var(--error); }
+    .status-summary {
+      margin-top: 16px;
+      font-weight: 700;
+      font-size: 15px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Cache Recovery Tool</h1>
+    <p>
+      This tool will scan your browser's Cache Storage for all cached PeakMomentum assets (HTML, JS, CSS) from yesterday and restore them directly to your disk via the local Python server.
+    </p>
+    <button class="btn" id="start-btn">Start Recovery</button>
+    <div class="log-container" id="log"></div>
+    <div class="status-summary" id="summary"></div>
+  </div>
+
+  <script>
+    const startBtn = document.getElementById('start-btn');
+    const logDiv = document.getElementById('log');
+    const summaryDiv = document.getElementById('summary');
+
+    function log(message, type = 'info') {
+      const line = document.createElement('div');
+      line.className = `log-line ${type}`;
+      line.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+      logDiv.appendChild(line);
+      logDiv.scrollTop = logDiv.scrollHeight;
+    }
+
+    startBtn.addEventListener('click', async () => {
+      startBtn.disabled = true;
+      startBtn.textContent = 'Recovering...';
+      logDiv.style.display = 'block';
+      log('Starting recovery process...');
+
+      try {
+        const cacheNames = await caches.keys();
+        if (cacheNames.length === 0) {
+          log('No caches found in Cache Storage!', 'error');
+          startBtn.disabled = false;
+          startBtn.textContent = 'Start Recovery';
+          return;
+        }
+
+        log(`Found ${cacheNames.length} cache(s): ${cacheNames.join(', ')}`);
+        let totalFiles = 0;
+        let restoredFiles = 0;
+        let failedFiles = 0;
+
+        for (const cacheName of cacheNames) {
+          log(`Opening cache: ${cacheName}`);
+          const cache = await caches.open(cacheName);
+          const requests = await cache.keys();
+          log(`Cache contains ${requests.length} request(s)`);
+
+          for (const req of requests) {
+            const urlObj = new URL(req.url);
+            if (urlObj.origin === window.location.origin) {
+            let path = urlObj.pathname.substring(1);
+            if (!path) {
+              path = 'app.html';
+            }
+            if (path === 'restore' || path === 'restore.html') {
+              continue;
+            }
+
+              totalFiles++;
+              log(`Restoring ${path}...`);
+              try {
+                const res = await cache.match(req);
+                if (!res) {
+                  throw new Error('Failed to retrieve response from cache');
+                }
+                const text = await res.text();
+                
+                const postRes = await fetch(`/restore?file=${encodeURIComponent(path)}`, {
+                  method: 'POST',
+                  body: text
+                });
+
+                if (!postRes.ok) {
+                  throw new Error(`Server returned HTTP ${postRes.status}`);
+                }
+
+                const statusText = await postRes.text();
+                if (statusText === 'Success') {
+                  log(`Restored ${path}: SUCCESS`, 'success');
+                  restoredFiles++;
+                } else {
+                  throw new Error(statusText);
+                }
+              } catch (err) {
+                log(`Restored ${path}: FAILED (${err.message})`, 'error');
+                failedFiles++;
+              }
+            }
+          }
+        }
+
+        summaryDiv.style.display = 'block';
+        if (failedFiles === 0) {
+          summaryDiv.style.color = 'var(--success)';
+          summaryDiv.textContent = `🎉 Recovery Complete! Successfully restored ${restoredFiles} files.`;
+        } else {
+          summaryDiv.style.color = 'var(--error)';
+          summaryDiv.textContent = `⚠️ Recovery finished with errors. Restored: ${restoredFiles}, Failed: ${failedFiles}.`;
+        }
+      } catch (err) {
+        log(`Fatal error during recovery: ${err.message}`, 'error');
+      } finally {
+        startBtn.disabled = false;
+        startBtn.textContent = 'Start Recovery';
+      }
+    });
+  </script>
+</body>
+</html>

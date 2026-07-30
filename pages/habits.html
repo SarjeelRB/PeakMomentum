@@ -1,0 +1,50 @@
+<div class="screen-inner">
+
+  <!-- Title row -->
+  <div class="mb-3" style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px">
+    <div>
+      <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs mb-1" id="today-date-label"></p>
+      <h2 class="hf text-5xl font-black tracking-tighter">Today's<br/><span class="text-primary">Momentum</span></h2>
+      <p class="text-on-surface-variant text-sm mt-2"><span id="habits-remaining">0 habits remaining</span> · <span class="text-primary font-bold" id="habit-streak-label">0-day streak 🔥</span></p>
+    </div>
+    <!-- Week strip real dates -->
+    <div class="flex gap-2 overflow-x-auto pb-1 flex-shrink-0" id="week-strip" style="align-items:center"></div>
+  </div>
+
+
+  <!-- Habits Daily Quote -->
+  <div style="margin-bottom:20px;padding:10px 14px;border-left:3px solid var(--primary);background:rgba(255,144,106,0.05);border-radius:0 12px 12px 0">
+    <p id="daily-quote-text" style="font-size:12px;font-style:italic;color:var(--text-sub);line-height:1.6;font-weight:600"></p>
+  </div>
+
+  <!-- AI Quote Card -->
+  <div id="ai-quote-card" class="card mb-4 relative overflow-hidden" style="background:linear-gradient(135deg,#1a1a1a,#131313);border:1px solid rgba(255,144,106,.15)">
+    <div style="position:absolute;right:-20px;top:-20px;width:100px;height:100px;border-radius:50%;background:rgba(255,144,106,.06);filter:blur(28px)"></div>
+    <div class="flex items-center gap-2 mb-3">
+      <span class="material-symbols-outlined text-primary text-lg">auto_awesome</span>
+      <span class="text-[10px] font-black uppercase tracking-widest text-on-surface-variant">AI Coach · Gemini</span>
+      <button onclick="loadAIQuote()" style="margin-left:auto;background:none;border:none;cursor:pointer;padding:4px;" title="New quote">
+        <span class="material-symbols-outlined text-on-surface-variant text-[18px]">refresh</span>
+      </button>
+    </div>
+    <p id="ai-quote-text" class="text-sm font-bold leading-relaxed" style="color:var(--text)">Loading your daily brief...</p>
+  </div>
+
+  <!-- Desktop 2-col: habit list + side panel -->
+  <div id="habits-desktop-grid">
+    <div>
+      <div id="freeze-bar-container"></div>
+      <div id="habit-list"></div>
+    </div>
+    <div id="habits-sidebar-panel">
+      <div class="card" style="background:linear-gradient(135deg,#1a1a1a,#0f0a1e);border:1px solid rgba(245,178,255,0.1)">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="material-symbols-outlined text-tertiary">psychology</span>
+          <div class="hf text-sm font-black text-tertiary">AI Insight</div>
+        </div>
+        <div class="text-sm text-on-surface-variant">You're most productive <span class="text-white font-bold">before 10 AM</span>. Schedule deep work sessions early for max impact.</div>
+      </div>
+    </div>
+  </div>
+
+</div>

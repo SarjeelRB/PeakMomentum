@@ -1,12 +1,23 @@
-const CACHE = 'peakmomentum-v16';
+const CACHE = 'peakmomentum-v24';
 const ASSETS = [
   '/',
-  '/index.html',
   '/app.html',
   '/manifest.json',
   '/icon-192.png',
   '/icon-512.png',
-  '/sw.js'
+  '/sw.js',
+  '/css/styles.css',
+  '/js/app.js',
+  '/pages/habits.html',
+  '/pages/performance.html',
+  '/pages/focus.html',
+  '/pages/coach.html',
+  '/pages/journal.html',
+  '/pages/breathing.html',
+  '/pages/add.html',
+  '/pages/achievements.html',
+  '/pages/settings.html',
+  '/pages/tracking.html'
 ];
 
 self.addEventListener('install', e => {

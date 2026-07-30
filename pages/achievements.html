@@ -1,0 +1,114 @@
+<div class="screen-inner">
+
+  <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs mb-1">Momentum Identity</p>
+  <h2 class="hf text-5xl font-black tracking-tighter mb-5">Your<br/><span class="text-primary">Achievements</span></h2>
+
+  <!-- Achievements Quote -->
+  <div style="margin-bottom:20px;padding:10px 14px;border-left:3px solid var(--primary);background:rgba(255,144,106,0.05);border-radius:0 12px 12px 0">
+    <p id="achievements-quote-text" style="font-size:12px;font-style:italic;color:var(--text-sub);line-height:1.6;font-weight:600"></p>
+  </div>
+
+  <!-- Momentum Score Arc -->
+  <div class="card mb-4 relative overflow-hidden">
+    <div style="position:absolute;left:-30px;top:-30px;width:120px;height:120px;border-radius:50%;background:rgba(255,144,106,.06);filter:blur(30px)"></div>
+    <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-4 text-center">Momentum Score</div>
+    <div class="flex justify-center mb-4">
+      <div class="momentum-arc relative">
+        <div class="relative z-10 text-center">
+          <div class="hf text-5xl font-black text-primary" id="ach-score">0</div>
+          <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-[0.2em] mt-1" id="ach-level-name">Starting</div>
+        </div>
+      </div>
+    </div>
+    <div class="blade"><div class="bf" id="ach-score-bar" style="width:0%"></div></div>
+    <div class="flex justify-between mt-2 text-[11px] font-bold">
+      <span class="text-primary" id="ach-score-delta">+0 this week</span>
+      <span class="text-on-surface-variant" id="ach-next-tier">Next tier at 40</span>
+    </div>
+  </div>
+
+  <!-- Quick stats -->
+  <div class="grid grid-cols-3 gap-3 mb-4">
+    <div class="card text-center py-4">
+      <div class="hf text-3xl font-black text-primary" id="ach-streak">0</div>
+      <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Streak</div>
+    </div>
+    <div class="card text-center py-4">
+      <div class="hf text-3xl font-black text-secondary" id="ach-badge-count">0</div>
+      <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Badges</div>
+    </div>
+    <div class="card text-center py-4">
+      <div class="hf text-3xl font-black text-tertiary" id="ach-level">L1</div>
+      <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Level</div>
+    </div>
+  </div>
+
+  <!-- Level Forge -->
+  <div class="card mb-4 relative overflow-hidden" style="background:linear-gradient(135deg,#1a1a1a,#131313)">
+    <div style="position:absolute;right:-28px;top:-28px;width:110px;height:110px;border-radius:50%;background:rgba(255,144,106,.06);filter:blur(28px)"></div>
+    <div class="flex justify-between items-start mb-4">
+      <div>
+        <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-1">Level Forge</div>
+        <div class="hf text-3xl font-black text-primary" id="ach-level-title">Level 1</div>
+        <div class="text-xs text-on-surface-variant mt-1">Levels unlock as streak milestones are cleared.</div>
+      </div>
+      <div class="text-right">
+        <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider">Next</div>
+        <div class="hf text-2xl font-black" id="ach-next-level-title">Level 2</div>
+      </div>
+    </div>
+    <div class="grid grid-cols-5 gap-2" id="ach-level-grid"></div>
+    <div class="blade mt-4"><div class="bf" id="ach-level-bar" style="width:0%"></div></div>
+    <div class="flex justify-between mt-2 text-[11px] font-bold">
+      <span class="text-primary" id="ach-level-progress">0 / 7 streak days</span>
+      <span class="text-on-surface-variant" id="ach-level-remaining">7 days to next level</span>
+    </div>
+  </div>
+
+  <!-- Badges -->
+  <div class="card mb-4">
+    <div class="hf text-base font-black mb-4">Badges</div>
+    <div class="grid grid-cols-3 gap-3" id="ach-badge-grid"></div>
+  </div>
+
+  <!-- Rival -->
+  <div class="card mt-5">
+    <div class="text-xs text-on-surface-variant font-bold mb-2">YOUR RIVAL</div>
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-full bg-primary text-white flex items-center justify-center font-bold">A</div>
+      <div>
+        <div class="font-bold">Aman</div>
+        <div class="text-xs text-on-surface-variant">Level 2 · 🔥 <span id="rival-streak">0</span> streak</div>
+      </div>
+      <div class="ml-auto text-right" id="rival-diff">
+        <div class="font-bold text-primary">+0</div>
+        <div class="text-xs text-on-surface-variant">ahead</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- League -->
+  <div class="card mt-5">
+    <div class="text-xs text-on-surface-variant font-bold">YOUR LEAGUE</div>
+    <div class="hf text-xl font-black mb-4">Momentum Arena</div>
+    <div class="flex justify-center gap-4 mb-5" id="ach-league-podium"></div>
+    <div class="space-y-2" id="ach-league-list"></div>
+  </div>
+
+  <!-- Global Legends -->
+  <div class="card mt-5">
+    <div class="text-xs text-on-surface-variant font-bold mb-1">GLOBAL LEGENDS</div>
+    <div class="hf text-xl font-black mb-4">Top Momentum Players</div>
+    <div class="grid grid-cols-3 gap-3 mb-4" id="ach-global-podium"></div>
+    <div class="text-xs text-on-surface-variant">Your League stays focused on same-level competition. Global Legends are here for long-term inspiration only.</div>
+  </div>
+
+  <!-- AI Motivation Tip Card -->
+  <div class="card mt-5" style="background:linear-gradient(135deg,#1a1a1a,#131313);border:1px solid rgba(255,144,106,.15)">
+    <div class="flex items-center gap-3">
+      <span class="material-symbols-outlined text-primary">auto_awesome</span>
+      <p class="text-sm text-on-surface-variant" id="ach-motivate">Loading tip...</p>
+    </div>
+  </div>
+
+</div>

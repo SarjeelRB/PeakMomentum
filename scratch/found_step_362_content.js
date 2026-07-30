@@ -1,0 +1,1 @@
+I will write a python script `scratch/parse_track_js_extracted.py` to search `scratch/track_js_extracted.txt` for the JS object definition of `TRACK` or functions related to tracking, and output them to the console or another clean scratch file.

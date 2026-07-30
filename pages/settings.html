@@ -1,0 +1,92 @@
+<div class="screen-inner">
+
+  <!-- Profile Hero -->
+  <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs mb-1">Account</p>
+  <h2 class="hf text-5xl font-black tracking-tighter mb-5">My<br/><span class="text-primary">Profile</span></h2>
+
+  <!-- Settings Quote -->
+  <div style="margin-bottom:20px;padding:10px 14px;border-left:3px solid var(--primary);background:rgba(255,144,106,0.05);border-radius:0 12px 12px 0">
+    <p id="settings-quote-text" style="font-size:12px;font-style:italic;color:var(--text-sub);line-height:1.6;font-weight:600"></p>
+  </div>
+
+  <!-- Avatar + name card -->
+  <div class="card mb-4" style="background:linear-gradient(135deg,var(--bg-card),#0f0a1e);border:1px solid rgba(255,144,106,.12)">
+    <div class="flex items-center gap-4">
+      <div style="position:relative;flex-shrink:0">
+        <div id="profile-avatar" style="width:64px;height:64px;border-radius:20px;background:rgba(255,144,106,0.15);border:2px solid var(--primary);display:flex;align-items:center;justify-content:center;font-family:Epilogue,sans-serif;font-size:22px;font-weight:900;color:var(--primary)">PM</div>
+        <button onclick="editProfileName()" style="position:absolute;bottom:-4px;right:-4px;width:22px;height:22px;border-radius:50%;background:var(--primary);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;">
+          <span class="material-symbols-outlined" style="font-size:12px;color:var(--primary-dark)">edit</span>
+        </button>
+      </div>
+      <div style="flex:1">
+        <div class="hf text-xl font-black" id="profile-name-display">PeakMomentum User</div>
+        <div class="text-on-surface-variant text-xs mt-1">user@peakmomentum.app</div>
+        <div class="flex gap-2 mt-2">
+          <span id="profile-level-badge" style="background:rgba(255,144,106,0.12);border-radius:8px;padding:3px 10px;font-size:10px;font-weight:800;color:var(--primary)">Level 1</span>
+          <span id="profile-streak-badge" style="background:rgba(252,125,117,0.12);border-radius:8px;padding:3px 10px;font-size:10px;font-weight:800;color:var(--secondary)">0🔥</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick stats -->
+  <div class="grid grid-cols-3 gap-3 mb-5">
+    <div class="card text-center py-3">
+      <div class="hf text-2xl font-black text-primary" id="profile-stat-streak">0</div>
+      <div class="text-[9px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Streak</div>
+    </div>
+    <div class="card text-center py-3">
+      <div class="hf text-2xl font-black text-secondary" id="profile-stat-monthly">0%</div>
+      <div class="text-[9px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Monthly Avg</div>
+    </div>
+    <div class="card text-center py-3">
+      <div class="hf text-2xl font-black text-tertiary" id="profile-stat-focus">0h</div>
+      <div class="text-[9px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Focus Time</div>
+    </div>
+  </div>
+
+  <!-- General Settings -->
+  <div class="card mb-4">
+    <div class="text-[10px] text-primary font-black uppercase tracking-widest mb-3">General</div>
+    <div class="flex flex-col gap-3">
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Start week from Sunday</span><button class="tog setting-tog" data-key="week-sunday"></button></div>
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Use 24hr clock</span><button class="tog on setting-tog" data-key="24hr-clock"></button></div>
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Notifications</span><span class="text-on-surface-variant text-sm font-bold flex items-center gap-1">On <span class="material-symbols-outlined text-base">chevron_right</span></span></div>
+    </div>
+  </div>
+
+  <!-- Appearance -->
+  <div class="card mb-4">
+    <div class="text-[10px] text-primary font-black uppercase tracking-widest mb-3">Appearance</div>
+    <div class="flex flex-col gap-3">
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Theme</span><span class="text-on-surface-variant text-sm font-bold flex items-center gap-1" style="cursor:pointer" onclick="openTheme()"><span id="theme-label">Dark</span> <span class="material-symbols-outlined text-base">chevron_right</span></span></div>
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Haptic Feedback</span><button class="tog on setting-tog" data-key="haptics"></button></div>
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Animations</span><button class="tog on setting-tog" data-key="animations"></button></div>
+    </div>
+  </div>
+
+  <!-- Gemini API Key -->
+  <div class="card mb-4">
+    <div class="text-[10px] text-primary font-black uppercase tracking-widest mb-3">AI Settings</div>
+    <div class="text-xs text-on-surface-variant mb-2">Paste your Gemini API key to power AI Coach, daily briefs and weekly reports.</div>
+    <div style="display:flex;gap:8px">
+      <input id="gemini-key-input" type="password" placeholder="Paste Gemini API key here"
+        style="flex:1;background:var(--bg-variant);color:var(--text);border:1.5px solid var(--border);border-radius:12px;padding:10px 14px;font-family:Manrope,sans-serif;font-size:13px;font-weight:600;outline:none"/>
+      <button onclick="saveGeminiKey()" style="padding:10px 16px;border-radius:12px;background:var(--primary);color:var(--primary-dark);font-weight:900;font-size:13px;border:none;cursor:pointer">SAVE</button>
+    </div>
+    <div id="gemini-key-status" style="font-size:11px;margin-top:8px;color:var(--text-sub)"></div>
+  </div>
+
+  <!-- Data -->
+  <div class="card mb-6">
+    <div class="text-[10px] text-primary font-black uppercase tracking-widest mb-3">Data</div>
+    <div class="flex flex-col gap-3">
+      <button class="flex justify-between items-center w-full bg-transparent border-none cursor-pointer text-left"><span class="text-sm font-bold text-on-surface">Export my data</span><span class="material-symbols-outlined text-on-surface-variant text-base">download</span></button>
+      <button onclick="logoutUser()" class="flex justify-between items-center w-full bg-transparent border-none cursor-pointer text-left"><span class="text-sm font-bold" style="color:#f59e0b">Logout</span><span class="material-symbols-outlined text-base" style="color:#f59e0b">logout</span></button>
+      <button onclick="if(confirm('Reset ALL data?')){localStorage.clear();location.reload();}" class="flex justify-between items-center w-full bg-transparent border-none cursor-pointer text-left"><span class="text-sm font-bold" style="color:#ff716c">Reset all data</span><span class="material-symbols-outlined text-base" style="color:#ff716c">delete</span></button>
+    </div>
+  </div>
+
+  <div class="text-center text-[10px] text-on-surface-variant font-bold">PeakMomentum · v2.5 · Built by Sameer</div>
+
+</div>

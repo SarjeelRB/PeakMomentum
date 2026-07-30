@@ -1,0 +1,126 @@
+<div class="screen-inner">
+
+  <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs mb-1" id="perf-month-label"></p>
+  <h2 class="hf text-5xl font-black tracking-tighter mb-2">Your<br/><span class="text-primary">Progress</span></h2>
+
+  <!-- Progress Quote -->
+  <div style="margin-bottom:20px;padding:10px 14px;border-left:3px solid var(--primary);background:rgba(255,144,106,0.05);border-radius:0 12px 12px 0">
+    <p id="progress-quote-text" style="font-size:12px;font-style:italic;color:var(--text-sub);line-height:1.6;font-weight:600"></p>
+  </div>
+
+  <div class="flex gap-1 mb-5 bg-surface-container-low p-1 rounded-xl w-fit">
+    <button id="tab-hm" class="px-6 py-2 rounded-lg bg-surface-container-highest text-primary font-bold text-sm tracking-wide transition-all" onclick="switchTab('hm')">Heatmap</button>
+    <button id="tab-st" class="px-6 py-2 rounded-lg text-on-surface-variant font-bold text-sm tracking-wide transition-all" onclick="switchTab('st')">Stats</button>
+  </div>
+
+  <!-- WEEKLY REVIEW CTA CARD -->
+  <div class="card mb-5 relative overflow-hidden" style="background:linear-gradient(135deg,rgba(255,144,106,0.15),rgba(252,125,117,0.05));border:1px solid rgba(255,144,106,0.25);cursor:pointer;border-radius:20px;padding:18px" onclick="WR.open()">
+    <div style="position:absolute;right:-20px;top:-20px;width:120px;height:120px;background:rgba(255,144,106,0.15);border-radius:50%;filter:blur(30px);pointer-events:none"></div>
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <span class="material-symbols-outlined text-primary text-3xl" style="font-variation-settings:'FILL' 1">calendar_view_week</span>
+        <div>
+          <div class="hf text-sm font-black text-white uppercase tracking-wider">Weekly Review</div>
+          <div class="text-on-surface-variant text-xs mt-0.5">Explore your AI summary, achievements & weekly momentum</div>
+        </div>
+      </div>
+      <span class="material-symbols-outlined text-primary">chevron_right</span>
+    </div>
+  </div>
+
+  <div id="v-hm">
+    <div class="card mb-4">
+      <div class="flex justify-between items-center mb-3">
+        <div>
+          <div class="hf text-lg font-black">Activity Density</div>
+          <div class="text-on-surface-variant text-xs">Last 30 Days</div>
+        </div>
+        <div class="flex gap-1 items-center text-[9px] text-on-surface-variant font-black uppercase">LESS
+          <div class="w-2.5 h-2.5 rounded-sm bg-surface-variant ml-1"></div>
+          <div class="w-2.5 h-2.5 rounded-sm" style="background:rgba(255,144,106,.3)"></div>
+          <div class="w-2.5 h-2.5 rounded-sm" style="background:rgba(255,144,106,.6)"></div>
+          <div class="w-2.5 h-2.5 rounded-sm bg-primary"></div>MORE
+        </div>
+      </div>
+      <div id="heatmap" class="grid gap-1.5" style="grid-template-columns:repeat(10,1fr)"></div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3 mb-4">
+      <div class="card text-center">
+        <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-2">Today</div>
+        <div class="hf text-5xl font-black text-primary" id="stat-today-pct">0%</div>
+        <div class="text-xs text-on-surface-variant mt-1">Completion</div>
+      </div>
+      <div class="card text-center">
+        <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-2">Best Streak</div>
+        <div class="hf text-5xl font-black text-tertiary" id="stat-streak">0 days</div>
+        <div class="text-xs text-on-surface-variant mt-1">Perfect days</div>
+      </div>
+    </div>
+
+    <div class="card relative overflow-hidden">
+      <div style="position:absolute;right:-40px;bottom:-40px;width:160px;height:160px;background:rgba(255,144,106,.08);border-radius:50%;filter:blur(40px)"></div>
+      <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-1">Total Focus Hours</div>
+      <div class="hf text-6xl font-black text-on-surface tracking-tighter" id="stat-focus-hours">0h</div>
+      <div class="blade mt-3"><div class="bf" id="focus-bar" style="width:0%"></div></div>
+      <div class="flex justify-between mt-2">
+        <span class="text-[11px] text-primary font-bold">Active Production</span>
+        <span class="text-[11px] text-on-surface-variant">Goal: 160h</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="v-st" style="display:none">
+    <div class="card mb-3">
+      <div class="hf text-lg font-black mb-4">Category Breakdown</div>
+      <div class="flex flex-col gap-3" id="category-breakdown">
+        <div style="text-align:center;padding:16px;color:var(--text-sub);font-size:13px">Loading...</div>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="hf text-lg font-black mb-1">Consistency Score</div>
+      <div class="text-xs text-on-surface-variant mb-3" id="consistency-label">Based on last 7 days</div>
+      <div class="flex items-baseline gap-2">
+        <span class="hf text-6xl font-black text-primary" id="consistency-score">0</span>
+        <span class="text-on-surface-variant text-xl">/10</span>
+        <span class="rounded-lg px-2 py-1 text-xs font-black ml-2" id="consistency-badge" style="background:rgba(255,144,106,0.15);color:var(--primary)">STARTING</span>
+      </div>
+    </div>
+
+    <!-- Weekly focus bar chart -->
+    <div class="card mb-3 relative overflow-hidden" style="background:linear-gradient(135deg,#1a1a1a,#131313)">
+      <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-1">Focus Time This Week</div>
+      <div class="flex justify-between items-end mb-3">
+        <div class="hf text-5xl font-black" id="week-focus-total">0<span class="text-on-surface-variant text-2xl">m</span></div>
+      </div>
+      <div class="flex gap-1 items-end justify-between" style="height:60px" id="week-focus-bars"></div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3 mb-4">
+      <div class="card text-center">
+        <span class="material-symbols-outlined text-primary mb-1">trending_up</span>
+        <div class="hf text-3xl font-black text-primary" id="stat-total-days">0 days</div>
+        <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Active Days</div>
+      </div>
+      <div class="card text-center">
+        <span class="material-symbols-outlined text-secondary mb-1">local_fire_department</span>
+        <div class="hf text-3xl font-black text-secondary" id="stat-current-streak">0</div>
+        <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Current Streak</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Weekly AI Report -->
+  <div class="card mt-5" style="background:linear-gradient(135deg,#1a1a1a,#131313);border:1px solid rgba(255,144,106,.15)">
+    <div class="flex items-center gap-2 mb-3">
+      <span class="material-symbols-outlined text-primary">psychology</span>
+      <span class="text-[10px] font-black uppercase tracking-widest text-on-surface-variant">Weekly AI Report · Gemini</span>
+      <button onclick="loadAIWeeklyReport()" style="margin-left:auto;background:none;border:none;cursor:pointer;padding:4px;">
+        <span class="material-symbols-outlined text-on-surface-variant text-[18px]">refresh</span>
+      </button>
+    </div>
+    <p id="ai-report-text" class="text-sm text-on-surface-variant leading-relaxed">Tap refresh to generate your weekly AI report...</p>
+  </div>
+
+</div>

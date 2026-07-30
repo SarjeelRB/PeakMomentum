@@ -1,0 +1,43 @@
+<div class="screen-inner">
+
+  <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs mb-1">Accountability</p>
+  <h2 class="hf text-5xl font-black tracking-tighter mb-5">Track<br/><span class="text-primary">Someone</span></h2>
+
+  <!-- Tracking Quote -->
+  <div style="margin-bottom:20px;padding:10px 14px;border-left:3px solid var(--primary);background:rgba(255,144,106,0.05);border-radius:0 12px 12px 0">
+    <p id="tracking-quote-text" style="font-size:12px;font-style:italic;color:var(--text-sub);line-height:1.6;font-weight:600"></p>
+  </div>
+
+  <div class="card mb-4">
+    <div style="font-size:10px;font-weight:800;color:var(--text-sub);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:10px">Add Person to Track</div>
+    <div style="display:flex;gap:10px;margin-bottom:12px">
+      <input id="track-name-input" placeholder="Name" style="flex:1;background:var(--bg-variant);color:var(--text);border:1.5px solid var(--border);border-radius:12px;padding:10px 14px;font-family:Manrope,sans-serif;font-size:13px;font-weight:600;outline:none" onfocus="this.style.borderColor='var(--primary)'" onblur="this.style.borderColor='var(--border)'"/>
+      <input id="track-limit-input" placeholder="Limit (min)" type="number" style="width:100px;background:var(--bg-variant);color:var(--text);border:1.5px solid var(--border);border-radius:12px;padding:10px 14px;font-family:Manrope,sans-serif;font-size:13px;font-weight:600;outline:none" onfocus="this.style.borderColor='var(--primary)'" onblur="this.style.borderColor='var(--border)'"/>
+    </div>
+    <div style="display:flex;gap:8px;margin-bottom:14px">
+      <div style="flex:1">
+        <div style="font-size:10px;font-weight:800;color:var(--text-sub);text-transform:uppercase;letter-spacing:0.08em;margin-bottom:6px">Permissions</div>
+        <div style="display:flex;gap:8px">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--text-sub);cursor:pointer"><input type="checkbox" id="track-p-view" style="accent-color:var(--primary)"/> View Data</label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--text-sub);cursor:pointer"><input type="checkbox" id="track-p-limit" style="accent-color:var(--primary)"/> Enforce Limits</label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--text-sub);cursor:pointer"><input type="checkbox" id="track-p-dash" style="accent-color:var(--primary)"/> Share Dash</label>
+        </div>
+      </div>
+    </div>
+    <button onclick="TRACK.addPerson()" style="width:100%;padding:13px;border-radius:14px;background:var(--primary);color:var(--primary-dark);font-weight:900;font-size:13px;border:none;cursor:pointer;letter-spacing:0.06em">ADD PERSON</button>
+  </div>
+
+  <div style="font-size:10px;font-weight:800;color:var(--text-sub);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:12px">Tracked People</div>
+  <div id="track-people-list"></div>
+
+</div>
+</div>
+
+<!-- PERSON DETAIL MODAL -->
+<div id="track-detail-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);backdrop-filter:blur(8px);z-index:450;align-items:flex-end;justify-content:center">
+  <div id="track-detail-sheet" style="width:100%;max-width:480px;background:var(--bg-card);border-radius:28px 28px 0 0;padding:24px 20px 40px;border-top:1px solid var(--border);max-height:85dvh;overflow-y:auto">
+    <div style="width:40px;height:4px;background:var(--bg-variant);border-radius:2px;margin:0 auto 20px"></div>
+    <div id="track-detail-content"></div>
+    <button onclick="TRACK.closeDetail()" style="width:100%;padding:15px;border-radius:14px;background:var(--primary);color:var(--primary-dark);font-weight:900;font-size:14px;border:none;cursor:pointer;margin-top:16px">CLOSE</button>
+  </div>
+</div>

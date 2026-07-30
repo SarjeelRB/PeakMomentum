@@ -1,0 +1,47 @@
+<div class="screen-inner">
+  <div class="coach-hero">
+    <div class="coach-avatar">
+      <span class="coach-avatar-icon">🤖</span>
+    </div>
+    <div class="coach-name">Peak Coach</div>
+    <div class="coach-tagline"><span class="coach-status-dot"></span>Online · Powered by Gemini AI</div>
+  </div>
+
+  <!-- Coach Quote -->
+  <div style="margin-bottom:20px;padding:10px 14px;border-left:3px solid var(--primary);background:rgba(255,144,106,0.05);border-radius:0 12px 12px 0">
+    <p id="coach-quote-text" style="font-size:12px;font-style:italic;color:var(--text-sub);line-height:1.6;font-weight:600"></p>
+  </div>
+
+  <!-- Chat messages -->
+  <div id="chat-messages" style="display:flex;flex-direction:column;gap:12px;margin-bottom:16px;min-height:200px;">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+      <div style="width:28px;height:28px;border-radius:50%;background:var(--primary);display:flex;align-items:center;justify-content:center;">
+        <span class="material-symbols-outlined text-on-primary" style="font-size:14px">auto_awesome</span>
+      </div>
+      <span class="text-[10px] font-black uppercase tracking-wider text-on-surface-variant">Gemini AI</span>
+    </div>
+    <div class="card" style="margin-bottom:0;border-radius:18px 18px 18px 4px;max-width:90%">
+      <p class="text-sm leading-relaxed" id="coach-welcome-msg">Hey! I'm your AI coach inside PeakMomentum. Ask me anything about habits, focus, motivation. I'm here to help you grow. 🔥</p>
+    </div>
+  </div>
+
+  <!-- Quick prompts -->
+  <div class="flex gap-2 flex-wrap mb-4" id="chat-quick-prompts">
+    <button class="chip" onclick="sendCoachMessage('Motivate me right now')">Motivate me 🔥</button>
+    <button class="chip" onclick="sendCoachMessage('Analyze my habit progress and give advice')">Analyze progress 📊</button>
+    <button class="chip" onclick="sendCoachMessage('I feel lazy today, what should I do?')">I feel lazy 😴</button>
+    <button class="chip" onclick="sendCoachMessage('Give me a focus strategy for today')">Focus strategy 🎯</button>
+    <button class="chip" onclick="sendCoachMessage('What habit should I prioritize?')">What to prioritize?</button>
+  </div>
+
+  <!-- Input -->
+  <div style="display:flex;gap:10px;align-items:flex-end;position:sticky;bottom:0;padding:8px 0;background:var(--bg)">
+    <textarea id="coach-input" placeholder="Ask your AI coach anything..." rows="2"
+      style="flex:1;background:var(--bg-variant);color:var(--text);border:1.5px solid var(--border);border-radius:16px;padding:12px 16px;font-family:Manrope,sans-serif;font-size:14px;font-weight:600;resize:none;outline:none;line-height:1.5;"
+      onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendCoachMessage();}"></textarea>
+    <button onclick="sendCoachMessage()" id="coach-send-btn"
+      style="width:48px;height:48px;border-radius:14px;background:var(--primary);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+      <span class="material-symbols-outlined" style="color:var(--primary-dark)">send</span>
+    </button>
+  </div>
+</div>

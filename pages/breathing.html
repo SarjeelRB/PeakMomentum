@@ -1,0 +1,38 @@
+<div class="screen-inner" style="text-align:center">
+
+  <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs mb-1 text-left">Breathwork · <span id="b-cycle">Cycle 1 of 3</span></p>
+  <h2 class="hf text-5xl font-black tracking-tighter mb-3 text-left">Breathe<br/><span class="text-primary">Exercise</span></h2>
+
+  <!-- Breathing Quote -->
+  <div style="margin-bottom:20px;padding:10px 14px;border-left:3px solid var(--primary);background:rgba(255,144,106,0.05);border-radius:0 12px 12px 0;text-align:left">
+    <p id="breathing-quote-text" style="font-size:12px;font-style:italic;color:var(--text-sub);line-height:1.6;font-weight:600"></p>
+  </div>
+
+  <div class="flex gap-2 justify-center mb-8">
+    <div id="ph-inhale" class="chip on">Inhale</div>
+    <div id="ph-hold" class="chip">Hold</div>
+    <div id="ph-exhale" class="chip">Exhale</div>
+  </div>
+
+  <div class="relative flex items-center justify-center mb-8" style="height:220px">
+    <div id="b-outer" class="breathe-ring absolute rounded-full" style="width:200px;height:200px;background:rgba(255,144,106,0.08);border:1px solid rgba(255,144,106,0.2)"></div>
+    <div id="b-inner" class="absolute rounded-full flex items-center justify-center" style="width:140px;height:140px;background:rgba(255,144,106,0.15);border:2px solid rgba(255,144,106,0.4)">
+      <div class="hf text-5xl font-black text-primary" id="b-count">4</div>
+    </div>
+  </div>
+
+  <div id="b-label" class="hf text-2xl font-black text-primary mb-2">INHALE</div>
+  <div class="text-on-surface-variant text-sm mb-8">Breathe before you scroll.<br/>Your focus will thank you.</div>
+
+  <div class="flex gap-3 px-4">
+    <button id="breath-btn" onclick="toggleBreath()" class="flex-1 py-4 rounded-2xl bg-primary text-on-primary font-black border-none cursor-pointer">START</button>
+    <button onclick="navigate('habits')" class="flex-1 py-4 rounded-2xl bg-surface-container text-on-surface-variant font-black border-none cursor-pointer">SKIP</button>
+  </div>
+
+  <div class="grid grid-cols-3 gap-3 mt-5">
+    <div class="card py-3"><div class="hf text-2xl font-black text-primary">3</div><div class="text-[9px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Cycles</div></div>
+    <div class="card py-3"><div class="hf text-2xl font-black text-secondary">4-4-4</div><div class="text-[9px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Pattern</div></div>
+    <div class="card py-3"><div class="hf text-2xl font-black text-tertiary">2m</div><div class="text-[9px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Duration</div></div>
+  </div>
+
+</div>

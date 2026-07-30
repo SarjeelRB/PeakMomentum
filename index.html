@@ -1,0 +1,1529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>PeakMomentum — Build Habits That Stick</title>
+  <meta name="description" content="PeakMomentum is the habit tracker that turns daily discipline into unstoppable momentum. Track habits, focus with timers, and crush goals — free forever."/>
+  <meta name="theme-color" content="#ff906a"/>
+  <meta property="og:title" content="PeakMomentum — Build Habits That Stick"/>
+  <meta property="og:description" content="The all-in-one habit tracker with focus timer, AI coach, and streak system. Free forever."/>
+  <meta property="og:type" content="website"/>
+  <link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;700;800;900&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+  <style>
+    /* ============================================================
+       DESIGN TOKENS — exact match to app's :root
+    ============================================================ */
+    :root {
+      --bg:          #0e0e0e;
+      --bg-card:     #1a1a1a;
+      --bg-card-high:#20201f;
+      --bg-variant:  #262626;
+      --bg-low:      #131313;
+      --text:        #ffffff;
+      --text-sub:    #adaaaa;
+      --primary:     #ff906a;
+      --secondary:   #fc7d75;
+      --tertiary:    #f5b2ff;
+      --border:      #484847;
+      --radius-sm:   10px;
+      --radius-md:   14px;
+      --radius-lg:   20px;
+      --radius-xl:   28px;
+
+      /* Landing-only glow multiplier — slightly more dramatic */
+      --glow-primary: rgba(255, 144, 106, 0.18);
+      --glow-primary-strong: rgba(255, 144, 106, 0.28);
+      --glow-secondary: rgba(252, 125, 117, 0.14);
+      --glow-tertiary: rgba(245, 178, 255, 0.12);
+    }
+
+    /* ============================================================
+       RESET & BASE
+    ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: Manrope, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    .hf { font-family: Epilogue, sans-serif; }
+
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      user-select: none;
+    }
+    .icon-fill { font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    section { padding: 96px 0; }
+
+    /* ============================================================
+       NAV
+    ============================================================ */
+    nav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 32px;
+      height: 64px;
+      background: rgba(14, 14, 14, 0.72);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border-bottom: 1px solid rgba(72, 72, 71, 0.5);
+      transition: background 0.3s;
+    }
+
+    .nav-logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+    }
+
+    .nav-logo .bolt { font-size: 22px; color: var(--primary); }
+
+    .nav-logo-text {
+      font-family: Epilogue, sans-serif;
+      font-size: 17px;
+      font-weight: 900;
+      letter-spacing: 0.15em;
+      color: var(--primary);
+    }
+
+    .nav-logo-text span { color: #fff; }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      list-style: none;
+    }
+
+    .nav-links a {
+      color: var(--text-sub);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: var(--radius-sm);
+      transition: color 0.2s, background 0.2s;
+    }
+
+    .nav-links a:hover { color: var(--text); background: var(--bg-variant); }
+
+    .nav-cta { display: flex; align-items: center; gap: 12px; }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 22px;
+      border-radius: var(--radius-md);
+      border: none;
+      background: var(--primary);
+      color: #1a0a00;
+      font-family: Manrope, sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform 0.18s, box-shadow 0.18s, filter 0.18s;
+      white-space: nowrap;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 28px var(--glow-primary-strong);
+      filter: brightness(1.08);
+    }
+
+    .btn-primary:active { transform: translateY(0); }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 20px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      font-family: Manrope, sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      transition: border-color 0.2s, background 0.2s, transform 0.18s;
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--primary);
+      background: var(--glow-primary);
+      transform: translateY(-1px);
+    }
+
+    .mobile-menu-btn {
+      display: none;
+      background: none;
+      border: none;
+      color: var(--text);
+      cursor: pointer;
+      padding: 6px;
+    }
+
+    @media (max-width: 720px) {
+      .nav-links { display: none; }
+      .mobile-menu-btn { display: block; }
+    }
+
+    /* ============================================================
+       HERO
+    ============================================================ */
+    #hero {
+      padding-top: 144px;
+      padding-bottom: 96px;
+      position: relative;
+      overflow: hidden;
+      text-align: center;
+    }
+
+    .hero-glow {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(90px);
+      pointer-events: none;
+    }
+
+    .hero-glow-1 {
+      width: 560px; height: 560px;
+      background: var(--glow-primary-strong);
+      top: -120px; left: 50%;
+      transform: translateX(-50%);
+    }
+
+    .hero-glow-2 {
+      width: 360px; height: 360px;
+      background: var(--glow-secondary);
+      top: 80px; right: -100px;
+    }
+
+    .hero-glow-3 {
+      width: 280px; height: 280px;
+      background: var(--glow-tertiary);
+      top: 100px; left: -60px;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 144, 106, 0.3);
+      background: rgba(255, 144, 106, 0.08);
+      color: var(--primary);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 28px;
+      animation: badge-pulse 3s ease-in-out infinite;
+    }
+
+    @keyframes badge-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(255, 144, 106, 0.0); }
+      50% { box-shadow: 0 0 0 6px rgba(255, 144, 106, 0.08); }
+    }
+
+    .hero-badge .dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--primary);
+      animation: dot-blink 1.4s ease-in-out infinite;
+    }
+
+    @keyframes dot-blink {
+      0%, 100% { opacity: 1; } 50% { opacity: 0.3; }
+    }
+
+    .hero-headline {
+      font-family: Epilogue, sans-serif;
+      font-size: clamp(40px, 7vw, 76px);
+      font-weight: 900;
+      line-height: 1.06;
+      letter-spacing: -0.03em;
+      margin-bottom: 24px;
+    }
+
+    .hero-headline .accent {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .hero-sub {
+      font-size: clamp(16px, 2.4vw, 20px);
+      color: var(--text-sub);
+      max-width: 600px;
+      margin: 0 auto 48px;
+      font-weight: 500;
+      line-height: 1.65;
+    }
+
+    .hero-actions {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 72px;
+    }
+
+    .btn-primary-lg {
+      padding: 15px 32px;
+      font-size: 16px;
+      border-radius: var(--radius-lg);
+      box-shadow: 0 4px 24px var(--glow-primary-strong);
+    }
+
+    .btn-primary-lg:hover { box-shadow: 0 8px 40px var(--glow-primary-strong); }
+
+    .btn-ghost-lg {
+      padding: 14px 28px;
+      font-size: 15px;
+      border-radius: var(--radius-lg);
+    }
+
+    .hero-social-proof {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .proof-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--text-sub);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .proof-item .material-symbols-outlined { font-size: 17px; color: var(--primary); }
+
+    .proof-divider {
+      width: 4px; height: 4px;
+      border-radius: 50%;
+      background: var(--border);
+    }
+
+    /* ============================================================
+       APP MOCKUP
+    ============================================================ */
+    .hero-mockup-wrapper {
+      position: relative;
+      max-width: 860px;
+      margin: 64px auto 0;
+      padding: 0 16px;
+    }
+
+    .mockup-glow-ring {
+      position: absolute;
+      inset: -2px;
+      border-radius: var(--radius-xl);
+      background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 50%, var(--tertiary) 100%);
+      opacity: 0.18;
+      filter: blur(1px);
+      z-index: 0;
+    }
+
+    .mockup-frame {
+      position: relative;
+      z-index: 1;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      overflow: hidden;
+      padding: 24px;
+      box-shadow: 0 32px 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.04);
+    }
+
+    .mock-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+
+    .mock-logo {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: Epilogue, sans-serif;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      color: var(--primary);
+    }
+
+    .mock-logo span { color: #fff; }
+
+    .mock-header-right { display: flex; align-items: center; gap: 8px; }
+
+    .mock-avatar {
+      width: 32px; height: 32px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--primary), var(--secondary));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 800;
+      color: #1a0a00;
+      font-family: Epilogue, sans-serif;
+    }
+
+    .mock-streak-badge {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255, 144, 106, 0.14);
+      color: var(--primary);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .mock-streak-badge .material-symbols-outlined { font-size: 14px; }
+
+    .mock-section-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-sub);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .mock-habits-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .mock-habit-card {
+      background: var(--bg-variant);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      cursor: pointer;
+      transition: border-color 0.2s, transform 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .mock-habit-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--primary), var(--secondary));
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .mock-habit-card.done { border-color: rgba(255, 144, 106, 0.35); }
+    .mock-habit-card.done::before { opacity: 1; }
+
+    .mock-habit-icon {
+      width: 32px; height: 32px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-card-high);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 10px;
+    }
+
+    .mock-habit-icon .material-symbols-outlined { font-size: 17px; color: var(--primary); }
+
+    .mock-habit-name { font-size: 13px; font-weight: 700; margin-bottom: 3px; }
+
+    .mock-habit-streak {
+      font-size: 11px;
+      color: var(--text-sub);
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .mock-habit-streak .material-symbols-outlined { font-size: 12px; color: var(--primary); }
+
+    .mock-check {
+      position: absolute;
+      top: 10px; right: 10px;
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      background: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transform: scale(0.5);
+      transition: all 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    .mock-habit-card.done .mock-check { opacity: 1; transform: scale(1); }
+    .mock-check .material-symbols-outlined { font-size: 12px; color: #1a0a00; font-variation-settings: 'FILL' 1, 'wght' 700, 'GRAD' 0, 'opsz' 24; }
+
+    .mock-progress-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .mock-progress-bar-wrap {
+      flex: 1;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--bg-variant);
+      overflow: hidden;
+    }
+
+    .mock-progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--primary), var(--secondary));
+      width: 50%;
+      transition: width 0.4s ease;
+    }
+
+    .mock-progress-label { font-size: 12px; font-weight: 700; color: var(--primary); white-space: nowrap; }
+
+    .mock-focus-card {
+      background: linear-gradient(135deg, rgba(255, 144, 106, 0.12) 0%, rgba(252, 125, 117, 0.06) 100%);
+      border: 1px solid rgba(255, 144, 106, 0.22);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .mock-timer-display {
+      font-family: Epilogue, sans-serif;
+      font-size: 28px;
+      font-weight: 900;
+      color: var(--primary);
+      letter-spacing: -0.02em;
+      line-height: 1;
+    }
+
+    .mock-timer-label { font-size: 12px; color: var(--text-sub); font-weight: 600; margin-bottom: 2px; }
+    .mock-timer-title { font-size: 14px; font-weight: 700; }
+
+    .mockup-tag {
+      position: absolute;
+      top: -16px;
+      right: 32px;
+      background: var(--primary);
+      color: #1a0a00;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 5px 14px;
+      border-radius: 999px;
+      letter-spacing: 0.04em;
+      box-shadow: 0 4px 14px var(--glow-primary);
+      animation: tag-float 3s ease-in-out infinite;
+      z-index: 2;
+    }
+
+    @keyframes tag-float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+
+    /* ============================================================
+       STATS STRIP
+    ============================================================ */
+    #stats {
+      padding: 48px 0;
+      border-top: 1px solid rgba(72, 72, 71, 0.4);
+      border-bottom: 1px solid rgba(72, 72, 71, 0.4);
+      background: var(--bg-low);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    .stat-item {
+      text-align: center;
+      padding: 12px 24px;
+      border-right: 1px solid rgba(72, 72, 71, 0.4);
+    }
+
+    .stat-item:last-child { border-right: none; }
+
+    .stat-number {
+      font-family: Epilogue, sans-serif;
+      font-size: 36px;
+      font-weight: 900;
+      line-height: 1;
+      margin-bottom: 6px;
+      background: linear-gradient(135deg, var(--primary), var(--secondary));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .stat-label { font-size: 13px; color: var(--text-sub); font-weight: 600; }
+
+    @media (max-width: 640px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+      .stat-item:nth-child(2) { border-right: none; }
+      .stat-item:nth-child(3) { border-top: 1px solid rgba(72, 72, 71, 0.4); }
+      .stat-item:nth-child(4) { border-top: 1px solid rgba(72, 72, 71, 0.4); border-right: none; }
+    }
+
+    /* ============================================================
+       SECTION SHARED
+    ============================================================ */
+    .section-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--primary);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+
+    .section-label .material-symbols-outlined { font-size: 15px; }
+
+    .section-headline {
+      font-family: Epilogue, sans-serif;
+      font-size: clamp(28px, 4.5vw, 48px);
+      font-weight: 900;
+      line-height: 1.1;
+      letter-spacing: -0.025em;
+      margin-bottom: 16px;
+    }
+
+    .section-sub {
+      font-size: 17px;
+      color: var(--text-sub);
+      font-weight: 500;
+      max-width: 540px;
+      line-height: 1.65;
+    }
+
+    /* ============================================================
+       FEATURES
+    ============================================================ */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 64px;
+    }
+
+    @media (max-width: 900px) { .features-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 560px) { .features-grid { grid-template-columns: 1fr; } }
+
+    .feature-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 28px;
+      transition: border-color 0.25s, transform 0.25s, box-shadow 0.25s;
+      cursor: default;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .feature-card::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, var(--glow-primary), transparent 60%);
+      opacity: 0;
+      transition: opacity 0.3s;
+      border-radius: inherit;
+      pointer-events: none;
+    }
+
+    .feature-card:hover {
+      border-color: rgba(255, 144, 106, 0.35);
+      transform: translateY(-4px);
+      box-shadow: 0 20px 56px rgba(0,0,0,0.4);
+    }
+
+    .feature-card:hover::after { opacity: 1; }
+
+    .feature-icon {
+      width: 48px; height: 48px;
+      border-radius: var(--radius-md);
+      background: rgba(255, 144, 106, 0.1);
+      border: 1px solid rgba(255, 144, 106, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 20px;
+    }
+
+    .feature-icon .material-symbols-outlined { font-size: 24px; color: var(--primary); }
+    .feature-icon.secondary { background: rgba(252, 125, 117, 0.1); border-color: rgba(252, 125, 117, 0.2); }
+    .feature-icon.secondary .material-symbols-outlined { color: var(--secondary); }
+    .feature-icon.tertiary { background: rgba(245, 178, 255, 0.1); border-color: rgba(245, 178, 255, 0.2); }
+    .feature-icon.tertiary .material-symbols-outlined { color: var(--tertiary); }
+
+    .feature-title { font-family: Epilogue, sans-serif; font-size: 18px; font-weight: 800; margin-bottom: 10px; }
+    .feature-desc { font-size: 14px; color: var(--text-sub); line-height: 1.7; font-weight: 500; }
+
+    .feature-tag {
+      display: inline-block;
+      margin-top: 16px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 144, 106, 0.1);
+      color: var(--primary);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+
+    .feature-tag.secondary { background: rgba(252, 125, 117, 0.1); color: var(--secondary); }
+    .feature-tag.tertiary { background: rgba(245, 178, 255, 0.1); color: var(--tertiary); }
+
+    .feature-card.large {
+      grid-column: span 2;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      align-items: center;
+    }
+
+    @media (max-width: 900px) {
+      .feature-card.large { grid-column: span 2; grid-template-columns: 1fr; }
+      .feature-card.large .feature-visual { display: none; }
+    }
+
+    @media (max-width: 560px) { .feature-card.large { grid-column: span 1; } }
+
+    .streak-visual {
+      display: flex;
+      align-items: flex-end;
+      gap: 5px;
+      height: 64px;
+    }
+
+    .streak-bar {
+      flex: 1;
+      border-radius: 4px 4px 0 0;
+      background: var(--bg-variant);
+      min-height: 8px;
+    }
+
+    .streak-bar.active { background: linear-gradient(180deg, var(--primary), var(--secondary)); }
+    .streak-bar.partial { background: rgba(255, 144, 106, 0.3); }
+
+    /* ============================================================
+       HOW IT WORKS
+    ============================================================ */
+    #how-it-works { background: var(--bg-low); position: relative; overflow: hidden; }
+
+    .how-glow {
+      position: absolute;
+      width: 600px; height: 600px;
+      border-radius: 50%;
+      background: var(--glow-primary);
+      filter: blur(120px);
+      pointer-events: none;
+    }
+
+    .how-glow-1 { top: -200px; left: -100px; }
+    .how-glow-2 { bottom: -200px; right: -100px; background: var(--glow-secondary); }
+
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 32px;
+      margin-top: 64px;
+      position: relative;
+      z-index: 1;
+    }
+
+    @media (max-width: 760px) { .steps-grid { grid-template-columns: 1fr; gap: 40px; } }
+
+    .step-item { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+
+    .step-number {
+      width: 48px; height: 48px;
+      border-radius: 50%;
+      background: rgba(255, 144, 106, 0.1);
+      border: 2px solid rgba(255, 144, 106, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: Epilogue, sans-serif;
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--primary);
+      flex-shrink: 0;
+    }
+
+    .step-title { font-family: Epilogue, sans-serif; font-size: 20px; font-weight: 800; }
+    .step-desc { font-size: 15px; color: var(--text-sub); line-height: 1.7; font-weight: 500; }
+
+    .steps-connector {
+      position: absolute;
+      top: 24px;
+      left: calc(33.33% - 8px);
+      right: calc(33.33% - 8px);
+      height: 2px;
+      background: linear-gradient(90deg, var(--primary) 0%, var(--secondary) 50%, var(--tertiary) 100%);
+      opacity: 0.3;
+      pointer-events: none;
+    }
+
+    @media (max-width: 760px) { .steps-connector { display: none; } }
+
+    /* ============================================================
+       TESTIMONIALS
+    ============================================================ */
+    .testimonials-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 56px;
+    }
+
+    @media (max-width: 900px) { .testimonials-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 560px) { .testimonials-grid { grid-template-columns: 1fr; } }
+
+    .testimonial-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 24px;
+      transition: border-color 0.25s, transform 0.25s;
+    }
+
+    .testimonial-card:hover { border-color: rgba(255, 144, 106, 0.3); transform: translateY(-3px); }
+
+    .testimonial-stars { display: flex; gap: 3px; margin-bottom: 16px; }
+    .testimonial-stars .material-symbols-outlined { font-size: 16px; color: var(--primary); font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+
+    .testimonial-text { font-size: 15px; color: var(--text-sub); line-height: 1.7; font-weight: 500; margin-bottom: 20px; }
+
+    .testimonial-author { display: flex; align-items: center; gap: 12px; }
+
+    .testimonial-avatar {
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: Epilogue, sans-serif;
+      font-size: 14px;
+      font-weight: 800;
+      color: #1a0a00;
+      flex-shrink: 0;
+    }
+
+    .testimonial-name { font-size: 14px; font-weight: 700; }
+    .testimonial-handle { font-size: 12px; color: var(--text-sub); }
+
+    /* ============================================================
+       PRICING
+    ============================================================ */
+    #pricing { background: var(--bg-low); }
+
+    .pricing-card {
+      max-width: 440px;
+      margin: 56px auto 0;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 40px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .pricing-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--primary), var(--secondary), var(--tertiary));
+    }
+
+    .pricing-badge {
+      display: inline-block;
+      padding: 4px 14px;
+      border-radius: 999px;
+      background: rgba(255, 144, 106, 0.1);
+      color: var(--primary);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 24px;
+    }
+
+    .pricing-price {
+      font-family: Epilogue, sans-serif;
+      font-size: 64px;
+      font-weight: 900;
+      line-height: 1;
+      letter-spacing: -0.04em;
+      margin-bottom: 8px;
+      background: linear-gradient(135deg, var(--primary), var(--secondary));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .pricing-price-label { font-size: 14px; color: var(--text-sub); font-weight: 600; margin-bottom: 32px; }
+
+    .pricing-features {
+      list-style: none;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-bottom: 36px;
+    }
+
+    .pricing-features li { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 600; }
+    .pricing-features li .material-symbols-outlined { font-size: 20px; color: var(--primary); flex-shrink: 0; font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+
+    /* ============================================================
+       CTA
+    ============================================================ */
+    #cta { text-align: center; position: relative; overflow: hidden; }
+
+    .cta-glow {
+      position: absolute;
+      width: 700px; height: 400px;
+      background: var(--glow-primary-strong);
+      border-radius: 50%;
+      filter: blur(100px);
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    .cta-card {
+      position: relative;
+      z-index: 1;
+      background: var(--bg-card);
+      border: 1px solid rgba(255, 144, 106, 0.2);
+      border-radius: var(--radius-xl);
+      padding: 72px 48px;
+      max-width: 720px;
+      margin: 0 auto;
+      box-shadow: 0 0 80px var(--glow-primary), inset 0 0 40px rgba(255,144,106,0.03);
+    }
+
+    @media (max-width: 560px) { .cta-card { padding: 48px 24px; } }
+
+    .cta-headline {
+      font-family: Epilogue, sans-serif;
+      font-size: clamp(28px, 5vw, 52px);
+      font-weight: 900;
+      line-height: 1.1;
+      letter-spacing: -0.025em;
+      margin-bottom: 16px;
+    }
+
+    .cta-sub { font-size: 17px; color: var(--text-sub); margin-bottom: 40px; font-weight: 500; }
+
+    /* ============================================================
+       FOOTER
+    ============================================================ */
+    footer {
+      padding: 48px 0;
+      border-top: 1px solid rgba(72, 72, 71, 0.4);
+    }
+
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 20px;
+    }
+
+    .footer-logo {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-family: Epilogue, sans-serif;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      color: var(--primary);
+      text-decoration: none;
+    }
+
+    .footer-logo span { color: #fff; }
+    .footer-logo .material-symbols-outlined { font-size: 18px; }
+
+    .footer-links { display: flex; gap: 24px; list-style: none; }
+
+    .footer-links a {
+      color: var(--text-sub);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      transition: color 0.2s;
+    }
+
+    .footer-links a:hover { color: var(--text); }
+
+    .footer-copy { color: var(--text-sub); font-size: 13px; font-weight: 500; }
+
+    /* ============================================================
+       SCROLL ANIMATIONS
+    ============================================================ */
+    .reveal {
+      opacity: 0;
+      transform: translateY(32px);
+      transition: opacity 0.7s ease, transform 0.7s ease;
+    }
+
+    .reveal.visible { opacity: 1; transform: translateY(0); }
+    .reveal-delay-1 { transition-delay: 0.1s; }
+    .reveal-delay-2 { transition-delay: 0.2s; }
+    .reveal-delay-3 { transition-delay: 0.3s; }
+
+    @media (max-width: 900px) { section { padding: 72px 0; } #hero { padding-top: 120px; } }
+    @media (max-width: 560px) { .stat-number { font-size: 28px; } section { padding: 56px 0; } }
+  </style>
+</head>
+<body>
+
+  <!-- NAV -->
+  <nav id="main-nav">
+    <a href="#" class="nav-logo">
+      <span class="material-symbols-outlined bolt">bolt</span>
+      <span class="nav-logo-text">PEAK<span>MOMENTUM</span></span>
+    </a>
+    <ul class="nav-links">
+      <li><a href="#features">Features</a></li>
+      <li><a href="#how-it-works">How it works</a></li>
+      <li><a href="#testimonials">Reviews</a></li>
+      <li><a href="#pricing">Pricing</a></li>
+    </ul>
+    <div class="nav-cta">
+      <a href="app.html" class="btn-ghost" id="nav-login-btn">Open App</a>
+      <a href="app.html" class="btn-primary" id="nav-signup-btn">
+        <span class="material-symbols-outlined" style="font-size:17px">rocket_launch</span>
+        Start Free
+      </a>
+    </div>
+    <button class="mobile-menu-btn" aria-label="Menu" id="mobile-menu-toggle">
+      <span class="material-symbols-outlined">menu</span>
+    </button>
+  </nav>
+
+  <!-- HERO -->
+  <section id="hero">
+    <div class="hero-glow hero-glow-1"></div>
+    <div class="hero-glow hero-glow-2"></div>
+    <div class="hero-glow hero-glow-3"></div>
+    <div class="container">
+      <div class="hero-badge">
+        <span class="dot"></span>
+        Free forever · No sign-up required
+      </div>
+      <h1 class="hero-headline hf">
+        Build habits that<br/>
+        create <span class="accent">real momentum</span>
+      </h1>
+      <p class="hero-sub">
+        Track daily habits, focus with timers, get AI coaching, and visualize your progress — all in one beautiful, offline-first app.
+      </p>
+      <div class="hero-actions">
+        <a href="app.html" class="btn-primary btn-primary-lg" id="hero-cta-primary">
+          <span class="material-symbols-outlined" style="font-size:20px">rocket_launch</span>
+          Launch the App
+        </a>
+        <a href="#features" class="btn-ghost btn-ghost-lg" id="hero-cta-secondary">
+          <span class="material-symbols-outlined" style="font-size:18px">play_circle</span>
+          See features
+        </a>
+      </div>
+      <div class="hero-social-proof">
+        <div class="proof-item">
+          <span class="material-symbols-outlined icon-fill">devices</span>
+          Works on all devices
+        </div>
+        <div class="proof-divider"></div>
+        <div class="proof-item">
+          <span class="material-symbols-outlined icon-fill">wifi_off</span>
+          100% offline-first
+        </div>
+        <div class="proof-divider"></div>
+        <div class="proof-item">
+          <span class="material-symbols-outlined icon-fill">lock</span>
+          Private — stays on your device
+        </div>
+      </div>
+
+      <!-- App Mockup -->
+      <div class="hero-mockup-wrapper">
+        <div class="mockup-glow-ring"></div>
+        <div class="mockup-tag">Interactive Preview</div>
+        <div class="mockup-frame" id="app-mockup">
+          <div class="mock-header">
+            <div class="mock-logo">
+              <span class="material-symbols-outlined" style="font-size:18px;color:#ff906a">bolt</span>
+              PEAK<span>MOMENTUM</span>
+            </div>
+            <div class="mock-header-right">
+              <div class="mock-streak-badge">
+                <span class="material-symbols-outlined icon-fill">local_fire_department</span>
+                14 day streak
+              </div>
+              <div class="mock-avatar">S</div>
+            </div>
+          </div>
+          <div class="mock-section-title">Today's Habits — Thursday</div>
+          <div class="mock-habits-grid">
+            <div class="mock-habit-card done" id="mock-habit-1">
+              <div class="mock-check"><span class="material-symbols-outlined">check</span></div>
+              <div class="mock-habit-icon"><span class="material-symbols-outlined">fitness_center</span></div>
+              <div class="mock-habit-name">Morning Workout</div>
+              <div class="mock-habit-streak"><span class="material-symbols-outlined icon-fill">local_fire_department</span> 14 day streak</div>
+            </div>
+            <div class="mock-habit-card done" id="mock-habit-2">
+              <div class="mock-check"><span class="material-symbols-outlined">check</span></div>
+              <div class="mock-habit-icon"><span class="material-symbols-outlined">import_contacts</span></div>
+              <div class="mock-habit-name">Read 20 Pages</div>
+              <div class="mock-habit-streak"><span class="material-symbols-outlined icon-fill">local_fire_department</span> 9 day streak</div>
+            </div>
+            <div class="mock-habit-card" id="mock-habit-3">
+              <div class="mock-check"><span class="material-symbols-outlined">check</span></div>
+              <div class="mock-habit-icon"><span class="material-symbols-outlined">water_drop</span></div>
+              <div class="mock-habit-name">Drink 2L Water</div>
+              <div class="mock-habit-streak"><span class="material-symbols-outlined icon-fill">local_fire_department</span> 6 day streak</div>
+            </div>
+            <div class="mock-habit-card" id="mock-habit-4">
+              <div class="mock-check"><span class="material-symbols-outlined">check</span></div>
+              <div class="mock-habit-icon"><span class="material-symbols-outlined">self_improvement</span></div>
+              <div class="mock-habit-name">Meditate</div>
+              <div class="mock-habit-streak"><span class="material-symbols-outlined icon-fill">local_fire_department</span> 3 day streak</div>
+            </div>
+          </div>
+          <div class="mock-progress-row">
+            <span style="font-size:13px;font-weight:700;color:var(--text-sub)">Today's progress</span>
+            <div class="mock-progress-bar-wrap">
+              <div class="mock-progress-fill" id="mock-prog-fill"></div>
+            </div>
+            <span class="mock-progress-label" id="mock-prog-label">2 / 4</span>
+          </div>
+          <div class="mock-focus-card">
+            <span class="material-symbols-outlined" style="font-size:32px;color:var(--primary)">timer</span>
+            <div>
+              <div class="mock-timer-label">Focus Timer — Pomodoro</div>
+              <div class="mock-timer-title">Deep Work Session</div>
+            </div>
+            <div style="margin-left:auto">
+              <div class="mock-timer-display" id="mock-timer">23:47</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STATS -->
+  <div id="stats">
+    <div class="container">
+      <div class="stats-grid">
+        <div class="stat-item reveal">
+          <div class="stat-number" id="stat-0" data-count="100" data-suffix="%">0</div>
+          <div class="stat-label">Offline — no servers needed</div>
+        </div>
+        <div class="stat-item reveal reveal-delay-1">
+          <div class="stat-number" id="stat-1" data-count="10" data-suffix="+">0</div>
+          <div class="stat-label">Built-in habit categories</div>
+        </div>
+        <div class="stat-item reveal reveal-delay-2">
+          <div class="stat-number" id="stat-2" data-count="4" data-suffix="">0</div>
+          <div class="stat-label">Visual themes to choose from</div>
+        </div>
+        <div class="stat-item reveal reveal-delay-3">
+          <div class="stat-number" id="stat-3" data-count="0" data-suffix="">$0</div>
+          <div class="stat-label">Cost — always free forever</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FEATURES -->
+  <section id="features">
+    <div class="container">
+      <div class="reveal">
+        <div class="section-label">
+          <span class="material-symbols-outlined">auto_awesome</span>
+          Everything you need
+        </div>
+        <h2 class="section-headline hf">One app.<br/>Every tool.</h2>
+        <p class="section-sub">No subscription. No account. No excuses. Just your habits and your progress.</p>
+      </div>
+      <div class="features-grid">
+        <div class="feature-card large reveal reveal-delay-1">
+          <div class="feature-content">
+            <div class="feature-icon"><span class="material-symbols-outlined">event_repeat</span></div>
+            <h3 class="feature-title hf">Habit Tracking Engine</h3>
+            <p class="feature-desc">Build custom habits with icons, colors, and frequencies. Daily, weekly, or custom. Visual calendar heatmaps show your consistency over months.</p>
+            <span class="feature-tag">Core Feature</span>
+          </div>
+          <div class="feature-visual">
+            <div class="streak-visual" aria-hidden="true">
+              <div class="streak-bar active" style="height:30%"></div>
+              <div class="streak-bar active" style="height:55%"></div>
+              <div class="streak-bar partial" style="height:40%"></div>
+              <div class="streak-bar active" style="height:70%"></div>
+              <div class="streak-bar active" style="height:88%"></div>
+              <div class="streak-bar active" style="height:100%"></div>
+              <div class="streak-bar active" style="height:95%"></div>
+              <div class="streak-bar" style="height:20%"></div>
+              <div class="streak-bar active" style="height:60%"></div>
+              <div class="streak-bar active" style="height:80%"></div>
+              <div class="streak-bar active" style="height:100%"></div>
+              <div class="streak-bar active" style="height:75%"></div>
+              <div class="streak-bar active" style="height:90%"></div>
+              <div class="streak-bar partial" style="height:50%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-2">
+          <div class="feature-icon"><span class="material-symbols-outlined">timer</span></div>
+          <h3 class="feature-title hf">Focus Timer</h3>
+          <p class="feature-desc">Pomodoro, custom intervals, or free flow. Stay locked in with ambient audio and session tracking.</p>
+          <span class="feature-tag">Productivity</span>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-3">
+          <div class="feature-icon secondary"><span class="material-symbols-outlined">psychology</span></div>
+          <h3 class="feature-title hf">AI Coach</h3>
+          <p class="feature-desc">Get personalized coaching from your built-in AI that knows your habits, streaks, and goals.</p>
+          <span class="feature-tag secondary">Intelligence</span>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-1">
+          <div class="feature-icon tertiary"><span class="material-symbols-outlined">military_tech</span></div>
+          <h3 class="feature-title hf">Achievements</h3>
+          <p class="feature-desc">Unlock badges and milestones as you build momentum. Gamified progress that keeps you coming back.</p>
+          <span class="feature-tag tertiary">Motivation</span>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-2">
+          <div class="feature-icon"><span class="material-symbols-outlined">insights</span></div>
+          <h3 class="feature-title hf">Progress Analytics</h3>
+          <p class="feature-desc">Weekly and monthly views, completion rates, personal bests, and trend analysis — all visualized beautifully.</p>
+          <span class="feature-tag">Analytics</span>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-3">
+          <div class="feature-icon secondary"><span class="material-symbols-outlined">air</span></div>
+          <h3 class="feature-title hf">Breathing &amp; Mindfulness</h3>
+          <p class="feature-desc">Box breathing, 4-7-8 technique, and guided sessions to center yourself before or after deep work.</p>
+          <span class="feature-tag secondary">Wellness</span>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-1">
+          <div class="feature-icon tertiary"><span class="material-symbols-outlined">book_2</span></div>
+          <h3 class="feature-title hf">Journal</h3>
+          <p class="feature-desc">Reflect on your day with a private journal. Linked to your habit data for context-rich entries.</p>
+          <span class="feature-tag tertiary">Reflection</span>
+        </div>
+
+        <div class="feature-card reveal reveal-delay-2">
+          <div class="feature-icon"><span class="material-symbols-outlined">palette</span></div>
+          <h3 class="feature-title hf">4 Visual Themes</h3>
+          <p class="feature-desc">Dark, Midnight, Aura, and Light. Switch instantly to match your vibe — crafted with obsessive detail.</p>
+          <span class="feature-tag">Personalization</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section id="how-it-works">
+    <div class="how-glow how-glow-1"></div>
+    <div class="how-glow how-glow-2"></div>
+    <div class="container">
+      <div class="reveal" style="text-align:center">
+        <div class="section-label" style="justify-content:center">
+          <span class="material-symbols-outlined">map</span>
+          Three steps to momentum
+        </div>
+        <h2 class="section-headline hf" style="text-align:center">Simple to start.<br/>Hard to stop.</h2>
+      </div>
+      <div class="steps-grid">
+        <div class="steps-connector"></div>
+        <div class="step-item reveal reveal-delay-1">
+          <div class="step-number">1</div>
+          <div>
+            <h3 class="step-title hf">Add your habits</h3>
+            <p class="step-desc">Choose from presets or create your own. Set frequency, pick an icon, and you're done in seconds.</p>
+          </div>
+        </div>
+        <div class="step-item reveal reveal-delay-2">
+          <div class="step-number">2</div>
+          <div>
+            <h3 class="step-title hf">Check in daily</h3>
+            <p class="step-desc">One tap marks a habit done. Watch your streak grow and your momentum build — day by day.</p>
+          </div>
+        </div>
+        <div class="step-item reveal reveal-delay-3">
+          <div class="step-number">3</div>
+          <div>
+            <h3 class="step-title hf">Watch yourself improve</h3>
+            <p class="step-desc">Analytics show you patterns, the AI coach spots opportunities, and achievements celebrate your wins.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TESTIMONIALS -->
+  <section id="testimonials">
+    <div class="container">
+      <div class="reveal" style="text-align:center">
+        <div class="section-label" style="justify-content:center">
+          <span class="material-symbols-outlined">format_quote</span>
+          Real momentum, real people
+        </div>
+        <h2 class="section-headline hf" style="text-align:center">They started.<br/>They kept going.</h2>
+      </div>
+      <div class="testimonials-grid">
+        <div class="testimonial-card reveal reveal-delay-1">
+          <div class="testimonial-stars">
+            <span class="material-symbols-outlined">star</span><span class="material-symbols-outlined">star</span>
+            <span class="material-symbols-outlined">star</span><span class="material-symbols-outlined">star</span>
+            <span class="material-symbols-outlined">star</span>
+          </div>
+          <p class="testimonial-text">"I've tried every habit app. PeakMomentum is the first one that actually stuck. The streak system is addictive in the best possible way."</p>
+          <div class="testimonial-author">
+            <div class="testimonial-avatar" style="background:linear-gradient(135deg,#ff906a,#fc7d75)">A</div>
+            <div>
+              <div class="testimonial-name">Alex R.</div>
+              <div class="testimonial-handle">Software Engineer</div>
+            </div>
+          </div>
+        </div>
+        <div class="testimonial-card reveal reveal-delay-2">
+          <div class="testimonial-stars">
+            <span class="material-symbols-outlined">star</span><span class="material-symbols-outlined">star</span>
+            <span class="material-symbols-outlined">star</span><span class="material-symbols-outlined">star</span>
+            <span class="material-symbols-outlined">star</span>
+          </div>
+          <p class="testimonial-text">"The focus timer + habit combo changed how I work. I hit 90 days on my morning workout habit and didn't even realize it until the achievement popped."</p>
+          <div class="testimonial-author">
+            <div class="testimonial-avatar" style="background:linear-gradient(135deg,#f5b2ff,#fc7d75)">M</div>
+            <div>
+              <div class="testimonial-name">Maya L.</div>
+              <div class="testimonial-handle">Designer &amp; Freelancer</div>
+            </div>
+          </div>
+        </div>
+        <div class="testimonial-card reveal reveal-delay-3">
+          <div class="testimonial-stars">
+            <span class="material-symbols-outlined">star</span><span class="material-symbols-outlined">star</span>
+            <span class="material-symbols-outlined">star</span><span class="material-symbols-outlined">star</span>
+            <span class="material-symbols-outlined">star</span>
+          </div>
+          <p class="testimonial-text">"Finally an app that respects my privacy. No account, no tracking, everything stays on my phone. Plus the design is genuinely stunning."</p>
+          <div class="testimonial-author">
+            <div class="testimonial-avatar" style="background:linear-gradient(135deg,#fc7d75,#ff906a)">J</div>
+            <div>
+              <div class="testimonial-name">Jordan K.</div>
+              <div class="testimonial-handle">Privacy Advocate</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PRICING -->
+  <section id="pricing">
+    <div class="container" style="text-align:center">
+      <div class="reveal">
+        <div class="section-label" style="justify-content:center">
+          <span class="material-symbols-outlined">sell</span>
+          Simple pricing
+        </div>
+        <h2 class="section-headline hf">Free.<br/>Forever.<br/>Seriously.</h2>
+        <p class="section-sub" style="margin:0 auto">No premium tier, no paywalled features, no gotcha. Every feature you see is free — forever.</p>
+      </div>
+      <div class="pricing-card reveal reveal-delay-1">
+        <div class="pricing-badge">Free Forever Plan</div>
+        <div class="pricing-price">$0</div>
+        <div class="pricing-price-label">Always. No credit card ever.</div>
+        <ul class="pricing-features">
+          <li><span class="material-symbols-outlined">check_circle</span> Unlimited habits &amp; streaks</li>
+          <li><span class="material-symbols-outlined">check_circle</span> Focus timer with Pomodoro</li>
+          <li><span class="material-symbols-outlined">check_circle</span> AI Coach (needs your API key)</li>
+          <li><span class="material-symbols-outlined">check_circle</span> Full progress analytics</li>
+          <li><span class="material-symbols-outlined">check_circle</span> Achievements &amp; badges</li>
+          <li><span class="material-symbols-outlined">check_circle</span> Breathing &amp; journal</li>
+          <li><span class="material-symbols-outlined">check_circle</span> 4 themes · Offline-first PWA</li>
+          <li><span class="material-symbols-outlined">check_circle</span> Works on phone, tablet &amp; desktop</li>
+        </ul>
+        <a href="app.html" class="btn-primary" style="width:100%;justify-content:center;padding:16px;font-size:16px;border-radius:var(--radius-lg)" id="pricing-cta">
+          <span class="material-symbols-outlined" style="font-size:20px">rocket_launch</span>
+          Launch the App — It's Free
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section id="cta">
+    <div class="cta-glow"></div>
+    <div class="container">
+      <div class="cta-card reveal">
+        <h2 class="cta-headline hf">
+          Ready to build your<br/>
+          <span style="background:linear-gradient(135deg,var(--primary),var(--secondary));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">peak momentum?</span>
+        </h2>
+        <p class="cta-sub">No sign-up. No credit card. Open the app and start tracking today.</p>
+        <div class="hero-actions" style="margin-bottom:0">
+          <a href="app.html" class="btn-primary btn-primary-lg" id="cta-launch-btn">
+            <span class="material-symbols-outlined" style="font-size:20px">rocket_launch</span>
+            Launch App Now
+          </a>
+          <a href="#features" class="btn-ghost btn-ghost-lg" id="cta-features-btn">Explore features</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer>
+    <div class="container">
+      <div class="footer-inner">
+        <a href="#" class="footer-logo">
+          <span class="material-symbols-outlined">bolt</span>
+          PEAK<span>MOMENTUM</span>
+        </a>
+        <ul class="footer-links">
+          <li><a href="#features">Features</a></li>
+          <li><a href="#how-it-works">How it works</a></li>
+          <li><a href="app.html">Open App</a></li>
+        </ul>
+        <p class="footer-copy">© 2026 PeakMomentum. Built with obsession. Free forever.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // ── Scroll reveal
+    const revealEls = document.querySelectorAll('.reveal');
+    const revealObs = new IntersectionObserver((entries) => {
+      entries.forEach(e => {
+        if (e.isIntersecting) { e.target.classList.add('visible'); revealObs.unobserve(e.target); }
+      });
+    }, { threshold: 0.12 });
+    revealEls.forEach(el => revealObs.observe(el));
+
+    // ── Animated stat counters
+    const statEls = document.querySelectorAll('.stat-number[data-count]');
+    const statObs = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        const el = entry.target;
+        const target = parseInt(el.dataset.count, 10);
+        const suffix = el.dataset.suffix || '';
+        if (isNaN(target) || target === 0) return;
+        let start = null;
+        const dur = 1400;
+        const animate = (ts) => {
+          if (!start) start = ts;
+          const prog = Math.min((ts - start) / dur, 1);
+          const val = Math.round((1 - Math.pow(1 - prog, 3)) * target);
+          el.textContent = val + suffix;
+          if (prog < 1) requestAnimationFrame(animate);
+          else el.textContent = target + suffix;
+        };
+        requestAnimationFrame(animate);
+        statObs.unobserve(el);
+      });
+    }, { threshold: 0.5 });
+    statEls.forEach(el => statObs.observe(el));
+
+    // ── Interactive mockup habit cards
+    const allHabitCards = document.querySelectorAll('.mock-habit-card');
+    allHabitCards.forEach(card => {
+      card.addEventListener('click', () => {
+        card.classList.toggle('done');
+        const done = document.querySelectorAll('.mock-habit-card.done').length;
+        const total = allHabitCards.length;
+        document.getElementById('mock-prog-label').textContent = `${done} / ${total}`;
+        document.getElementById('mock-prog-fill').style.width = `${(done / total) * 100}%`;
+      });
+    });
+
+    // ── Live countdown timer in mockup
+    let timerSecs = 23 * 60 + 47;
+    setInterval(() => {
+      if (timerSecs > 0) timerSecs--;
+      const m = Math.floor(timerSecs / 60).toString().padStart(2, '0');
+      const s = (timerSecs % 60).toString().padStart(2, '0');
+      const el = document.getElementById('mock-timer');
+      if (el) el.textContent = `${m}:${s}`;
+    }, 1000);
+
+    // ── Nav background intensifies on scroll
+    const mainNav = document.getElementById('main-nav');
+    window.addEventListener('scroll', () => {
+      mainNav.style.background = window.scrollY > 20
+        ? 'rgba(14, 14, 14, 0.94)'
+        : 'rgba(14, 14, 14, 0.72)';
+    }, { passive: true });
+
+    // ── Smooth scroll for anchor links
+    document.querySelectorAll('a[href^="#"]').forEach(a => {
+      a.addEventListener('click', e => {
+        const t = document.querySelector(a.getAttribute('href'));
+        if (t) { e.preventDefault(); t.scrollIntoView({ behavior: 'smooth' }); }
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<div class="screen-inner">
+
+  <div class="flex items-center gap-2 mb-1">
+    <span class="material-symbols-outlined text-primary">lock</span>
+    <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs">Focus Mode Active</p>
+  </div>
+  <h2 class="hf text-5xl font-black tracking-tighter mb-3">Focus<br /><span class="text-primary">Timer</span></h2>
+
+  <!-- Focus Quote -->
+  <div
+    style="margin-bottom:16px;padding:10px 14px;border-left:3px solid var(--primary);background:rgba(255,144,106,0.05);border-radius:0 12px 12px 0">
+    <p id="focus-quote-text"
+      style="font-size:12px;font-style:italic;color:var(--text-sub);line-height:1.6;font-weight:600"></p>
+  </div>
+
+  <div class="card text-center mb-4 relative overflow-hidden">
+    <div
+      style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:260px;height:260px;border-radius:50%;background:rgba(255,144,106,0.06);filter:blur(30px)">
+    </div>
+    <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-widest mb-4">Deep Work Session</div>
+    <div id="timer-display" class="hf font-black text-7xl tracking-tighter text-on-surface" style="letter-spacing:-3px">
+      25:00</div>
+    <div class="text-[10px] text-primary font-black uppercase tracking-widest mt-3">PEAK FOCUS</div>
+    <div class="mt-4 blade">
+      <div class="bf" id="timer-bar" style="width:100%"></div>
+    </div>
+  </div>
+
+  <div class="flex gap-3 mb-4">
+    <button id="focus-btn" onclick="toggleFocus()"
+      class="flex-1 py-4 rounded-2xl bg-primary text-on-primary font-black text-base border-none cursor-pointer tracking-wide">START
+      SESSION</button>
+    <button onclick="resetFocus()"
+      class="w-14 rounded-2xl bg-surface-container font-black border-none cursor-pointer text-on-surface-variant flex items-center justify-center"><span
+        class="material-symbols-outlined">replay</span></button>
+  </div>
+
+  <div class="card mb-4">
+    <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-3">Session Length</div>
+    <div class="flex gap-2">
+      <button class="chip on" onclick="setTimer(25,this)">25 min</button>
+      <button class="chip" onclick="setTimer(45,this)">45 min</button>
+      <button class="chip" onclick="setTimer(60,this)">60 min</button>
+      <button class="chip" onclick="setTimer(90,this)">90 min</button>
+    </div>
+  </div>
+
+  <!-- Real focus stats -->
+  <div class="grid grid-cols-3 gap-3 mb-4">
+    <div class="card text-center py-3">
+      <div class="hf text-2xl font-black text-primary" id="focus-today-sessions">0</div>
+      <div class="text-[9px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Sessions</div>
+    </div>
+    <div class="card text-center py-3">
+      <div class="hf text-2xl font-black text-secondary" id="focus-today-mins">0<span class="text-sm">m</span></div>
+      <div class="text-[9px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Focused</div>
+    </div>
+    <div class="card text-center py-3">
+      <div class="hf text-2xl font-black text-tertiary" id="focus-week-sessions">0</div>
+      <div class="text-[9px] text-on-surface-variant font-black uppercase tracking-wider mt-1">This Week</div>
+    </div>
+  </div>
+
+</div>

@@ -1,238 +1,262 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-<title>PeakMomentum QR Code</title>
-<link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@900&family=Manrope:wght@500;700&display=swap" rel="stylesheet"/>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    background: #0e0e0e;
-    color: #fff;
-    font-family: Manrope, sans-serif;
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-  }
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>PeakMomentum QR Code</title>
+  <link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@900&family=Manrope:wght@500;700&display=swap"
+    rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
-  .card {
-    background: #1a1a1a;
-    border-radius: 28px;
-    padding: 36px 32px;
-    max-width: 380px;
-    width: 100%;
-    text-align: center;
-    box-shadow: 0 0 60px rgba(255, 144, 106, 0.12), 0 20px 60px rgba(0,0,0,0.5);
-    border: 1px solid rgba(255,144,106,0.12);
-    position: relative;
-    overflow: hidden;
-  }
+    body {
+      background: #0e0e0e;
+      color: #fff;
+      font-family: Manrope, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
 
-  .glow {
-    position: absolute;
-    top: -60px; left: 50%; transform: translateX(-50%);
-    width: 280px; height: 280px;
-    background: rgba(255, 144, 106, 0.08);
-    border-radius: 50%;
-    filter: blur(60px);
-    pointer-events: none;
-  }
+    .card {
+      background: #1a1a1a;
+      border-radius: 28px;
+      padding: 36px 32px;
+      max-width: 380px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 0 60px rgba(255, 144, 106, 0.12), 0 20px 60px rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 144, 106, 0.12);
+      position: relative;
+      overflow: hidden;
+    }
 
-  .logo-row {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    margin-bottom: 6px;
-  }
+    .glow {
+      position: absolute;
+      top: -60px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 280px;
+      height: 280px;
+      background: rgba(255, 144, 106, 0.08);
+      border-radius: 50%;
+      filter: blur(60px);
+      pointer-events: none;
+    }
 
-  .bolt {
-    font-size: 22px;
-    color: #ff906a;
-  }
+    .logo-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
 
-  .app-name {
-    font-family: Epilogue, sans-serif;
-    font-size: 22px;
-    font-weight: 900;
-    letter-spacing: 0.2em;
-    color: #ff906a;
-    text-transform: uppercase;
-  }
+    .bolt {
+      font-size: 22px;
+      color: #ff906a;
+    }
 
-  .tagline {
-    font-size: 12px;
-    color: #adaaaa;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    margin-bottom: 28px;
-    text-transform: uppercase;
-  }
+    .app-name {
+      font-family: Epilogue, sans-serif;
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 0.2em;
+      color: #ff906a;
+      text-transform: uppercase;
+    }
 
-  .qr-wrapper {
-    background: #fff;
-    border-radius: 20px;
-    padding: 16px;
-    display: inline-block;
-    margin-bottom: 24px;
-    box-shadow: 0 0 30px rgba(255,144,106,0.25);
-    position: relative;
-  }
+    .tagline {
+      font-size: 12px;
+      color: #adaaaa;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      margin-bottom: 28px;
+      text-transform: uppercase;
+    }
 
-  /* Corner accents */
-  .qr-wrapper::before,
-  .qr-wrapper::after {
-    content: '';
-    position: absolute;
-    width: 20px; height: 20px;
-    border-color: #ff906a;
-    border-style: solid;
-  }
-  .qr-wrapper::before {
-    top: -3px; left: -3px;
-    border-width: 3px 0 0 3px;
-    border-radius: 4px 0 0 0;
-  }
-  .qr-wrapper::after {
-    bottom: -3px; right: -3px;
-    border-width: 0 3px 3px 0;
-    border-radius: 0 0 4px 0;
-  }
+    .qr-wrapper {
+      background: #fff;
+      border-radius: 20px;
+      padding: 16px;
+      display: inline-block;
+      margin-bottom: 24px;
+      box-shadow: 0 0 30px rgba(255, 144, 106, 0.25);
+      position: relative;
+    }
 
-  #qrcode canvas, #qrcode img {
-    display: block;
-  }
+    /* Corner accents */
+    .qr-wrapper::before,
+    .qr-wrapper::after {
+      content: '';
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      border-color: #ff906a;
+      border-style: solid;
+    }
 
-  .instruction {
-    font-size: 13px;
-    color: #adaaaa;
-    line-height: 1.6;
-    margin-bottom: 20px;
-  }
+    .qr-wrapper::before {
+      top: -3px;
+      left: -3px;
+      border-width: 3px 0 0 3px;
+      border-radius: 4px 0 0 0;
+    }
 
-  .instruction strong {
-    color: #fff;
-  }
+    .qr-wrapper::after {
+      bottom: -3px;
+      right: -3px;
+      border-width: 0 3px 3px 0;
+      border-radius: 0 0 4px 0;
+    }
 
-  .url-box {
-    background: #262626;
-    border-radius: 12px;
-    padding: 10px 16px;
-    font-size: 11px;
-    color: #ff906a;
-    font-weight: 700;
-    word-break: break-all;
-    letter-spacing: 0.02em;
-    text-align: left;
-    margin-bottom: 20px;
-    border: 1px solid rgba(255,144,106,0.15);
-  }
+    #qrcode canvas,
+    #qrcode img {
+      display: block;
+    }
 
-  .note {
-    font-size: 11px;
-    color: #767575;
-    line-height: 1.5;
-  }
+    .instruction {
+      font-size: 13px;
+      color: #adaaaa;
+      line-height: 1.6;
+      margin-bottom: 20px;
+    }
 
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    background: rgba(255,144,106,0.12);
-    color: #ff906a;
-    border-radius: 8px;
-    padding: 4px 12px;
-    font-size: 11px;
-    font-weight: 700;
-    margin-bottom: 24px;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-  }
+    .instruction strong {
+      color: #fff;
+    }
 
-  .separator {
-    height: 1px;
-    background: #262626;
-    margin: 20px 0;
-  }
+    .url-box {
+      background: #262626;
+      border-radius: 12px;
+      padding: 10px 16px;
+      font-size: 11px;
+      color: #ff906a;
+      font-weight: 700;
+      word-break: break-all;
+      letter-spacing: 0.02em;
+      text-align: left;
+      margin-bottom: 20px;
+      border: 1px solid rgba(255, 144, 106, 0.15);
+    }
 
-  .copy-btn {
-    width: 100%;
-    padding: 14px;
-    border-radius: 14px;
-    background: #ff906a;
-    color: #591700;
-    font-family: Manrope, sans-serif;
-    font-weight: 900;
-    font-size: 13px;
-    border: none;
-    cursor: pointer;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    transition: opacity .2s, transform .15s;
-  }
-  .copy-btn:active { transform: scale(0.97); opacity: 0.85; }
-</style>
+    .note {
+      font-size: 11px;
+      color: #767575;
+      line-height: 1.5;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 144, 106, 0.12);
+      color: #ff906a;
+      border-radius: 8px;
+      padding: 4px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      margin-bottom: 24px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .separator {
+      height: 1px;
+      background: #262626;
+      margin: 20px 0;
+    }
+
+    .copy-btn {
+      width: 100%;
+      padding: 14px;
+      border-radius: 14px;
+      background: #ff906a;
+      color: #591700;
+      font-family: Manrope, sans-serif;
+      font-weight: 900;
+      font-size: 13px;
+      border: none;
+      cursor: pointer;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      transition: opacity .2s, transform .15s;
+    }
+
+    .copy-btn:active {
+      transform: scale(0.97);
+      opacity: 0.85;
+    }
+  </style>
 </head>
+
 <body>
-<div class="card">
-  <div class="glow"></div>
+  <div class="card">
+    <div class="glow"></div>
 
-  <div class="logo-row">
-    <span class="bolt">⚡</span>
-    <span class="app-name">PeakMomentum</span>
+    <div class="logo-row">
+      <span class="bolt">⚡</span>
+      <span class="app-name">PeakMomentum</span>
+    </div>
+    <div class="tagline">Habit Tracker · PWA</div>
+
+    <div class="badge">📱 Scan to Open</div>
+
+    <div class="qr-wrapper">
+      <div id="qrcode"></div>
+    </div>
+
+    <p class="instruction">
+      Open this file on a device on the <strong>same Wi-Fi</strong>, or serve it with a local server and scan the QR
+      below.
+    </p>
+
+    <div class="url-box" id="url-display">Generating URL...</div>
+
+    <div class="separator"></div>
+
+    <p class="note">
+      💡 To share across devices, serve with <code>npx serve .</code> in the project folder, then replace the URL above
+      with your local IP (e.g. 192.168.x.x:3000).
+    </p>
+
+    <div class="separator"></div>
+
+    <button class="copy-btn" onclick="copyURL()">Copy URL</button>
   </div>
-  <div class="tagline">Habit Tracker · PWA</div>
 
-  <div class="badge">📱 Scan to Open</div>
+  <script>
+    // Use local network IP so phone on same Wi-Fi can access it
+    const url = 'http://10.41.8.87:8080/app.html';
+    document.getElementById('url-display').textContent = url;
 
-  <div class="qr-wrapper">
-    <div id="qrcode"></div>
-  </div>
-
-  <p class="instruction">
-    Open this file on a device on the <strong>same Wi-Fi</strong>, or serve it with a local server and scan the QR below.
-  </p>
-
-  <div class="url-box" id="url-display">Generating URL...</div>
-
-  <div class="separator"></div>
-
-  <p class="note">
-    💡 To share across devices, serve with <code>npx serve .</code> in the project folder, then replace the URL above with your local IP (e.g. 192.168.x.x:3000).
-  </p>
-
-  <div class="separator"></div>
-
-  <button class="copy-btn" onclick="copyURL()">Copy URL</button>
-</div>
-
-<script>
-  // Use local network IP so phone on same Wi-Fi can access it
-  const url = 'http://10.41.8.87:8080/app.html';
-  document.getElementById('url-display').textContent = url;
-
-  new QRCode(document.getElementById('qrcode'), {
-    text: url,
-    width: 220,
-    height: 220,
-    colorDark: '#000000',
-    colorLight: '#ffffff',
-    correctLevel: QRCode.CorrectLevel.M
-  });
-
-  function copyURL() {
-    navigator.clipboard.writeText(url).then(() => {
-      const btn = document.querySelector('.copy-btn');
-      btn.textContent = '✓ Copied!';
-      setTimeout(() => btn.textContent = 'Copy URL', 2000);
-    }).catch(() => {
-      prompt('Copy this URL:', url);
+    new QRCode(document.getElementById('qrcode'), {
+      text: url,
+      width: 220,
+      height: 220,
+      colorDark: '#000000',
+      colorLight: '#ffffff',
+      correctLevel: QRCode.CorrectLevel.M
     });
-  }
-</script>
+
+    function copyURL() {
+      navigator.clipboard.writeText(url).then(() => {
+        const btn = document.querySelector('.copy-btn');
+        btn.textContent = '✓ Copied!';
+        setTimeout(() => btn.textContent = 'Copy URL', 2000);
+      }).catch(() => {
+        prompt('Copy this URL:', url);
+      });
+    }
+  </script>
 </body>
+
 </html>
