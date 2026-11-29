@@ -11,6 +11,9 @@ function navigate(id) {
   document.querySelectorAll('.sidebar-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-screen') === id));
   var nav = document.querySelector('nav');
   if (nav) nav.classList.remove('nav-off');
+  // Show FAB only on habits screen
+  var fab = document.getElementById('add-fab');
+  if (fab) fab.style.display = (id === 'habits') ? 'flex' : 'none';
   if (id === 'habits') renderHabits();
   if (id === 'focus') renderFocusStats();
   if (id === 'performance') renderProgress();
@@ -1195,10 +1198,13 @@ function createHabit(){
   var catChip=document.querySelector('#s-add .cat-chip.on'),cat=catChip?catChip.textContent.trim():'Productivity';
   var emojis={Productivity:'🔥',Wellness:'💧',Mindset:'📖',Fitness:'🏃',Mindfulness:'🧘'};
   var colors={Productivity:'text-primary',Wellness:'text-tertiary',Mindset:'text-secondary',Fitness:'text-primary',Mindfulness:'text-tertiary'};
+  var emojiInput=document.getElementById('selected-emoji');
+  var chosenEmoji=(emojiInput&&emojiInput.value)?emojiInput.value:(emojis[cat]||'⭐');
   var habits=PM.habits;
-  habits.push({id:Date.now(),name:name,category:cat,emoji:emojis[cat]||'⭐',goal:goal||'Complete daily',unit:'DONE',target:1,done:false,progress:0,color:colors[cat]||'text-primary'});
+  habits.push({id:Date.now(),name:name,category:cat,emoji:chosenEmoji,goal:goal||'Complete daily',unit:'DONE',target:1,steps:selectedSteps||3,done:false,progress:0,color:colors[cat]||'text-primary'});
   PM.habits=habits;
   if(nameEl)nameEl.value='';if(goalEl)goalEl.value='';
+  pickEmoji('🔥',true);
   var btn=document.getElementById('create-habit-btn');
   if(btn){btn.textContent='✓ HABIT ADDED!';btn.style.background='#22c55e';setTimeout(function(){btn.textContent='CREATE HABIT';btn.style.background='';},1500);}
   setTimeout(function(){navigate('habits');},800);
@@ -1218,12 +1224,31 @@ function initSettings(){
 // ============================================================
 // THEME
 // ============================================================
+function updateBrandTitle(theme){
+  var peak=document.querySelectorAll('.brand-peak');
+  var momentum=document.querySelectorAll('.brand-momentum');
+  var bolts=document.querySelectorAll('.header-bolt');
+  var pCol='#ff906a',mCol='#ff906a',bCol='#ff906a';
+  if(theme==='dark'){
+    pCol='#ff906a';mCol='#ff906a';bCol='#ff906a';
+  }else if(theme==='midnight'){
+    pCol='#7c6aff';mCol='#ffffff';bCol='#7c6aff';
+  }else if(theme==='aura'){
+    pCol='#d946ef';mCol='#ffffff';bCol='#d946ef';
+  }else if(theme==='light'){
+    pCol='#c94f20';mCol='#1a1a1a';bCol='#c94f20';
+  }
+  peak.forEach(function(el){el.style.setProperty('color',pCol,'important');});
+  momentum.forEach(function(el){el.style.setProperty('color',mCol,'important');});
+  bolts.forEach(function(el){el.style.setProperty('color',bCol,'important');});
+}
 function applyTheme(theme,swId){
   document.documentElement.setAttribute('data-theme',theme);
   document.querySelectorAll('.theme-swatch').forEach(function(s){s.classList.remove('active');});
   if(swId)document.getElementById(swId).classList.add('active');
   localStorage.setItem('pm-theme',theme);
   var lbl=document.getElementById('theme-label');if(lbl)lbl.textContent=theme.charAt(0).toUpperCase()+theme.slice(1);
+  updateBrandTitle(theme);
 }
 function openTheme(){document.getElementById('theme-sheet').classList.add('open');document.getElementById('theme-overlay').classList.add('open');}
 function closeTheme(){document.getElementById('theme-sheet').classList.remove('open');document.getElementById('theme-overlay').classList.remove('open');}
@@ -2103,7 +2128,7 @@ var CI = {
   totalSteps: 5,
   mood:       null,
   intention:  '',
-  GEMINI_KEY: 'YOUR_GEMINI_API_KEY', // ← paste your key here
+  GEMINI_KEY: localStorage.getItem('pm-gemini-key') || 'YOUR_GEMINI_API_KEY', // ← paste your key here
 
   btnLabels: [
     "LET'S SEE TODAY \u2192",
@@ -2259,7 +2284,7 @@ var CI = {
 
     try {
       var res = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=' + CI.GEMINI_KEY,
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + CI.GEMINI_KEY,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -2323,7 +2348,7 @@ function maybeShowCheckin() {
 // ============================================================
 
 var WR = {
-  GEMINI_KEY: 'YOUR_GEMINI_API_KEY', // ← same key as check-in
+  GEMINI_KEY: localStorage.getItem('pm-gemini-key') || 'YOUR_GEMINI_API_KEY', // ← same key as check-in
 
   // Get Mon–Sun of a given week offset (0 = this week, -1 = last)
   getWeekDays: function(offset) {
@@ -2664,7 +2689,7 @@ var WR = {
 
     try {
       var res = await fetch(
-        'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=' + this.GEMINI_KEY,
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + this.GEMINI_KEY,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -3750,7 +3775,7 @@ async function sendCoachMessage(quickText) {
 
   try {
     var res = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=' + AI_QUOTE_KEY,
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + AI_QUOTE_KEY,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -4053,7 +4078,7 @@ async function loadAIQuote() {
 
   try {
     var res = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=' + AI_QUOTE_KEY,
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + AI_QUOTE_KEY,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -4376,7 +4401,7 @@ async function loadAIWeeklyReport() {
 
   try {
     var res = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=' + AI_QUOTE_KEY,
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + AI_QUOTE_KEY,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -4470,6 +4495,18 @@ function renderProfile() {
   if (savedKey && keyInput) keyInput.value = savedKey;
   if (keyStatus) keyStatus.textContent = savedKey ? '✓ API key saved — AI features active' : 'No key saved yet';
   if (keyStatus) keyStatus.style.color = savedKey ? '#22c55e' : 'var(--text-sub)';
+
+  // Load shield & general settings values
+  var curSettings = PM.settings;
+  var dd = document.getElementById('default-delay-val');
+  var ds = document.getElementById('default-session-val');
+  if (dd) dd.textContent = (curSettings['default-delay'] || 10) + ' s';
+  if (ds) ds.textContent = (curSettings['default-session'] || 5) + ' m';
+  var nt = document.getElementById('notif-tog');
+  if (nt) nt.classList.toggle('on', !!curSettings['notifications']);
+  var langEl = document.getElementById('settings-language-val');
+  if (langEl) langEl.innerHTML = (curSettings['language'] || 'English') + ' <span class="material-symbols-outlined text-base">chevron_right</span>';
+  renderTracking();
 }
 
 function editProfileName() {
@@ -4504,6 +4541,9 @@ function initApp() {
 
   dailyReset();
   renderHabits();
+  var fab = document.getElementById('add-fab');
+  if (fab) fab.style.display = 'flex';
+  renderStepsPreview(3);
   renderFocusStats();
   renderAchievements();
   loadAIQuote();
@@ -4524,6 +4564,272 @@ if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', initApp);
 } else {
   initApp();
+}
+
+// ============================================================
+// TOAST HELPER
+// ============================================================
+function showToast(msg) {
+  var existing = document.getElementById('pm-toast');
+  if (existing) existing.remove();
+  var toast = document.createElement('div');
+  toast.id = 'pm-toast';
+  toast.style.cssText = 'position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:var(--primary);color:var(--primary-dark);padding:12px 20px;border-radius:14px;font-weight:900;font-size:13px;z-index:9999;box-shadow:0 8px 24px rgba(0,0,0,0.4);white-space:nowrap;transition:opacity .5s;';
+  toast.textContent = msg;
+  document.body.appendChild(toast);
+  setTimeout(function(){ toast.style.opacity = '0'; }, 2500);
+  setTimeout(function(){ toast.remove(); }, 3000);
+}
+
+// ============================================================
+// EMOJI PICKER & PROGRESS STEPS
+// ============================================================
+var EMOJI_KEYWORDS = {
+  'run|jog|walk|steps|cardio': ['🏃','👟'],
+  'gym|lift|weight|muscle|strength|workout|exercise': ['🏋️','💪','⚡'],
+  'swim|pool|water sport': ['🏊'],
+  'cycle|bike|cycling|ride': ['🚴'],
+  'yoga|stretch|flexibility|pilates': ['🧘'],
+  'water|hydrat|drink': ['💧'],
+  'sleep|rest|bed|nap': ['😴'],
+  'eat|food|diet|meal|nutrition|veg': ['🥗'],
+  'meditat|mindful|calm|peace|breathe': ['🧘'],
+  'read|book|study|learn': ['📖','📝'],
+  'code|program|dev|software|app': ['💻'],
+  'write|journal|diary|blog': ['📝'],
+  'focus|work|deep|productive|task': ['🔥','⚡','🎯'],
+  'money|finance|save|invest|budget': ['💰'],
+  'music|guitar|piano|sing|practice': ['🎵'],
+  'vitamin|medicine|supplement|pill': ['💊'],
+  'gratitude|thankful|positive': ['🌟','❤️']
+};
+
+function autoSuggestEmoji() {
+  var nameEl = document.getElementById('new-habit-name');
+  var name = nameEl ? nameEl.value.toLowerCase() : '';
+  if (!name) { showToast('Type habit name first!'); return; }
+  var suggestions = [];
+  Object.keys(EMOJI_KEYWORDS).forEach(function(pattern) {
+    if (new RegExp(pattern, 'i').test(name)) suggestions = suggestions.concat(EMOJI_KEYWORDS[pattern]);
+  });
+  if (suggestions.length > 0) {
+    pickEmoji(suggestions[0]);
+  } else {
+    var catChip = document.querySelector('#s-add .cat-chip.on');
+    var cat = catChip ? catChip.textContent.trim() : 'Productivity';
+    var catEmojis = { Productivity:'🔥', Wellness:'💧', Mindset:'🧠', Fitness:'🏃', Mindfulness:'🧘' };
+    pickEmoji(catEmojis[cat] || '🔥');
+  }
+}
+
+function onHabitNameInput() {
+  clearTimeout(window._emojiDebounce);
+  window._emojiDebounce = setTimeout(function() {
+    var nameEl = document.getElementById('new-habit-name');
+    if (!nameEl || nameEl.value.length < 3) return;
+    var name = nameEl.value.toLowerCase();
+    var suggestions = [];
+    Object.keys(EMOJI_KEYWORDS).forEach(function(pattern) {
+      if (new RegExp(pattern, 'i').test(name)) suggestions = suggestions.concat(EMOJI_KEYWORDS[pattern]);
+    });
+    if (suggestions.length > 0) pickEmoji(suggestions[0], true);
+  }, 400);
+}
+
+function pickEmoji(emoji, silent) {
+  var preview = document.getElementById('selected-emoji-preview');
+  var input = document.getElementById('selected-emoji');
+  if (preview) preview.textContent = emoji;
+  if (input) input.value = emoji;
+  var grid = document.getElementById('emoji-picker-grid');
+  if (grid) grid.style.display = 'none';
+  if (!silent) showToast('Emoji set to ' + emoji);
+}
+
+function toggleEmojiPicker() {
+  var grid = document.getElementById('emoji-picker-grid');
+  if (!grid) return;
+  grid.style.display = grid.style.display === 'none' ? 'block' : 'none';
+}
+
+var selectedSteps = 3;
+function selectSteps(n, btn) {
+  selectedSteps = n;
+  document.querySelectorAll('.steps-chip').forEach(function(c){ c.classList.remove('on'); });
+  if (btn) btn.classList.add('on');
+  renderStepsPreview(n);
+}
+
+function renderStepsPreview(n) {
+  var p = document.getElementById('steps-preview');
+  if (!p) return;
+  p.innerHTML = '';
+  for (var i = 0; i < n; i++) {
+    var dot = document.createElement('div');
+    dot.style.cssText = 'width:20px;height:20px;border-radius:50%;background:var(--bg-variant);border:2px solid var(--primary);';
+    p.appendChild(dot);
+  }
+}
+
+// ============================================================
+// SHIELD APP SETTINGS SHEET
+// ============================================================
+var currentShieldApp = null;
+var shieldSettings = { opens: 4, delay: 10, session: 5, hardlock: false };
+
+function openShieldSheet(appName, appIcon) {
+  currentShieldApp = appName;
+  var saved = JSON.parse(localStorage.getItem('pm-shield-' + appName) || 'null');
+  shieldSettings = saved || { opens: 4, delay: 10, session: 5, hardlock: false };
+
+  document.getElementById('shield-app-name').textContent = appName;
+  document.getElementById('shield-app-icon').textContent = appIcon || '📱';
+  document.getElementById('shield-opens-val').textContent = shieldSettings.opens;
+  document.getElementById('shield-delay-val').textContent = shieldSettings.delay;
+  document.getElementById('shield-session-val').textContent = shieldSettings.session;
+  updateSessionDesc();
+  var hl = document.getElementById('shield-hardlock-tog');
+  if (hl) hl.classList.toggle('on', !!shieldSettings.hardlock);
+
+  document.getElementById('shield-overlay').style.display = 'block';
+  setTimeout(function(){ document.getElementById('shield-sheet').style.transform = 'translateY(0)'; }, 10);
+}
+
+function closeShieldSheet() {
+  document.getElementById('shield-sheet').style.transform = 'translateY(100%)';
+  setTimeout(function(){ document.getElementById('shield-overlay').style.display = 'none'; }, 300);
+}
+
+function shieldStep(key, delta) {
+  var mins = { opens: [1,20], delay: [0,120], session: [1,120] };
+  var range = mins[key] || [0,100];
+  if (key === 'opens') shieldSettings.opens = Math.max(range[0], Math.min(range[1], shieldSettings.opens + delta));
+  if (key === 'delay') shieldSettings.delay = Math.max(range[0], Math.min(range[1], shieldSettings.delay + delta));
+  if (key === 'session') shieldSettings.session = Math.max(range[0], Math.min(range[1], shieldSettings.session + delta));
+  document.getElementById('shield-opens-val').textContent = shieldSettings.opens;
+  document.getElementById('shield-delay-val').textContent = shieldSettings.delay;
+  document.getElementById('shield-session-val').textContent = shieldSettings.session;
+  updateSessionDesc();
+}
+
+function updateSessionDesc() {
+  var el = document.getElementById('shield-session-desc');
+  if (el) el.textContent = 'After you open this app, the shield will reappear after ' + shieldSettings.session + ' minute(s).';
+}
+
+function toggleHardLock() {
+  shieldSettings.hardlock = !shieldSettings.hardlock;
+  var hl = document.getElementById('shield-hardlock-tog');
+  if (hl) hl.classList.toggle('on', !!shieldSettings.hardlock);
+}
+
+function saveShieldSettings() {
+  if (!currentShieldApp) return;
+  localStorage.setItem('pm-shield-' + currentShieldApp, JSON.stringify(shieldSettings));
+  closeShieldSheet();
+  showToast('Shield settings saved for ' + currentShieldApp);
+}
+
+function removeShieldApp() {
+  if (!currentShieldApp) return;
+  if (!confirm('Remove protection from ' + currentShieldApp + '?')) return;
+  localStorage.removeItem('pm-shield-' + currentShieldApp);
+  closeShieldSheet();
+  showToast('Protection removed from ' + currentShieldApp);
+}
+
+// ============================================================
+// EXTRA SETTINGS HELPERS
+// ============================================================
+function settingStep(key, delta, min, max) {
+  var s = PM.settings;
+  var current = Number(s[key] || (key === 'default-delay' ? 10 : 5));
+  current = Math.max(min, Math.min(max, current + delta));
+  s[key] = current;
+  PM.settings = s;
+  var suffix = key === 'default-delay' ? ' s' : ' m';
+  var el = document.getElementById(key + '-val');
+  if (el) el.textContent = current + suffix;
+}
+
+function toggleNotifications(btn) {
+  var isOn = btn.classList.contains('on');
+  if (isOn && 'Notification' in window) {
+    Notification.requestPermission().then(function(p) {
+      if (p === 'granted') showToast('Notifications enabled');
+      else { btn.classList.remove('on'); showToast('Notifications blocked by browser'); }
+    });
+  }
+  var s = PM.settings;
+  s['notifications'] = isOn;
+  PM.settings = s;
+}
+
+function showLanguagePicker() {
+  var langs = ['English','Hindi','Spanish','French','German','Arabic','Portuguese'];
+  var current = PM.settings['language'] || 'English';
+  var modal = document.createElement('div');
+  modal.style.cssText = 'position:fixed;inset:0;z-index:500;background:rgba(0,0,0,0.7);display:flex;align-items:flex-end;justify-content:center;';
+  var sheet = document.createElement('div');
+  sheet.style.cssText = 'width:100%;max-width:480px;background:var(--bg-card);border-radius:28px 28px 0 0;padding:24px;';
+  var header = document.createElement('div');
+  header.innerHTML = '<div style="width:40px;height:4px;background:var(--bg-variant);border-radius:2px;margin:0 auto 16px"></div><div style="font-family:Epilogue,sans-serif;font-size:18px;font-weight:900;margin-bottom:16px;">Select Language</div>';
+  sheet.appendChild(header);
+  langs.forEach(function(l) {
+    var isActive = l === current;
+    var btn = document.createElement('button');
+    btn.textContent = l + (isActive ? ' ✓' : '');
+    btn.style.cssText = 'width:100%;padding:14px 16px;border-radius:14px;border:none;cursor:pointer;text-align:left;font-weight:700;font-size:14px;margin-bottom:8px;background:' + (isActive ? 'var(--primary)' : 'var(--bg-variant)') + ';color:' + (isActive ? 'var(--primary-dark)' : 'var(--text)') + ';';
+    btn.addEventListener('click', function() { setLanguage(l, modal); });
+    sheet.appendChild(btn);
+  });
+  modal.appendChild(sheet);
+  modal.addEventListener('click', function(e){ if(e.target === modal) modal.remove(); });
+  document.body.appendChild(modal);
+}
+
+function setLanguage(lang, modal) {
+  var s = PM.settings;
+  s['language'] = lang;
+  PM.settings = s;
+  var langEl = document.getElementById('settings-language-val');
+  if (langEl) langEl.innerHTML = lang + ' <span class="material-symbols-outlined text-base">chevron_right</span>';
+  showToast('Language set to ' + lang);
+  if (modal) modal.remove();
+}
+
+function exportData() {
+  var data = {
+    habits: PM.habits,
+    history: PM.history,
+    focusSessions: PM.focusSessions,
+    achievements: PM.achievements,
+    settings: PM.settings,
+    exportedAt: new Date().toISOString()
+  };
+  var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = 'PeakMomentum_data.json';
+  a.click(); URL.revokeObjectURL(url);
+  showToast('Data exported!');
+}
+
+async function syncWithBackend() {
+  try {
+    var res = await fetch('/api/habits', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(PM.habits)
+    });
+    if (res.ok) {
+      showToast('☁️ Synced habits with Flutter & Backend!');
+    } else {
+      showToast('⚠️ Sync error');
+    }
+  } catch (err) {
+    showToast('⚠️ Sync server offline');
+  }
 }
 
 if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }

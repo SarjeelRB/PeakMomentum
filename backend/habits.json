@@ -1,0 +1,75 @@
+[
+  {
+    "id": 1,
+    "name": "Deep Work Session",
+    "category": "Productivity",
+    "emoji": "\ud83d\udd25",
+    "goal": "60 mins focus",
+    "unit": "MIN",
+    "target": 60,
+    "done": false,
+    "progress": 0,
+    "color": "text-primary"
+  },
+  {
+    "id": 2,
+    "name": "Hydrate Well",
+    "category": "Wellness",
+    "emoji": "\ud83d\udca7",
+    "goal": "2.5 Liters",
+    "unit": "L",
+    "target": 2.5,
+    "done": false,
+    "progress": 0,
+    "color": "text-tertiary"
+  },
+  {
+    "id": 3,
+    "name": "Evening Reading",
+    "category": "Mindset",
+    "emoji": "\ud83d\udcd6",
+    "goal": "20 Pages",
+    "unit": "PGS",
+    "target": 20,
+    "done": false,
+    "progress": 0,
+    "color": "text-secondary"
+  },
+  {
+    "id": 4,
+    "name": "Morning Run",
+    "category": "Fitness",
+    "emoji": "\ud83c\udfc3",
+    "goal": "5 km",
+    "unit": "KM",
+    "target": 5,
+    "done": false,
+    "progress": 0,
+    "color": "text-primary"
+  },
+  {
+    "id": 5,
+    "name": "Meditation",
+    "category": "Mindfulness",
+    "emoji": "\ud83e\uddd8",
+    "goal": "10 mins",
+    "unit": "MIN",
+    "target": 10,
+    "done": true,
+    "progress": 10,
+    "color": "text-tertiary"
+  },
+  {
+    "id": 1795755705657,
+    "name": "Evening Stretch",
+    "category": "Fitness",
+    "emoji": "\ud83e\uddd8",
+    "goal": "15 mins",
+    "unit": "DONE",
+    "target": 1,
+    "steps": 3,
+    "done": false,
+    "progress": 0,
+    "color": "text-primary"
+  }
+]

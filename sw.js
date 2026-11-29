@@ -1,4 +1,4 @@
-const CACHE = 'peakmomentum-v24';
+const CACHE = 'peakmomentum-v28';
 const ASSETS = [
   '/',
   '/app.html',
@@ -22,7 +22,14 @@ const ASSETS = [
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE).then(c => c.addAll(ASSETS))
+    caches.open(CACHE).then(c =>
+      // Cache each asset individually so one failure doesn't break the whole install
+      Promise.all(
+        ASSETS.map(url =>
+          c.add(url).catch(err => console.warn('[SW] Failed to cache:', url, err))
+        )
+      )
+    )
   );
   self.skipWaiting();
 });

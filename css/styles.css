@@ -263,8 +263,8 @@ body {
   width: 56px;
   height: 56px;
   border-radius: 16px;
-  background: #ff906a;
-  color: #591700;
+  background: var(--primary, #ff906a);
+  color: var(--primary-dark, #591700);
   border: none;
   display: flex;
   align-items: center;
@@ -272,6 +272,27 @@ body {
   cursor: pointer;
   box-shadow: 0 8px 28px rgba(255, 144, 106, .45);
   z-index: 45
+}
+
+.emoji-opt {
+  font-size: 24px;
+  cursor: pointer;
+  text-align: center;
+  padding: 6px;
+  border-radius: 10px;
+  transition: transform .15s, background .15s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.emoji-opt:hover {
+  transform: scale(1.25);
+  background: color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+.emoji-opt:active {
+  transform: scale(0.95);
 }
 
 @keyframes breathe {
@@ -376,6 +397,45 @@ body {
   --nav-active-bg: #2e2050;
   --shield-row-bg: #2e2050;
   --form-input-bg: #2e2050;
+}
+
+/* ============================================================
+   BRAND HEADER & TITLE THEME RULES
+   - Dark theme: ALL solid ORANGE (#ff906a)
+   - Other themes (Midnight, Aura, Light): Two-tone mix according to theme
+   ============================================================ */
+.header-bolt {
+  color: var(--primary) !important;
+}
+
+:root .brand-peak,
+:root .brand-momentum,
+html:not([data-theme]) .brand-peak,
+html:not([data-theme]) .brand-momentum,
+html[data-theme="dark"] .brand-peak,
+html[data-theme="dark"] .brand-momentum {
+  color: #ff906a !important;
+}
+
+html[data-theme="midnight"] .brand-peak {
+  color: #7c6aff !important;
+}
+html[data-theme="midnight"] .brand-momentum {
+  color: #ffffff !important;
+}
+
+html[data-theme="aura"] .brand-peak {
+  color: #d946ef !important;
+}
+html[data-theme="aura"] .brand-momentum {
+  color: #ffffff !important;
+}
+
+html[data-theme="light"] .brand-peak {
+  color: #c94f20 !important;
+}
+html[data-theme="light"] .brand-momentum {
+  color: #1a1a1a !important;
 }
 
 body {

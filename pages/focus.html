@@ -61,4 +61,28 @@
     </div>
   </div>
 
+  <!-- Shield Protection -->
+  <div class="flex items-center gap-2 mt-7 mb-1"><span class="material-symbols-outlined text-primary">shield</span><p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs">Screen Time Control</p></div>
+  <h3 class="hf text-3xl font-black tracking-tight mb-4">Shield<br/><span class="text-primary">Protection</span></h3>
+  <div class="card mb-4 relative overflow-hidden">
+    <div class="flex justify-between items-start mb-3">
+      <div><div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-1">Total Screen Time Today</div><div class="hf text-4xl font-black">2<span class="text-on-surface-variant text-2xl">h</span> 14<span class="text-on-surface-variant text-2xl">m</span></div></div>
+      <div class="text-right"><div class="hf text-3xl font-black text-primary">65%</div><div class="text-[10px] text-on-surface-variant font-black mt-1">of daily goal</div></div>
+    </div>
+    <div class="blade mb-2"><div class="bf" style="width:65%"></div></div>
+    <div class="flex items-center gap-2 mt-3"><span class="material-symbols-outlined text-primary text-lg">shield</span><span class="text-sm text-on-surface-variant">Time protected: <span class="text-primary font-bold">45m</span> · Shield active</span></div>
+  </div>
+  <div class="card mb-4">
+    <div class="flex justify-between items-center mb-4">
+      <div class="hf text-base font-black">Controlled Apps</div>
+      <button onclick="openShieldSheet('Instagram','📸')" class="w-8 h-8 rounded-xl bg-surface-variant border-none cursor-pointer text-primary flex items-center justify-center"><span class="material-symbols-outlined text-lg">add</span></button>
+    </div>
+    <div class="flex flex-col gap-3">
+      <div class="shield-app-row flex justify-between items-center p-3 rounded-2xl" style="background:var(--shield-row-bg,#262626);cursor:pointer;" onclick="openShieldSheet('Instagram','📸')"><div class="flex items-center gap-3"><span class="material-symbols-outlined text-pink-400">photo_camera</span><div><div class="shield-row-text font-bold text-sm">Instagram</div><div class="text-[11px] text-on-surface-variant">Usage: 32m · Limit: 45m</div></div></div><div><div class="blade" style="width:80px"><div class="bf" style="width:71%"></div></div></div></div>
+      <div class="shield-app-row flex justify-between items-center p-3 rounded-2xl" style="background:var(--shield-row-bg,#262626);cursor:pointer;" onclick="openShieldSheet('YouTube','▶️')"><div class="flex items-center gap-3"><span class="material-symbols-outlined text-red-400">play_circle</span><div><div class="shield-row-text font-bold text-sm">YouTube</div><div class="text-[11px] text-on-surface-variant">Usage: 54m · Limit: 60m</div></div></div><div><div class="blade" style="width:80px"><div class="bf" style="width:90%"></div></div></div></div>
+      <div class="shield-app-row flex justify-between items-center p-3 rounded-2xl border border-outline-variant/20" style="cursor:pointer;" onclick="openShieldSheet('TikTok','🎵')"><div class="flex items-center gap-3"><span class="material-symbols-outlined" style="color:#ff004f">music_video</span><div><div class="shield-row-text font-bold text-sm">TikTok</div><div class="text-[11px] text-red-400 font-bold">Over limit! 36m / 20m</div></div></div><div><div class="blade" style="width:80px"><div class="bf" style="width:100%;background:linear-gradient(90deg,#ff716c,#ff004f)"></div></div></div></div>
+    </div>
+  </div>
+  <div class="card" style="background:linear-gradient(135deg,#1a1a1a,#131313);border:1px solid rgba(255,144,106,.15)"><div class="flex items-center gap-3 mb-2"><span class="material-symbols-outlined text-primary">psychology</span><div class="hf text-base font-black text-primary">Momentum Shield AI</div></div><div class="text-sm text-on-surface-variant">Neural network predicts impulsive scroll patterns and proactively activates protection.</div></div>
+
 </div>

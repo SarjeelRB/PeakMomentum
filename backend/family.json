@@ -1,0 +1,76 @@
+{
+  "PEAK-88": {
+    "code": "PEAK-88",
+    "childName": "Alex",
+    "streak": 12,
+    "score": 88,
+    "focusMins": 45,
+    "habitsDone": 4,
+    "totalHabits": 5,
+    "blockedAttempts": 18,
+    "allowTracking": true,
+    "allowRemoteLimits": true,
+    "appUsages": [
+      {
+        "id": "instagram",
+        "name": "Instagram",
+        "icon": "📸",
+        "category": "Social",
+        "usageMinutes": 32,
+        "dailyLimitMinutes": 45,
+        "openCount": 6,
+        "maxOpens": 8,
+        "isHardLocked": false
+      },
+      {
+        "id": "youtube",
+        "name": "YouTube",
+        "icon": "▶️",
+        "category": "Entertainment",
+        "usageMinutes": 54,
+        "dailyLimitMinutes": 60,
+        "openCount": 5,
+        "maxOpens": 6,
+        "isHardLocked": false
+      },
+      {
+        "id": "tiktok",
+        "name": "TikTok",
+        "icon": "🎵",
+        "category": "Short Video",
+        "usageMinutes": 38,
+        "dailyLimitMinutes": 20,
+        "openCount": 9,
+        "maxOpens": 4,
+        "isHardLocked": false
+      }
+    ],
+    "alerts": [
+      {
+        "id": "a1",
+        "appName": "TikTok",
+        "appIcon": "🎵",
+        "severity": "critical",
+        "message": "TikTok exceeded daily limit (38m / 20m) and 9/4 opens",
+        "timestamp": "10m ago"
+      },
+      {
+        "id": "a2",
+        "appName": "YouTube",
+        "appIcon": "▶️",
+        "severity": "warning",
+        "message": "YouTube reached 90% of daily limit (54m / 60m)",
+        "timestamp": "25m ago"
+      }
+    ],
+    "remoteLimits": {},
+    "messages": [
+      {
+        "id": "1",
+        "sender": "Mom",
+        "text": "Super proud of your 45m focus streak today!",
+        "timestamp": "Just now"
+      }
+    ]
+  }
+}

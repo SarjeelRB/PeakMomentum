@@ -80,13 +80,14 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 32px;
+      padding: 0 40px;
       height: 64px;
-      background: rgba(14, 14, 14, 0.72);
-      backdrop-filter: blur(20px) saturate(180%);
-      -webkit-backdrop-filter: blur(20px) saturate(180%);
-      border-bottom: 1px solid rgba(72, 72, 71, 0.5);
-      transition: background 0.3s;
+      background: rgba(14, 14, 14, 0.85);
+      backdrop-filter: blur(24px) saturate(200%);
+      -webkit-backdrop-filter: blur(24px) saturate(200%);
+      border-bottom: 1px solid rgba(255, 144, 106, 0.12);
+      box-shadow: 0 4px 30px rgba(0, 0, 0, 0.4);
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     .nav-logo {
@@ -1027,6 +1028,424 @@
 
     @media (max-width: 900px) { section { padding: 72px 0; } #hero { padding-top: 120px; } }
     @media (max-width: 560px) { .stat-number { font-size: 28px; } section { padding: 56px 0; } }
+
+    /* ============================================================
+       MOBILE MENU
+    ============================================================ */
+    .nav-hamburger {
+      display: none;
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 4px;
+    }
+    .nav-hamburger span {
+      display: block;
+      width: 22px;
+      height: 2px;
+      background: var(--text-sub);
+      margin: 5px 0;
+      border-radius: 2px;
+      transition: all 0.3s;
+    }
+    .mobile-nav-menu {
+      display: none;
+      position: fixed;
+      top: 64px; left: 0; right: 0;
+      background: rgba(14,14,14,0.97);
+      backdrop-filter: blur(20px);
+      padding: 24px 32px 32px;
+      border-bottom: 1px solid rgba(72,72,71,0.4);
+      flex-direction: column;
+      gap: 20px;
+      z-index: 99;
+    }
+    .mobile-nav-menu.open { display: flex; }
+    .mobile-nav-menu a {
+      color: var(--text-sub);
+      text-decoration: none;
+      font-size: 15px;
+      font-weight: 700;
+      padding: 6px 0;
+      transition: color 0.2s;
+    }
+    .mobile-nav-menu a:hover { color: var(--text); }
+    .mobile-nav-menu .btn-primary { text-align: center; margin-top: 8px; justify-content: center; }
+    @media (max-width: 720px) {
+      .nav-hamburger { display: block; }
+      .nav-cta .btn-ghost { display: none; }
+    }
+
+    /* ============================================================
+       TICKER
+    ============================================================ */
+    .ticker-wrap {
+      overflow: hidden;
+      padding: 20px 0;
+      border-top: 1px solid rgba(72,72,71,0.4);
+      border-bottom: 1px solid rgba(72,72,71,0.4);
+      background: var(--bg-low);
+    }
+    .ticker-inner {
+      display: flex;
+      gap: 0;
+      animation: ticker-scroll 30s linear infinite;
+      width: max-content;
+    }
+    .ticker-inner:hover { animation-play-state: paused; }
+    @keyframes ticker-scroll {
+      from { transform: translateX(0); }
+      to { transform: translateX(-50%); }
+    }
+    .ticker-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 36px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-sub);
+      white-space: nowrap;
+    }
+    .ticker-item .t-dot {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: var(--primary);
+      opacity: 0.5;
+      flex-shrink: 0;
+    }
+
+    /* ============================================================
+       EMAIL SIGNUP SECTION
+    ============================================================ */
+    .email-section {
+      padding: 80px 24px;
+      background: linear-gradient(180deg, var(--bg) 0%, rgba(255,144,106,0.04) 50%, var(--bg) 100%);
+    }
+    .email-card {
+      max-width: 540px;
+      margin: 0 auto;
+      background: var(--bg-card);
+      border: 1px solid rgba(255,144,106,0.2);
+      border-radius: var(--radius-xl);
+      padding: 40px 36px;
+      text-align: center;
+      box-shadow: 0 0 60px rgba(255,144,106,0.08);
+    }
+    .email-card h2 {
+      font-family: Epilogue, sans-serif;
+      font-size: 26px;
+      font-weight: 900;
+      margin-bottom: 8px;
+    }
+    .email-card > p {
+      font-size: 14px;
+      color: var(--text-sub);
+      margin-bottom: 28px;
+      line-height: 1.7;
+    }
+    .email-form { display: flex; flex-direction: column; gap: 12px; }
+    .email-input {
+      width: 100%;
+      padding: 14px 18px;
+      background: var(--bg-variant);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-md);
+      font-family: Manrope, sans-serif;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .email-input:focus { border-color: rgba(255,144,106,0.5); }
+    .email-input::placeholder { color: var(--text-sub); opacity: 0.7; }
+    .email-submit {
+      width: 100%;
+      padding: 15px;
+      border-radius: var(--radius-md);
+      background: var(--primary);
+      color: #1a0a00;
+      font-family: Manrope, sans-serif;
+      font-weight: 900;
+      font-size: 14px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      border: none;
+      cursor: pointer;
+      box-shadow: 0 4px 24px rgba(255,144,106,0.3);
+      transition: all 0.2s;
+    }
+    .email-submit:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .email-divider {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 4px 0;
+    }
+    .email-divider::before, .email-divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: rgba(72,72,71,0.5);
+    }
+    .email-divider span {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-sub);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+    .email-google {
+      width: 100%;
+      padding: 13px;
+      border-radius: var(--radius-md);
+      background: transparent;
+      border: 1.5px solid var(--border);
+      font-family: Manrope, sans-serif;
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--text-sub);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      transition: all 0.2s;
+    }
+    .email-google:hover { border-color: rgba(255,255,255,0.25); color: var(--text); }
+    .email-google svg { width: 18px; height: 18px; flex-shrink: 0; }
+    .email-note { font-size: 11px; color: var(--text-sub); margin-top: 14px; line-height: 1.6; opacity: 0.8; }
+    .email-note a { color: var(--primary); text-decoration: none; }
+    .email-success { display: none; text-align: center; padding: 24px 0; }
+    .email-success-icon { font-size: 48px; margin-bottom: 12px; }
+    .email-success h3 { font-family: Epilogue, sans-serif; font-size: 22px; font-weight: 900; margin-bottom: 6px; }
+    .email-success p { font-size: 13px; color: var(--text-sub); }
+
+    /* ============================================================
+       PRICING — 3-TIER GRID
+    ============================================================ */
+    .pricing-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 56px;
+    }
+    @media (max-width: 900px) { .pricing-grid { grid-template-columns: 1fr; max-width: 440px; margin-left: auto; margin-right: auto; } }
+    .price-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 32px 28px;
+      position: relative;
+      transition: all 0.3s;
+    }
+    .price-card.featured {
+      border-color: rgba(255,144,106,0.5);
+      background: linear-gradient(145deg, rgba(255,144,106,0.07), var(--bg-card));
+      transform: scale(1.03);
+    }
+    @media (max-width: 900px) { .price-card.featured { transform: none; } }
+    .price-badge {
+      position: absolute;
+      top: -14px; left: 50%;
+      transform: translateX(-50%);
+      background: var(--primary);
+      color: #1a0a00;
+      padding: 5px 16px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(255,144,106,0.35);
+    }
+    .price-plan {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--primary);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+    .price-amount {
+      font-family: Epilogue, sans-serif;
+      font-size: 46px;
+      font-weight: 900;
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+    .price-amount sup { font-size: 20px; vertical-align: top; margin-top: 10px; margin-right: 2px; }
+    .price-amount .period { font-size: 14px; font-weight: 600; color: var(--text-sub); }
+    .price-desc { font-size: 13px; color: var(--text-sub); margin-bottom: 24px; margin-top: 8px; line-height: 1.6; }
+    .price-features-list { list-style: none; margin-bottom: 28px; display: flex; flex-direction: column; gap: 10px; }
+    .price-features-list li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text-sub);
+    }
+    .price-features-list li::before { content: '✓'; color: var(--primary); font-weight: 900; font-size: 12px; flex-shrink: 0; }
+    .price-features-list li.off { color: var(--text-sub); opacity: 0.45; }
+    .price-features-list li.off::before { content: '—'; color: var(--text-sub); }
+    .price-btn {
+      width: 100%;
+      padding: 13px;
+      border-radius: var(--radius-md);
+      font-family: Manrope, sans-serif;
+      font-weight: 900;
+      font-size: 13px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.2s;
+      border: none;
+    }
+    .price-btn.p-primary { background: var(--primary); color: #1a0a00; box-shadow: 0 4px 20px rgba(255,144,106,0.3); }
+    .price-btn.p-primary:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .price-btn.p-ghost { background: transparent; border: 1.5px solid var(--border); color: var(--text-sub); }
+    .price-btn.p-ghost:hover { border-color: rgba(255,144,106,0.4); color: var(--text); }
+
+    /* ============================================================
+       FAQ
+    ============================================================ */
+    #faq { background: var(--bg); }
+    .faq-list {
+      margin-top: 48px;
+      max-width: 720px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .faq-item { border-bottom: 1px solid rgba(72,72,71,0.4); overflow: hidden; }
+    .faq-q {
+      width: 100%;
+      padding: 20px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: none;
+      border: none;
+      cursor: pointer;
+      text-align: left;
+      font-family: Manrope, sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      gap: 16px;
+      transition: color 0.2s;
+    }
+    .faq-q:hover { color: var(--primary); }
+    .faq-icon {
+      width: 28px; height: 28px;
+      border-radius: 8px;
+      flex-shrink: 0;
+      background: var(--bg-card);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--primary);
+      font-size: 18px;
+      font-weight: 900;
+      line-height: 1;
+      transition: transform 0.3s;
+    }
+    .faq-item.open .faq-icon { transform: rotate(45deg); }
+    .faq-a {
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.35s ease, padding 0.3s ease;
+      font-size: 14px;
+      color: var(--text-sub);
+      line-height: 1.8;
+      font-weight: 500;
+    }
+    .faq-item.open .faq-a { max-height: 200px; padding-bottom: 20px; }
+
+    /* ============================================================
+       FOOTER — EXPANDED MULTI-COLUMN
+    ============================================================ */
+    footer {
+      padding: 56px 0 36px;
+      border-top: 1px solid rgba(72,72,71,0.4);
+      background: var(--bg-low);
+    }
+    .footer-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 40px;
+      margin-bottom: 48px;
+    }
+    .footer-brand-area {}
+    .footer-brand-logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: Epilogue, sans-serif;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      color: var(--primary);
+      text-decoration: none;
+      margin-bottom: 12px;
+    }
+    .footer-brand-logo .material-symbols-outlined { font-size: 18px; }
+    .footer-tagline { font-size: 13px; color: var(--text-sub); max-width: 220px; line-height: 1.6; opacity: 0.8; }
+    .footer-cols {
+      display: flex;
+      gap: 56px;
+      flex-wrap: wrap;
+    }
+    .footer-col h4 {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-sub);
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+      opacity: 0.6;
+    }
+    .footer-col a {
+      display: block;
+      font-size: 13px;
+      color: var(--text-sub);
+      text-decoration: none;
+      margin-bottom: 10px;
+      font-weight: 600;
+      transition: color 0.2s;
+    }
+    .footer-col a:hover { color: var(--primary); }
+    .footer-bottom-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding-top: 24px;
+      border-top: 1px solid rgba(72,72,71,0.4);
+    }
+    .footer-copy-text { font-size: 12px; color: var(--text-sub); opacity: 0.7; }
+    .footer-socials { display: flex; gap: 10px; }
+    .footer-social-btn {
+      width: 34px; height: 34px;
+      border-radius: 10px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text-sub);
+      cursor: pointer;
+      transition: all 0.2s;
+      text-decoration: none;
+    }
+    .footer-social-btn:hover { border-color: rgba(255,144,106,0.4); color: var(--primary); }
   </style>
 </head>
 <body>
@@ -1042,18 +1461,29 @@
       <li><a href="#how-it-works">How it works</a></li>
       <li><a href="#testimonials">Reviews</a></li>
       <li><a href="#pricing">Pricing</a></li>
+      <li><a href="#faq">FAQ</a></li>
     </ul>
     <div class="nav-cta">
       <a href="app.html" class="btn-ghost" id="nav-login-btn">Open App</a>
-      <a href="app.html" class="btn-primary" id="nav-signup-btn">
+      <a href="#signup" class="btn-primary" id="nav-signup-btn">
         <span class="material-symbols-outlined" style="font-size:17px">rocket_launch</span>
-        Start Free
+        Get Started
       </a>
     </div>
-    <button class="mobile-menu-btn" aria-label="Menu" id="mobile-menu-toggle">
-      <span class="material-symbols-outlined">menu</span>
+    <button class="nav-hamburger" aria-label="Menu" id="nav-hamburger-btn" onclick="toggleMobileMenu()">
+      <span></span><span></span><span></span>
     </button>
   </nav>
+
+  <!-- MOBILE MENU -->
+  <div class="mobile-nav-menu" id="mobile-nav-menu">
+    <a href="#features" onclick="toggleMobileMenu()">Features</a>
+    <a href="#how-it-works" onclick="toggleMobileMenu()">How it works</a>
+    <a href="#testimonials" onclick="toggleMobileMenu()">Reviews</a>
+    <a href="#pricing" onclick="toggleMobileMenu()">Pricing</a>
+    <a href="#faq" onclick="toggleMobileMenu()">FAQ</a>
+    <a href="#signup" class="btn-primary" onclick="toggleMobileMenu()">Get Started Free</a>
+  </div>
 
   <!-- HERO -->
   <section id="hero">
@@ -1063,7 +1493,7 @@
     <div class="container">
       <div class="hero-badge">
         <span class="dot"></span>
-        Free forever · No sign-up required
+        Now in Beta &middot; Free Early Access
       </div>
       <h1 class="hero-headline hf">
         Build habits that<br/>
@@ -1166,6 +1596,46 @@
     </div>
   </section>
 
+  <!-- TICKER -->
+  <div class="ticker-wrap">
+    <div class="ticker-inner" id="lp-ticker"></div>
+  </div>
+
+  <!-- EMAIL SIGNUP -->
+  <div class="email-section" id="signup">
+    <div class="email-card reveal">
+      <div style="font-size:36px;margin-bottom:16px">⚡</div>
+      <h2>Join PeakMomentum</h2>
+      <p>Create your account and start building your first habit in under 2 minutes. No credit card needed.</p>
+
+      <div class="email-form" id="lp-email-form">
+        <input class="email-input" type="text" placeholder="Your name" id="signup-name" autocomplete="name"/>
+        <input class="email-input" type="email" placeholder="Your email address" id="signup-email" autocomplete="email"/>
+        <button class="email-submit" onclick="handleLpSignup()">Create Free Account →</button>
+
+        <div class="email-divider"><span>or</span></div>
+
+        <button class="email-google" onclick="handleLpGoogle()">
+          <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+            <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+            <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+            <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+          </svg>
+          Continue with Google
+        </button>
+
+        <p class="email-note">By signing up you agree to our <a href="#">Terms</a> and <a href="#">Privacy Policy</a>. We never spam.</p>
+      </div>
+
+      <div class="email-success" id="lp-email-success">
+        <div class="email-success-icon">🎉</div>
+        <h3>You're in!</h3>
+        <p>Check your inbox — we sent you a magic link to get started.</p>
+      </div>
+    </div>
+  </div>
+
   <!-- STATS -->
   <div id="stats">
     <div class="container">
@@ -1183,8 +1653,8 @@
           <div class="stat-label">Visual themes to choose from</div>
         </div>
         <div class="stat-item reveal reveal-delay-3">
-          <div class="stat-number" id="stat-3" data-count="0" data-suffix="">$0</div>
-          <div class="stat-label">Cost — always free forever</div>
+          <div class="stat-number" id="stat-3" data-count="0" data-suffix="">₹0</div>
+          <div class="stat-label">Free plan — always available</div>
         </div>
       </div>
     </div>
@@ -1382,33 +1852,132 @@
 
   <!-- PRICING -->
   <section id="pricing">
-    <div class="container" style="text-align:center">
+    <div class="container">
       <div class="reveal">
-        <div class="section-label" style="justify-content:center">
+        <div class="section-label">
           <span class="material-symbols-outlined">sell</span>
           Simple pricing
         </div>
-        <h2 class="section-headline hf">Free.<br/>Forever.<br/>Seriously.</h2>
-        <p class="section-sub" style="margin:0 auto">No premium tier, no paywalled features, no gotcha. Every feature you see is free — forever.</p>
+        <h2 class="section-headline hf">Start free.<br/>Go premium when you're ready.</h2>
+        <p class="section-sub">No hidden fees. No paywalled features that matter. The free plan is genuinely useful.</p>
       </div>
-      <div class="pricing-card reveal reveal-delay-1">
-        <div class="pricing-badge">Free Forever Plan</div>
-        <div class="pricing-price">$0</div>
-        <div class="pricing-price-label">Always. No credit card ever.</div>
-        <ul class="pricing-features">
-          <li><span class="material-symbols-outlined">check_circle</span> Unlimited habits &amp; streaks</li>
-          <li><span class="material-symbols-outlined">check_circle</span> Focus timer with Pomodoro</li>
-          <li><span class="material-symbols-outlined">check_circle</span> AI Coach (needs your API key)</li>
-          <li><span class="material-symbols-outlined">check_circle</span> Full progress analytics</li>
-          <li><span class="material-symbols-outlined">check_circle</span> Achievements &amp; badges</li>
-          <li><span class="material-symbols-outlined">check_circle</span> Breathing &amp; journal</li>
-          <li><span class="material-symbols-outlined">check_circle</span> 4 themes · Offline-first PWA</li>
-          <li><span class="material-symbols-outlined">check_circle</span> Works on phone, tablet &amp; desktop</li>
-        </ul>
-        <a href="app.html" class="btn-primary" style="width:100%;justify-content:center;padding:16px;font-size:16px;border-radius:var(--radius-lg)" id="pricing-cta">
-          <span class="material-symbols-outlined" style="font-size:20px">rocket_launch</span>
-          Launch the App — It's Free
-        </a>
+
+      <div class="pricing-grid">
+
+        <div class="price-card reveal">
+          <div class="price-plan">Free</div>
+          <div class="price-amount">₹0<span class="period">/mo</span></div>
+          <div class="price-desc">Everything you need to start building habits and see real results.</div>
+          <ul class="price-features-list">
+            <li>Up to 5 habits</li>
+            <li>Daily check-in &amp; streaks</li>
+            <li>Momentum Score</li>
+            <li>Focus Timer (basic)</li>
+            <li>2 Freeze Tokens/month</li>
+            <li class="off">AI Coach</li>
+            <li class="off">Habit Stacking</li>
+            <li class="off">Weekly Review AI</li>
+          </ul>
+          <button class="price-btn p-ghost" onclick="document.getElementById('signup').scrollIntoView({behavior:'smooth'})" id="pricing-free-btn">Get Started Free</button>
+        </div>
+
+        <div class="price-card featured reveal">
+          <div class="price-badge">Most Popular</div>
+          <div class="price-plan">Pro</div>
+          <div class="price-amount"><sup>₹</sup>199<span class="period">/mo</span></div>
+          <div class="price-desc">For people serious about building a life they're proud of.</div>
+          <ul class="price-features-list">
+            <li>Unlimited habits</li>
+            <li>AI Coach (unlimited)</li>
+            <li>Habit Stacking</li>
+            <li>Weekly AI Review</li>
+            <li>5 Freeze Tokens/month</li>
+            <li>All 4 Themes</li>
+            <li>Shareable progress cards</li>
+            <li>Priority support</li>
+          </ul>
+          <button class="price-btn p-primary" onclick="document.getElementById('signup').scrollIntoView({behavior:'smooth'})" id="pricing-pro-btn">Start 7-Day Trial</button>
+        </div>
+
+        <div class="price-card reveal">
+          <div class="price-plan">Yearly</div>
+          <div class="price-amount"><sup>₹</sup>1499<span class="period">/yr</span></div>
+          <div class="price-desc">Everything in Pro. Save ₹889 — that's 4 months free.</div>
+          <ul class="price-features-list">
+            <li>Everything in Pro</li>
+            <li>Save 37%</li>
+            <li>Accountability Tracking</li>
+            <li>Early access to new features</li>
+            <li>Forge Badge — Yearly Legend</li>
+          </ul>
+          <button class="price-btn p-ghost" onclick="document.getElementById('signup').scrollIntoView({behavior:'smooth'})" id="pricing-yearly-btn">Get Yearly Deal</button>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq">
+    <div class="container">
+      <div class="reveal">
+        <div class="section-label">
+          <span class="material-symbols-outlined">help</span>
+          FAQ
+        </div>
+        <h2 class="section-headline hf">Questions people<br/>actually ask.</h2>
+      </div>
+
+      <div class="faq-list reveal reveal-delay-1">
+
+        <div class="faq-item">
+          <button class="faq-q" onclick="toggleFaq(this)" id="faq-q-1">
+            Is the free plan actually free? No tricks?
+            <span class="faq-icon">+</span>
+          </button>
+          <div class="faq-a">Yes, fully free — no credit card, no trial that converts. You get 5 habits, daily check-in, and Momentum Score forever. We only charge if you want AI coaching and unlimited habits.</div>
+        </div>
+
+        <div class="faq-item">
+          <button class="faq-q" onclick="toggleFaq(this)" id="faq-q-2">
+            Does it work offline?
+            <span class="faq-icon">+</span>
+          </button>
+          <div class="faq-a">Yes. PeakMomentum is a Progressive Web App (PWA). Install it to your home screen and it works fully offline. Your data is stored locally and syncs when you're back online.</div>
+        </div>
+
+        <div class="faq-item">
+          <button class="faq-q" onclick="toggleFaq(this)" id="faq-q-3">
+            What's a Momentum Score?
+            <span class="faq-icon">+</span>
+          </button>
+          <div class="faq-a">It's a live 0–100 score that combines your daily habit completion, current streak, 7-day consistency, weekly focus hours, and freeze token health. It tells you exactly where you stand — not just a streak counter.</div>
+        </div>
+
+        <div class="faq-item">
+          <button class="faq-q" onclick="toggleFaq(this)" id="faq-q-4">
+            How does the AI Coach work?
+            <span class="faq-icon">+</span>
+          </button>
+          <div class="faq-a">It's powered by the Gemma API and has full context of your habits, streaks, and recent performance. Ask it anything — it gives specific, actionable advice based on your actual data, not generic motivation.</div>
+        </div>
+
+        <div class="faq-item">
+          <button class="faq-q" onclick="toggleFaq(this)" id="faq-q-5">
+            Can I cancel my Pro plan anytime?
+            <span class="faq-icon">+</span>
+          </button>
+          <div class="faq-a">Yes, cancel anytime from your profile settings. You keep Pro access until the end of your billing period. No questions asked, no retention loops.</div>
+        </div>
+
+        <div class="faq-item">
+          <button class="faq-q" onclick="toggleFaq(this)" id="faq-q-6">
+            Is my data private?
+            <span class="faq-icon">+</span>
+          </button>
+          <div class="faq-a">Your habit data is stored locally on your device by default. If you create an account, it syncs to our servers — encrypted and never sold. You can export or delete everything anytime.</div>
+        </div>
+
       </div>
     </div>
   </section>
@@ -1422,7 +1991,7 @@
           Ready to build your<br/>
           <span style="background:linear-gradient(135deg,var(--primary),var(--secondary));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text">peak momentum?</span>
         </h2>
-        <p class="cta-sub">No sign-up. No credit card. Open the app and start tracking today.</p>
+        <p class="cta-sub">Start free. Upgrade when you're ready. Your streak begins today.</p>
         <div class="hero-actions" style="margin-bottom:0">
           <a href="app.html" class="btn-primary btn-primary-lg" id="cta-launch-btn">
             <span class="material-symbols-outlined" style="font-size:20px">rocket_launch</span>
@@ -1437,22 +2006,94 @@
   <!-- FOOTER -->
   <footer>
     <div class="container">
-      <div class="footer-inner">
-        <a href="#" class="footer-logo">
-          <span class="material-symbols-outlined">bolt</span>
-          PEAK<span>MOMENTUM</span>
-        </a>
-        <ul class="footer-links">
-          <li><a href="#features">Features</a></li>
-          <li><a href="#how-it-works">How it works</a></li>
-          <li><a href="app.html">Open App</a></li>
-        </ul>
-        <p class="footer-copy">© 2026 PeakMomentum. Built with obsession. Free forever.</p>
+      <div class="footer-top">
+        <div class="footer-brand-area">
+          <a href="#" class="footer-brand-logo">
+            <span class="material-symbols-outlined">bolt</span>
+            PEAK<span style="color:#fff">MOMENTUM</span>
+          </a>
+          <p class="footer-tagline">Build habits that compound. Track the momentum that matters.</p>
+        </div>
+        <div class="footer-cols">
+          <div class="footer-col">
+            <h4>Product</h4>
+            <a href="#features">Features</a>
+            <a href="#pricing">Pricing</a>
+            <a href="#how-it-works">How it works</a>
+            <a href="app.html">Open App</a>
+          </div>
+          <div class="footer-col">
+            <h4>Legal</h4>
+            <a href="#">Privacy Policy</a>
+            <a href="#">Terms of Service</a>
+            <a href="#">Cookie Policy</a>
+          </div>
+          <div class="footer-col">
+            <h4>Connect</h4>
+            <a href="#">Twitter / X</a>
+            <a href="#">Instagram</a>
+            <a href="#">Contact Us</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom-row">
+        <p class="footer-copy-text">© 2026 PeakMomentum. Built with ⚡ by Sarjeel.</p>
+        <div class="footer-socials">
+          <a href="#" class="footer-social-btn" aria-label="Twitter">𝕏</a>
+          <a href="#" class="footer-social-btn" aria-label="Instagram">ig</a>
+          <a href="#" class="footer-social-btn" aria-label="LinkedIn">in</a>
+        </div>
       </div>
     </div>
   </footer>
 
   <script>
+    // ── Mobile menu toggle
+    function toggleMobileMenu() {
+      document.getElementById('mobile-nav-menu').classList.toggle('open');
+    }
+
+    // ── Email signup handler
+    function handleLpSignup() {
+      var email = document.getElementById('signup-email').value.trim();
+      if (!email || !email.includes('@')) {
+        var inp = document.getElementById('signup-email');
+        inp.style.borderColor = '#fc2e2e';
+        setTimeout(function() { inp.style.borderColor = ''; }, 2000);
+        return;
+      }
+      document.getElementById('lp-email-form').style.display = 'none';
+      document.getElementById('lp-email-success').style.display = 'block';
+    }
+    function handleLpGoogle() {
+      document.getElementById('lp-email-form').style.display = 'none';
+      document.getElementById('lp-email-success').style.display = 'block';
+    }
+
+    // ── FAQ accordion
+    function toggleFaq(btn) {
+      var item = btn.closest('.faq-item');
+      var isOpen = item.classList.contains('open');
+      document.querySelectorAll('.faq-item').forEach(function(i) { i.classList.remove('open'); });
+      if (!isOpen) item.classList.add('open');
+    }
+
+    // ── Ticker
+    (function() {
+      var items = [
+        '⚡ Build daily habits', '🔥 12-day streak', '🧠 AI coaching', '🏆 Earn badges',
+        '⏱️ Focus sessions', '❄️ Freeze tokens', '🌬️ Breathing exercises', '📱 Works offline',
+        '🎨 4 premium themes', '🔗 Habit stacking', '📊 Weekly reviews', '🎯 Momentum Score'
+      ];
+      var ticker = document.getElementById('lp-ticker');
+      if (ticker) {
+        var doubled = items.concat(items);
+        ticker.innerHTML = doubled.map(function(t) {
+          return '<div class="ticker-item"><span class="t-dot"></span>' + t + '</div>';
+        }).join('');
+      }
+    })();
+
     // ── Scroll reveal
     const revealEls = document.querySelectorAll('.reveal');
     const revealObs = new IntersectionObserver((entries) => {

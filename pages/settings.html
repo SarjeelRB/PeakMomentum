@@ -1,7 +1,12 @@
 <div class="screen-inner">
 
   <!-- Profile Hero -->
-  <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs mb-1">Account</p>
+  <div class="flex items-center gap-3 mb-2">
+    <button onclick="navigate('habits')" class="w-9 h-9 rounded-xl bg-surface-container border-none cursor-pointer text-on-surface-variant flex items-center justify-center flex-shrink-0">
+      <span class="material-symbols-outlined text-lg">arrow_back</span>
+    </button>
+    <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs">Profile & Settings</p>
+  </div>
   <h2 class="hf text-5xl font-black tracking-tighter mb-5">My<br/><span class="text-primary">Profile</span></h2>
 
   <!-- Settings Quote -->
@@ -51,7 +56,8 @@
     <div class="flex flex-col gap-3">
       <div class="flex justify-between items-center"><span class="text-sm font-bold">Start week from Sunday</span><button class="tog setting-tog" data-key="week-sunday"></button></div>
       <div class="flex justify-between items-center"><span class="text-sm font-bold">Use 24hr clock</span><button class="tog on setting-tog" data-key="24hr-clock"></button></div>
-      <div class="flex justify-between items-center"><span class="text-sm font-bold">Notifications</span><span class="text-on-surface-variant text-sm font-bold flex items-center gap-1">On <span class="material-symbols-outlined text-base">chevron_right</span></span></div>
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Language</span><span id="settings-language-val" class="text-on-surface-variant text-sm font-bold flex items-center gap-1" style="cursor:pointer" onclick="showLanguagePicker()">English <span class="material-symbols-outlined text-base">chevron_right</span></span></div>
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Notifications</span><button class="tog setting-tog" id="notif-tog" data-key="notifications" onclick="toggleNotifications(this)"></button></div>
     </div>
   </div>
 
@@ -63,6 +69,45 @@
       <div class="flex justify-between items-center"><span class="text-sm font-bold">Haptic Feedback</span><button class="tog on setting-tog" data-key="haptics"></button></div>
       <div class="flex justify-between items-center"><span class="text-sm font-bold">Animations</span><button class="tog on setting-tog" data-key="animations"></button></div>
     </div>
+  </div>
+
+  <!-- Shield Settings -->
+  <div class="card mb-4">
+    <div class="text-[10px] text-primary font-black uppercase tracking-widest mb-3">Shield Settings</div>
+    <div class="flex flex-col gap-3">
+      <div class="flex justify-between items-center">
+        <span class="text-sm font-bold">Default open delay</span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button onclick="settingStep('default-delay',-5,5,120)" style="width:26px;height:26px;border-radius:8px;background:var(--bg-variant);border:none;cursor:pointer;font-weight:900;color:var(--text);">-</button>
+          <span id="default-delay-val" style="font-weight:900;font-size:14px;min-width:36px;text-align:center;">10 s</span>
+          <button onclick="settingStep('default-delay',5,5,120)" style="width:26px;height:26px;border-radius:8px;background:var(--primary);border:none;cursor:pointer;font-weight:900;color:var(--primary-dark);">+</button>
+        </div>
+      </div>
+      <div class="flex justify-between items-center">
+        <span class="text-sm font-bold">Default session limit</span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button onclick="settingStep('default-session',-5,5,120)" style="width:26px;height:26px;border-radius:8px;background:var(--bg-variant);border:none;cursor:pointer;font-weight:900;color:var(--text);">-</button>
+          <span id="default-session-val" style="font-weight:900;font-size:14px;min-width:36px;text-align:center;">5 m</span>
+          <button onclick="settingStep('default-session',5,5,120)" style="width:26px;height:26px;border-radius:8px;background:var(--primary);border:none;cursor:pointer;font-weight:900;color:var(--primary-dark);">+</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tracking -->
+  <div class="card mb-4">
+    <div class="hf text-base font-black mb-3">Tracking</div>
+    <div class="flex gap-2 mb-3">
+      <input id="track-username" placeholder="Enter username" class="flex-1 px-3 py-2 rounded-xl border-none outline-none text-sm font-bold" style="background:var(--form-input-bg,#262626);color:var(--text,#fff)"/>
+      <button onclick="addTrackingUser()" class="px-4 py-2 rounded-xl bg-primary text-on-primary font-black border-none cursor-pointer text-sm">Add</button>
+    </div>
+    <div class="grid grid-cols-[1fr_auto_auto_auto] gap-2 items-end mb-3">
+      <div></div>
+      <div class="tracking-toggle-label">View</div>
+      <div class="tracking-toggle-label">Limits</div>
+      <div class="tracking-toggle-label">Dashboard</div>
+    </div>
+    <div id="tracking-list" class="flex flex-col gap-2"></div>
   </div>
 
   <!-- Gemini API Key -->
@@ -81,7 +126,8 @@
   <div class="card mb-6">
     <div class="text-[10px] text-primary font-black uppercase tracking-widest mb-3">Data</div>
     <div class="flex flex-col gap-3">
-      <button class="flex justify-between items-center w-full bg-transparent border-none cursor-pointer text-left"><span class="text-sm font-bold text-on-surface">Export my data</span><span class="material-symbols-outlined text-on-surface-variant text-base">download</span></button>
+      <button onclick="syncWithBackend()" class="flex justify-between items-center w-full bg-transparent border-none cursor-pointer text-left"><span class="text-sm font-bold text-primary">☁️ Sync with Flutter App</span><span class="material-symbols-outlined text-primary text-base">sync</span></button>
+      <button onclick="exportData()" class="flex justify-between items-center w-full bg-transparent border-none cursor-pointer text-left"><span class="text-sm font-bold text-on-surface">Export my data</span><span class="material-symbols-outlined text-on-surface-variant text-base">download</span></button>
       <button onclick="logoutUser()" class="flex justify-between items-center w-full bg-transparent border-none cursor-pointer text-left"><span class="text-sm font-bold" style="color:#f59e0b">Logout</span><span class="material-symbols-outlined text-base" style="color:#f59e0b">logout</span></button>
       <button onclick="if(confirm('Reset ALL data?')){localStorage.clear();location.reload();}" class="flex justify-between items-center w-full bg-transparent border-none cursor-pointer text-left"><span class="text-sm font-bold" style="color:#ff716c">Reset all data</span><span class="material-symbols-outlined text-base" style="color:#ff716c">delete</span></button>
     </div>

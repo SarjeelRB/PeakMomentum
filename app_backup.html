@@ -1,0 +1,1486 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"/>
+<meta http-equiv="Pragma" content="no-cache"/>
+<meta http-equiv="Expires" content="0"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0"/>
+<title>PeakMomentum</title>
+<link rel="manifest" href="/manifest.json"/>
+<meta name="theme-color" content="#ff906a"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="PeakMomentum"/>
+<link rel="apple-touch-icon" href="/icon-192.png"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;700;800;900&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<script id="tw">tailwind.config={darkMode:"class",theme:{extend:{colors:{"primary":"#ff906a","primary-container":"#ff7949","on-primary":"#591700","secondary":"#fc7d75","on-secondary":"#530006","tertiary":"#f5b2ff","on-tertiary":"#68207b","surface":"#0e0e0e","surface-container-lowest":"#000000","surface-container-low":"#131313","surface-container":"#1a1a1a","surface-container-high":"#20201f","surface-container-highest":"#262626","surface-variant":"#262626","on-surface":"#fff","on-surface-variant":"#adaaaa","outline":"#767575","outline-variant":"#484847","background":"#0e0e0e"},fontFamily:{headline:["Epilogue"],body:["Manrope"],label:["Manrope"]}}}}</script>
+<link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body class="bg-surface text-on-surface">
+<div id="app-shell">
+
+<!-- SIDEBAR (desktop only) -->
+<aside id="sidebar">
+  <div class="logo">
+    <span class="material-symbols-outlined text-primary" style="font-size:22px">bolt</span>
+    <span style="font-family:Epilogue,sans-serif;font-size:17px;font-weight:900;color:#ff906a;letter-spacing:0.15em">PEAK<span style="color:#fff">MOMENTUM</span></span>
+  </div>
+  <button class="sidebar-btn active" data-screen="habits" onclick="navigate('habits')">
+    <span class="material-symbols-outlined">event_repeat</span> Habits
+  </button>
+  <button class="sidebar-btn" data-screen="performance" onclick="navigate('performance')">
+    <span class="material-symbols-outlined">insights</span> Progress
+  </button>
+  <button class="sidebar-btn" data-screen="focus" onclick="navigate('focus')">
+    <span class="material-symbols-outlined">timer</span> Focus Timer
+  </button>
+  <button class="sidebar-btn" data-screen="achievements" onclick="navigate('achievements')">
+    <span class="material-symbols-outlined">military_tech</span> Achievements
+  </button>
+  <button class="sidebar-btn" data-screen="coach" onclick="navigate('coach')">
+    <span class="material-symbols-outlined">psychology</span> AI Coach
+  </button>
+  <button class="sidebar-btn" data-screen="breathing" onclick="navigate('breathing')">
+    <span class="material-symbols-outlined">air</span> Breathing
+  </button>
+  <button class="sidebar-btn" data-screen="journal" onclick="navigate('journal')">
+    <span class="material-symbols-outlined">book_2</span> Journal
+  </button>
+  <div class="spacer"></div>
+  <button class="sidebar-btn" data-screen="add" onclick="navigate('add')">
+    <span class="material-symbols-outlined">add_circle</span> Add Habit
+  </button>
+  <button class="sidebar-btn" data-screen="settings" onclick="navigate('settings')">
+    <span class="material-symbols-outlined">settings</span> Settings
+  </button>
+</aside>
+
+<!-- MAIN CONTENT AREA -->
+<div id="main-content">
+<div style="position:relative;height:100dvh">
+<header class="fixed top-0 z-50 bg-[#0e0e0e]/80 backdrop-blur-xl flex justify-between items-center px-6 py-4 shadow-[0_0_20px_rgba(255,144,106,0.08)]" style="left:0;right:0">
+  <div class="flex items-center gap-2">
+    <span class="material-symbols-outlined text-primary">bolt</span>
+    <h1 class="text-xl font-black text-primary tracking-[0.2em] hf uppercase">PEAKMOMENTUM</h1>
+  </div>
+  <div class="flex items-center gap-2">
+    <button onclick="SHARECARD.open()" class="w-9 h-9 rounded-xl bg-surface-container flex items-center justify-center border-none cursor-pointer text-primary" title="Share Today's Card">
+      <span class="material-symbols-outlined text-[20px]">ios_share</span>
+    </button>
+    <button onclick="CI.forceOpen()" class="w-9 h-9 rounded-xl bg-surface-container flex items-center justify-center border-none cursor-pointer text-primary" title="Morning Brief">
+      <span class="material-symbols-outlined text-[20px]">wb_sunny</span>
+    </button>
+    <button onclick="WR.open()" class="w-9 h-9 rounded-xl bg-surface-container flex items-center justify-center border-none cursor-pointer text-primary" title="Weekly Review">
+      <span class="material-symbols-outlined text-[20px]">calendar_view_week</span>
+    </button>
+    <button onclick="navigate('add')" class="w-9 h-9 rounded-xl bg-surface-container flex items-center justify-center border-none cursor-pointer text-primary">
+      <span class="material-symbols-outlined text-[20px]">add</span>
+    </button>
+    <div class="w-9 h-9 rounded-full bg-surface-container-highest flex items-center justify-center text-xs font-black text-primary hf">PM</div>
+  </div>
+</header>
+
+<!-- HABITS SCREEN -->
+<div id="s-habits" class="screen active">
+<div class="screen-inner">
+
+  <!-- Title row -->
+  <div class="mb-5" style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px">
+    <div>
+      <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs mb-1" id="today-date-label">Thursday, Apr 10</p>
+      <h2 class="hf text-5xl font-black tracking-tighter">Today's<br/><span class="text-primary">Momentum</span></h2>
+      <p class="text-on-surface-variant text-sm mt-2"><span id="habits-remaining">4 habits remaining</span> · <span class="text-primary font-bold">12-day streak 🔥</span></p>
+    </div>
+    <!-- Week strip — visible on both, floats right on desktop -->
+    <div class="flex gap-2 overflow-x-auto pb-1 flex-shrink-0" style="align-items:center">
+      <div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Mon</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-primary text-on-primary">7</div></div>
+      <div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Tue</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-primary text-on-primary">8</div></div>
+      <div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Wed</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-primary text-on-primary">9</div></div>
+      <div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Thu</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-surface-container-highest text-primary border border-primary">10</div></div>
+      <div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Fri</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-surface-container text-on-surface-variant">11</div></div>
+      <div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Sat</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-surface-container text-on-surface-variant">12</div></div>
+      <div class="flex flex-col items-center gap-1 flex-shrink-0"><span class="text-[9px] font-black text-on-surface-variant uppercase tracking-wider">Sun</span><div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm bg-surface-container text-on-surface-variant">13</div></div>
+    </div>
+  </div>
+
+  <!-- Stats row -->
+  <div class="grid grid-cols-3 gap-3 mb-6">
+    <div class="card text-center py-3"><div class="hf text-3xl font-black text-primary">84<span class="text-base">%</span></div><div class="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider mt-1">Monthly</div></div>
+    <div class="card text-center py-3"><div class="hf text-3xl font-black text-secondary">12</div><div class="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider mt-1">Streak</div></div>
+    <div class="card text-center py-3 cursor-pointer" onclick="SHARECARD.open()">
+      <div class="hf text-3xl font-black text-tertiary"><span id="stat-done">3/7</span></div>
+      <div class="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider mt-1">Done</div>
+      <div class="text-[9px] text-primary font-black uppercase tracking-wider mt-1">Share ↗</div>
+    </div>
+  </div>
+
+  <!-- Desktop 2-col: habit list + side panel -->
+  <div id="habits-desktop-grid">
+    <!-- LEFT: habit list -->
+    <div>
+      <div id="freeze-bar-container"></div>
+      <div id="momentum-score-card" class="card" style="margin-bottom:14px"></div>
+      <div id="habit-list"></div>
+    </div>
+    <!-- RIGHT: desktop side stats panel -->
+    <div id="habits-sidebar-panel">
+      <div class="card" style="background:linear-gradient(135deg,#1a1a1a,#131313);border:1px solid rgba(255,144,106,0.12)">
+        <div style="display:flex;align-items:center;gap:16px;margin-bottom:16px">
+          <div style="width:80px;height:80px;border-radius:50%;border:6px solid #ff906a;box-shadow:0 0 20px rgba(255,144,106,0.25);display:flex;align-items:center;justify-content:center;flex-shrink:0">
+            <div class="hf text-xl font-black text-primary">84%</div>
+          </div>
+          <div>
+            <div class="hf text-3xl font-black">3<span class="text-on-surface-variant text-lg">/7</span></div>
+            <div class="text-xs text-on-surface-variant mt-1">Habits done today</div>
+          </div>
+        </div>
+        <div class="blade"><div class="bf" style="width:84%"></div></div>
+        <div class="flex justify-between mt-2 text-[11px] font-bold">
+          <span class="text-primary">84% complete</span>
+          <span class="text-on-surface-variant">4 remaining</span>
+        </div>
+      </div>
+      <div class="card">
+        <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-3">Streak Tracker</div>
+        <div class="hf text-5xl font-black text-primary mb-1">12 <span class="text-2xl text-on-surface-variant">days</span></div>
+        <div class="text-xs text-on-surface-variant mb-3">🔥 Keep it going! Best: 24 days</div>
+        <div class="blade"><div class="bf" style="width:50%"></div></div>
+        <div class="text-[11px] text-on-surface-variant mt-2">50% to best streak</div>
+      </div>
+      <div class="card" style="background:linear-gradient(135deg,#1a1a1a,#0f0a1e);border:1px solid rgba(245,178,255,0.1)">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="material-symbols-outlined text-tertiary">psychology</span>
+          <div class="hf text-sm font-black text-tertiary">AI Insight</div>
+        </div>
+        <div class="text-sm text-on-surface-variant">You're most productive <span class="text-white font-bold">before 10 AM</span>. Schedule deep work sessions early for max impact.</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<!-- STATS SCREEN -->
+<div id="s-performance" class="screen">
+  <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs mb-1">Progress Overview / Apr 2025</p>
+  <h2 class="hf text-5xl font-black tracking-tighter mb-5">Your<br/><span class="text-primary">Progress</span></h2>
+  <div class="flex gap-1 mb-5 bg-surface-container-low p-1 rounded-xl w-fit">
+    <button id="tab-hm" class="px-6 py-2 rounded-lg bg-surface-container-highest text-primary font-bold text-sm tracking-wide transition-all" onclick="switchTab('hm')">Heatmap</button>
+    <button id="tab-st" class="px-6 py-2 rounded-lg text-on-surface-variant font-bold text-sm tracking-wide transition-all" onclick="switchTab('st')">Stats</button>
+  </div>
+
+  <!-- WEEKLY REVIEW CTA CARD -->
+  <div class="card mb-5 relative overflow-hidden" style="background: linear-gradient(135deg, rgba(255,144,106,0.15), rgba(252,125,117,0.05)); border: 1px solid rgba(255,144,106,0.25); cursor: pointer; border-radius: 20px; padding: 18px;" onclick="WR.open()">
+    <div style="position:absolute;right:-20px;top:-20px;width:120px;height:120px;background:rgba(255,144,106,0.15);border-radius:50%;filter:blur(30px);pointer-events:none"></div>
+    <div class="flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <span class="material-symbols-outlined text-primary text-3xl" style="font-variation-settings: 'FILL' 1">calendar_view_week</span>
+        <div>
+          <div class="hf text-sm font-black text-white uppercase tracking-wider">Weekly Review</div>
+          <div class="text-on-surface-variant text-xs mt-0.5">Explore your AI summary, achievements & weekly momentum</div>
+        </div>
+      </div>
+      <span class="material-symbols-outlined text-primary">chevron_right</span>
+    </div>
+  </div>
+
+  <div id="v-hm">
+    <div class="card mb-4">
+      <div class="flex justify-between items-center mb-3">
+        <div><div class="hf text-lg font-black">Activity Density</div><div class="text-on-surface-variant text-xs">Monthly Consistency Grid</div></div>
+        <div class="flex gap-1 items-center text-[9px] text-on-surface-variant font-black uppercase">LESS
+          <div class="w-2.5 h-2.5 rounded-sm bg-surface-variant ml-1"></div>
+          <div class="w-2.5 h-2.5 rounded-sm" style="background:rgba(255,144,106,.3)"></div>
+          <div class="w-2.5 h-2.5 rounded-sm" style="background:rgba(255,144,106,.6)"></div>
+          <div class="w-2.5 h-2.5 rounded-sm bg-primary"></div>MORE
+        </div>
+      </div>
+      <div class="grid grid-cols-7 gap-1.5 mb-2">
+        <div class="text-center text-[9px] text-on-surface-variant font-black">MON</div><div class="text-center text-[9px] text-on-surface-variant font-black">TUE</div><div class="text-center text-[9px] text-on-surface-variant font-black">WED</div><div class="text-center text-[9px] text-on-surface-variant font-black">THU</div><div class="text-center text-[9px] text-on-surface-variant font-black">FRI</div><div class="text-center text-[9px] text-on-surface-variant font-black">SAT</div><div class="text-center text-[9px] text-on-surface-variant font-black">SUN</div>
+      </div>
+      <div id="heatmap" class="grid grid-cols-7 gap-1.5"></div>
+    </div>
+    <div class="grid grid-cols-2 gap-3 mb-4">
+      <div class="card text-center"><div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-2">Today</div><div class="hf text-5xl font-black text-primary" id="stat-today-pct">0%</div><div class="text-xs text-on-surface-variant mt-1">Completion</div></div>
+      <div class="card text-center"><div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-2">Best Streak</div><div class="hf text-5xl font-black text-tertiary" id="stat-streak">0 days</div><div class="text-xs text-on-surface-variant mt-1">Perfect streak</div></div>
+    </div>
+    <div class="card relative overflow-hidden">
+      <div style="position:absolute;right:-40px;bottom:-40px;width:160px;height:160px;background:rgba(255,144,106,.08);border-radius:50%;filter:blur(40px)"></div>
+      <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-1">Focus Hours</div>
+      <div class="hf text-6xl font-black text-on-surface tracking-tighter" id="stat-focus-hours">0h</div>
+      <div class="blade mt-3"><div class="bf" style="width:89%"></div></div>
+      <div class="flex justify-between mt-2"><span class="text-[11px] text-primary font-bold">Active Production</span><span class="text-[11px] text-on-surface-variant">Goal: 160h</span></div>
+    </div>
+  </div>
+  <div id="v-st" style="display:none">
+    <div class="card mb-3"><div class="hf text-lg font-black mb-4">Category Breakdown</div>
+      <div class="flex flex-col gap-3">
+        <div><div class="flex justify-between mb-1"><span class="text-sm font-bold text-primary">Productivity</span><span class="text-sm font-black">92%</span></div><div class="blade"><div class="bf" style="width:92%"></div></div></div>
+        <div><div class="flex justify-between mb-1"><span class="text-sm font-bold text-tertiary">Wellness</span><span class="text-sm font-black">78%</span></div><div class="blade"><div class="bf" style="width:78%;background:linear-gradient(90deg,#f5b2ff,#fc7d75)"></div></div></div>
+        <div><div class="flex justify-between mb-1"><span class="text-sm font-bold text-secondary">Mindset</span><span class="text-sm font-black">65%</span></div><div class="blade"><div class="bf" style="width:65%;background:linear-gradient(90deg,#fc7d75,#ff906a)"></div></div></div>
+        <div><div class="flex justify-between mb-1"><span class="text-sm font-bold text-primary">Fitness</span><span class="text-sm font-black">88%</span></div><div class="blade"><div class="bf" style="width:88%"></div></div></div>
+      </div>
+    </div>
+    <div class="grid grid-cols-2 gap-3 mb-3">
+      <div class="card text-center"><span class="material-symbols-outlined text-primary text-4xl">bolt</span><div class="hf text-4xl font-black text-primary mt-1">94<span class="text-sm text-on-surface-variant">%</span></div><div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Focus Score</div></div>
+      <div class="card text-center"><span class="material-symbols-outlined text-tertiary text-4xl">military_tech</span><div class="hf text-4xl font-black text-tertiary mt-1">Top 1%</div><div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Global Rank</div></div>
+    </div>
+    <div class="card"><div class="hf text-lg font-black mb-1">Consistency Score</div><div class="text-xs text-on-surface-variant mb-3">Elite state achieved</div><div class="flex items-baseline gap-2"><span class="hf text-6xl font-black text-primary">9.4</span><span class="text-on-surface-variant text-xl">/10</span><span class="bg-primary/20 text-primary rounded-lg px-2 py-1 text-xs font-black ml-2">ELITE</span></div></div>
+  </div>
+  <div class="mt-6 mb-3">
+    <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs mb-1">This Week</p>
+    <h3 class="hf text-3xl font-black tracking-tight">Progress<br/><span class="text-primary">Snapshot</span></h3>
+  </div>
+  <div class="card mb-4 relative overflow-hidden" style="background:linear-gradient(135deg,#1a1a1a,#131313)">
+    <div style="position:absolute;right:-30px;bottom:-30px;width:150px;height:150px;border-radius:50%;background:rgba(255,144,106,.07);filter:blur(40px);pointer-events:none"></div>
+    <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-1">Total Focus Time This Week</div>
+    <div class="flex justify-between items-end mb-3">
+      <div class="hf text-5xl font-black">14<span class="text-on-surface-variant text-2xl">h</span> 32<span class="text-on-surface-variant text-2xl">m</span></div>
+      <div class="flex items-center gap-1 text-green-400 text-sm font-black"><span class="material-symbols-outlined text-base">arrow_upward</span>+12%</div>
+    </div>
+    <div class="flex gap-1 items-end justify-between" style="height:60px">
+      <div class="flex flex-col items-center gap-1 flex-1"><div class="w-full rounded-t-md bg-primary" style="height:36px;opacity:.7"></div><span class="text-[9px] text-on-surface-variant font-black">M</span></div>
+      <div class="flex flex-col items-center gap-1 flex-1"><div class="w-full rounded-t-md bg-primary" style="height:24px;opacity:.5"></div><span class="text-[9px] text-on-surface-variant font-black">T</span></div>
+      <div class="flex flex-col items-center gap-1 flex-1"><div class="w-full rounded-t-md bg-primary" style="height:48px;opacity:.9"></div><span class="text-[9px] text-on-surface-variant font-black">W</span></div>
+      <div class="flex flex-col items-center gap-1 flex-1"><div class="w-full rounded-t-md bg-primary" style="height:30px;opacity:.6"></div><span class="text-[9px] text-on-surface-variant font-black">T</span></div>
+      <div class="flex flex-col items-center gap-1 flex-1"><div class="w-full rounded-t-md bg-primary" style="height:54px"></div><span class="text-[9px] text-on-surface-variant font-black">F</span></div>
+      <div class="flex flex-col items-center gap-1 flex-1"><div class="w-full rounded-t-md bg-primary" style="height:18px;opacity:.3"></div><span class="text-[9px] text-on-surface-variant font-black">S</span></div>
+      <div class="flex flex-col items-center gap-1 flex-1"><div class="w-full rounded-t-md bg-primary" style="height:42px;opacity:.75"></div><span class="text-[9px] text-on-surface-variant font-black">S</span></div>
+    </div>
+  </div>
+  <div class="grid grid-cols-2 gap-3 mb-4">
+    <div class="card text-center">
+      <span class="material-symbols-outlined text-primary mb-1">trending_up</span>
+      <div class="hf text-3xl font-black text-primary" id="stat-total-days">0 days</div>
+      <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Active Days</div>
+      <div class="blade mt-3"><div class="bf" style="width:100%"></div></div>
+    </div>
+    <div class="card text-center">
+      <span class="material-symbols-outlined text-secondary mb-1">security</span>
+      <div class="hf text-3xl font-black text-secondary">6h 48m</div>
+      <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Protected</div>
+      <div class="text-xs text-on-surface-variant mt-2">38 opens blocked</div>
+    </div>
+  </div>
+  <div class="grid grid-cols-1 gap-4 mb-4 md:grid-cols-[0.9fr_1.1fr]">
+    <div class="card flex flex-col items-center py-6 mb-0">
+      <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-4">Focus Time</div>
+      <div style="width:130px;height:130px;border-radius:50%;border:10px solid #ff906a;box-shadow:0 0 28px rgba(255,144,106,0.3);display:flex;align-items:center;justify-content:center">
+        <div class="hf text-2xl font-black text-primary">7h 21m</div>
+      </div>
+    </div>
+    <div class="card mb-0">
+      <div class="hf text-base font-black mb-4">Top Apps</div>
+      <div class="flex flex-col gap-3">
+        <div class="flex justify-between items-center">
+          <div class="flex items-center gap-2"><span class="material-symbols-outlined text-red-400 text-lg">play_circle</span><span class="text-sm font-bold">YouTube</span></div>
+          <div class="flex items-center gap-3"><div class="blade" style="width:90px"><div class="bf" style="width:75%"></div></div><span class="text-xs text-on-surface-variant font-bold">2h 00m</span></div>
+        </div>
+        <div class="flex justify-between items-center">
+          <div class="flex items-center gap-2"><span class="material-symbols-outlined text-pink-400 text-lg">camera_alt</span><span class="text-sm font-bold">Instagram</span></div>
+          <div class="flex items-center gap-3"><div class="blade" style="width:90px"><div class="bf" style="width:56%"></div></div><span class="text-xs text-on-surface-variant font-bold">1h 30m</span></div>
+        </div>
+        <div class="flex justify-between items-center">
+          <div class="flex items-center gap-2"><span class="material-symbols-outlined text-green-400 text-lg">chat</span><span class="text-sm font-bold">WhatsApp</span></div>
+          <div class="flex items-center gap-3"><div class="blade" style="width:90px"><div class="bf" style="width:37%"></div></div><span class="text-xs text-on-surface-variant font-bold">1h 00m</span></div>
+        </div>
+        <div class="flex justify-between items-center">
+          <div class="flex items-center gap-2"><span class="material-symbols-outlined text-on-surface-variant text-lg">apps</span><span class="text-sm font-bold">Others</span></div>
+          <div class="flex items-center gap-3"><div class="blade" style="width:90px"><div class="bf" style="width:75%"></div></div><span class="text-xs text-on-surface-variant font-bold">2h 00m</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="card" style="background:linear-gradient(135deg,#1a1a1a,#131313);border:1px solid rgba(255,144,106,.15)">
+    <div class="flex items-center gap-3">
+      <span class="material-symbols-outlined text-primary">rocket_launch</span>
+      <p class="text-sm text-on-surface-variant">Momentum is building. You crushed it this week.</p>
+    </div>
+  </div>
+</div>
+
+<!-- FOCUS SCREEN -->
+<div id="s-focus" class="screen">
+  <div class="flex items-center gap-2 mb-1"><span class="material-symbols-outlined text-primary">lock</span><p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs">Focus Mode Active</p></div>
+  <h2 class="hf text-5xl font-black tracking-tighter mb-6">Focus<br/><span class="text-primary">Timer</span></h2>
+  <div class="card text-center mb-4 relative overflow-hidden">
+    <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:260px;height:260px;border-radius:50%;background:rgba(255,144,106,0.06);filter:blur(30px)"></div>
+    <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-widest mb-4">Deep Work Session</div>
+    <div id="timer-display" class="hf font-black text-7xl tracking-tighter text-on-surface" style="letter-spacing:-3px">25:00</div>
+    <div class="text-[10px] text-primary font-black uppercase tracking-widest mt-3">PEAK FOCUS</div>
+    <div class="mt-4 blade"><div class="bf" id="timer-bar" style="width:100%"></div></div>
+  </div>
+  <div class="flex gap-3 mb-4">
+    <button id="focus-btn" onclick="toggleFocus()" class="flex-1 py-4 rounded-2xl bg-primary text-on-primary font-black text-base border-none cursor-pointer tracking-wide">START SESSION</button>
+    <button onclick="resetFocus()" class="w-14 rounded-2xl bg-surface-container font-black border-none cursor-pointer text-on-surface-variant flex items-center justify-center"><span class="material-symbols-outlined">replay</span></button>
+  </div>
+  <div class="card mb-4"><div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-3">Session Length</div>
+    <div class="flex gap-2">
+      <button class="chip on" onclick="setTimer(25,this)">25 min</button>
+      <button class="chip" onclick="setTimer(45,this)">45 min</button>
+      <button class="chip" onclick="setTimer(60,this)">60 min</button>
+      <button class="chip" onclick="setTimer(90,this)">90 min</button>
+    </div>
+  </div>
+  <div class="grid grid-cols-3 gap-3">
+    <div class="card text-center py-3"><div class="hf text-2xl font-black text-primary">3</div><div class="text-[9px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Sessions</div></div>
+    <div class="card text-center py-3"><div class="hf text-2xl font-black text-secondary">75<span class="text-sm">m</span></div><div class="text-[9px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Focused</div></div>
+    <div class="card text-center py-3"><div class="hf text-2xl font-black text-tertiary">0</div><div class="text-[9px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Breaks</div></div>
+  </div>
+  <div class="flex items-center gap-2 mt-7 mb-1"><span class="material-symbols-outlined text-primary">security</span><p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs">Screen Time Control</p></div>
+  <h3 class="hf text-3xl font-black tracking-tight mb-4">Shield<br/><span class="text-primary">Protection</span></h3>
+  <div class="card mb-4 relative overflow-hidden">
+    <div style="position:absolute;right:-20px;top:-20px;width:120px;height:120px;border-radius:50%;background:rgba(255,144,106,.06);filter:blur(30px)"></div>
+    <div class="flex justify-between items-start mb-3">
+      <div><div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-1">Total Screen Time Today</div><div class="hf text-4xl font-black">2<span class="text-on-surface-variant text-2xl">h</span> 14<span class="text-on-surface-variant text-2xl">m</span></div></div>
+      <div class="text-right"><div class="hf text-3xl font-black text-primary">65%</div><div class="text-[10px] text-on-surface-variant font-black mt-1">of daily goal</div></div>
+    </div>
+    <div class="blade mb-2"><div class="bf" style="width:65%"></div></div>
+    <div class="flex items-center gap-2 mt-3"><span class="material-symbols-outlined text-primary text-lg">security</span><span class="text-sm text-on-surface-variant">Time protected: <span class="text-primary font-bold">45m</span> · Shield active</span></div>
+  </div>
+  <div class="card mb-4"><div class="flex justify-between items-center mb-4"><div class="hf text-base font-black">Controlled Apps</div><button class="w-8 h-8 rounded-xl bg-surface-variant border-none cursor-pointer text-primary flex items-center justify-center"><span class="material-symbols-outlined text-lg">add</span></button></div>
+    <div class="flex flex-col gap-3">
+      <div class="shield-app-row flex justify-between items-center p-3 rounded-2xl" style="background:var(--shield-row-bg,#262626)"><div class="flex items-center gap-3"><span class="material-symbols-outlined text-pink-400">camera_alt</span><div><div class="shield-row-text font-bold text-sm">Instagram</div><div class="text-[11px] text-on-surface-variant">Usage: 32m · Limit: 45m</div></div></div><div><div class="blade" style="width:80px"><div class="bf" style="width:71%"></div></div></div></div>
+      <div class="shield-app-row flex justify-between items-center p-3 rounded-2xl" style="background:var(--shield-row-bg,#262626)"><div class="flex items-center gap-3"><span class="material-symbols-outlined text-red-400">play_circle</span><div><div class="shield-row-text font-bold text-sm">YouTube</div><div class="text-[11px] text-on-surface-variant">Usage: 54m · Limit: 60m</div></div></div><div><div class="blade" style="width:80px"><div class="bf" style="width:90%"></div></div></div></div>
+      <div class="shield-app-row flex justify-between items-center p-3 rounded-2xl" style="background:var(--shield-row-bg,#262626)"><div class="flex items-center gap-3"><span class="material-symbols-outlined text-sky-400">chat_bubble</span><div><div class="shield-row-text font-bold text-sm">Twitter</div><div class="text-[11px] text-on-surface-variant">Usage: 12m · Limit: 30m</div></div></div><div><div class="blade" style="width:80px"><div class="bf" style="width:40%"></div></div></div></div>
+      <div class="shield-app-row flex justify-between items-center p-3 rounded-2xl border border-outline-variant/20"><div class="flex items-center gap-3"><span class="material-symbols-outlined" style="color:#ff004f">music_video</span><div><div class="shield-row-text font-bold text-sm">TikTok</div><div class="text-[11px] text-red-400 font-bold">Over limit! 36m / 20m</div></div></div><div><div class="blade" style="width:80px"><div class="bf" style="width:100%;background:linear-gradient(90deg,#ff716c,#ff004f)"></div></div></div></div>
+    </div>
+  </div>
+  <div class="card" style="background:linear-gradient(135deg,#1a1a1a,#131313);border:1px solid rgba(255,144,106,.15)"><div class="flex items-center gap-3 mb-2"><span class="material-symbols-outlined text-primary">psychology</span><div class="hf text-base font-black text-primary">Momentum Shield AI</div></div><div class="text-sm text-on-surface-variant">Our neural network predicts when you're most likely to scroll impulsively and proactively activates protection.</div></div>
+  <div id="amb-section-wrap" class="card" style="margin-top:14px"></div>
+</div>
+
+<div id="block-screen" class="block-screen">
+  <div class="hf text-3xl font-black text-primary mb-2">Limit Reached</div>
+  <div class="text-on-surface-variant mb-2" id="block-user-label">Take control. Earn your time.</div>
+  <div class="text-on-surface-variant mb-6" id="block-limit-copy">Take control. Earn your time.</div>
+  <button onclick="completeTask()" class="btn-primary mb-3">Complete Task</button>
+  <button onclick="closeApp()" class="btn-secondary">Close App</button>
+</div>
+
+<!-- AI COACH SCREEN -->
+<div id="s-coach" class="screen">
+<div class="screen-inner">
+  <div class="coach-hero">
+    <div class="coach-avatar">
+      <span class="coach-avatar-icon">🤖</span>
+    </div>
+    <div class="coach-name">Peak Coach</div>
+    <div class="coach-tagline"><span class="coach-status-dot"></span>Online · Powered by your data</div>
+  </div>
+
+  <!-- Dynamic weekly stats card -->
+  <div class="coach-weekly-card">
+    <div style="font-size:10px;font-weight:800;color:var(--primary);text-transform:uppercase;letter-spacing:0.12em;margin-bottom:2px">Your Week So Far</div>
+    <div style="font-size:13px;color:var(--text-sub);margin-bottom:4px">Here's how you're trending</div>
+    <div class="coach-weekly-grid">
+      <div class="coach-weekly-stat">
+        <div class="coach-weekly-val" id="coachw-streak">0</div>
+        <div class="coach-weekly-lbl">Streak</div>
+      </div>
+      <div class="coach-weekly-stat">
+        <div class="coach-weekly-val" id="coachw-done">0%</div>
+        <div class="coach-weekly-lbl">Today</div>
+      </div>
+      <div class="coach-weekly-stat">
+        <div class="coach-weekly-val" id="coachw-focus">0m</div>
+        <div class="coach-weekly-lbl">Focus</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Personalized insights -->
+  <div style="font-size:10px;font-weight:800;color:var(--text-sub);text-transform:uppercase;letter-spacing:0.12em;margin-bottom:12px">Today's Insights</div>
+  <div class="coach-insight-cards" id="coach-insight-cards"></div>
+
+  <!-- Chat area -->
+  <div class="coach-chat-wrap">
+    <div class="coach-chat-section-label">Ask Your Coach</div>
+    <div class="coach-chat-bubbles" id="coach-bubbles"></div>
+
+    <!-- Quick prompts -->
+    <div class="coach-prompts" id="coach-prompts">
+      <div class="coach-prompt-chip" onclick="COACH.ask(this.textContent)">How am I doing this week?</div>
+      <div class="coach-prompt-chip" onclick="COACH.ask(this.textContent)">What habit should I focus on?</div>
+      <div class="coach-prompt-chip" onclick="COACH.ask(this.textContent)">Give me a motivational push</div>
+      <div class="coach-prompt-chip" onclick="COACH.ask(this.textContent)">Analyze my streaks</div>
+      <div class="coach-prompt-chip" onclick="COACH.ask(this.textContent)">Tips to stay consistent</div>
+      <div class="coach-prompt-chip" onclick="COACH.ask(this.textContent)">What's my weakest habit?</div>
+    </div>
+
+    <!-- Input -->
+    <div class="coach-input-row">
+      <textarea
+        class="coach-input"
+        id="coach-input"
+        placeholder="Ask your coach anything..."
+        rows="1"
+        onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();COACH.sendMessage();}"
+        oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,120)+'px'"
+      ></textarea>
+      <button class="coach-send-btn" id="coach-send-btn" onclick="COACH.sendMessage()">
+        <span class="material-symbols-outlined">send</span>
+      </button>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- JOURNAL SCREEN -->
+<div id="s-journal" class="screen">
+  <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs mb-1">Your Story</p>
+  <h2 class="hf text-5xl font-black tracking-tighter mb-5">Habit<br/><span class="text-primary">Journal</span></h2>
+  <div id="journal-feed"></div>
+</div>
+
+<!-- BREATHING SCREEN -->
+<div id="s-breathing" class="screen" style="text-align:center">
+  <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs mb-1 text-left">Breathwork · <span id="b-cycle">Cycle 1 of 3</span></p>
+  <h2 class="hf text-5xl font-black tracking-tighter mb-8 text-left">Breathe<br/><span class="text-primary">Exercise</span></h2>
+  <div class="flex gap-2 justify-center mb-8">
+    <div id="ph-inhale" class="chip on">Inhale</div>
+    <div id="ph-hold" class="chip">Hold</div>
+    <div id="ph-exhale" class="chip">Exhale</div>
+  </div>
+  <div class="relative flex items-center justify-center mb-8" style="height:220px">
+    <div id="b-outer" class="breathe-ring absolute rounded-full" style="width:200px;height:200px;background:rgba(255,144,106,0.08);border:1px solid rgba(255,144,106,0.2)"></div>
+    <div id="b-inner" class="absolute rounded-full flex items-center justify-center" style="width:140px;height:140px;background:rgba(255,144,106,0.15);border:2px solid rgba(255,144,106,0.4)">
+      <div class="hf text-5xl font-black text-primary" id="b-count">4</div>
+    </div>
+  </div>
+  <div id="b-label" class="hf text-2xl font-black text-primary mb-2">INHALE</div>
+  <div class="text-on-surface-variant text-sm mb-8">Breathe before you scroll.<br/>Your focus will thank you.</div>
+  <div class="flex gap-3 px-4">
+    <button id="breath-btn" onclick="toggleBreath()" class="flex-1 py-4 rounded-2xl bg-primary text-on-primary font-black border-none cursor-pointer">START</button>
+    <button onclick="navigate('habits')" class="flex-1 py-4 rounded-2xl bg-surface-container text-on-surface-variant font-black border-none cursor-pointer">SKIP</button>
+  </div>
+  <div class="grid grid-cols-3 gap-3 mt-5">
+    <div class="card py-3"><div class="hf text-2xl font-black text-primary">3</div><div class="text-[9px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Cycles</div></div>
+    <div class="card py-3"><div class="hf text-2xl font-black text-secondary">4-4-4</div><div class="text-[9px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Pattern</div></div>
+    <div class="card py-3"><div class="hf text-2xl font-black text-tertiary">2m</div><div class="text-[9px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Duration</div></div>
+  </div>
+</div>
+
+<!-- ADD HABIT SCREEN -->
+<div id="s-add" class="screen">
+  <div class="flex items-center gap-3 mb-1"><button onclick="navigate('habits')" class="w-9 h-9 rounded-xl bg-surface-container border-none cursor-pointer text-on-surface-variant flex items-center justify-center"><span class="material-symbols-outlined text-lg">arrow_back</span></button><p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs">New Habit</p></div>
+  <h2 class="hf text-5xl font-black tracking-tighter mb-6">New<br/><span class="text-primary">Habit</span></h2>
+  <button class="tpl-trigger-btn" onclick="TPL.open()">
+    <span class="material-symbols-outlined" style="font-size:18px">auto_awesome</span>
+    Browse Habit Templates
+  </button>
+  <div class="card mb-4"><div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-2">Habit Name</div><input type="text" id="new-habit-name" placeholder="e.g. Deep Work Session" class="w-full rounded-xl px-4 py-3 font-bold border-none outline-none text-sm" style="background:var(--form-input-bg,#262626);color:var(--text,#fff)"/></div>
+  <div class="card mb-4"><div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-2">Goal</div><input type="text" id="new-habit-goal" placeholder="e.g. 60 mins / 5 km / 20 pages" class="w-full rounded-xl px-4 py-3 font-bold border-none outline-none text-sm" style="background:var(--form-input-bg,#262626);color:var(--text,#fff)"/></div>
+  <div class="card mb-4"><div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-3">Category</div>
+    <div class="flex gap-2 flex-wrap">
+      <button class="chip on cat-chip">Productivity</button>
+      <button class="chip cat-chip">Wellness</button>
+      <button class="chip cat-chip">Mindset</button>
+      <button class="chip cat-chip">Fitness</button>
+      <button class="chip cat-chip">Mindfulness</button>
+    </div>
+  </div>
+  <div class="card mb-4"><div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-3">Frequency</div>
+    <div class="flex gap-2">
+      <button class="chip on freq-chip">Everyday</button>
+      <button class="chip freq-chip">Weekdays</button>
+      <button class="chip freq-chip">Custom</button>
+    </div>
+    <div class="flex gap-2 mt-3">
+      <div class="flex flex-col items-center gap-1"><div class="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-on-primary font-black text-sm day-chip on" style="cursor:pointer">M</div></div>
+      <div class="flex flex-col items-center gap-1"><div class="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-on-primary font-black text-sm day-chip on" style="cursor:pointer">T</div></div>
+      <div class="flex flex-col items-center gap-1"><div class="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-on-primary font-black text-sm day-chip on" style="cursor:pointer">W</div></div>
+      <div class="flex flex-col items-center gap-1"><div class="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-on-primary font-black text-sm day-chip on" style="cursor:pointer">T</div></div>
+      <div class="flex flex-col items-center gap-1"><div class="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-on-primary font-black text-sm day-chip on" style="cursor:pointer">F</div></div>
+      <div class="flex flex-col items-center gap-1"><div class="w-9 h-9 rounded-full bg-surface-variant flex items-center justify-center text-on-surface-variant font-black text-sm day-chip" style="cursor:pointer">S</div></div>
+      <div class="flex flex-col items-center gap-1"><div class="w-9 h-9 rounded-full bg-surface-variant flex items-center justify-center text-on-surface-variant font-black text-sm day-chip" style="cursor:pointer">S</div></div>
+    </div>
+  </div>
+  <!-- REMINDER TIME — uses custom picker -->
+  <div class="card mb-6">
+    <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-3">Reminder Time</div>
+    <div class="flex items-center gap-3">
+      <span class="material-symbols-outlined text-primary">schedule</span>
+      <button id="reminder-time-display" onclick="TP.open()"
+        style="flex:1;background:var(--form-input-bg,#262626);color:var(--text,#fff);border:none;border-radius:12px;padding:12px 16px;font-family:Epilogue,sans-serif;font-size:18px;font-weight:900;text-align:left;cursor:pointer;">
+        07:00 AM
+      </button>
+      <input type="hidden" id="reminder-time" value="07:00"/>
+    </div>
+  </div>
+  <button id="create-habit-btn" onclick="createHabit()" class="w-full py-4 rounded-2xl bg-primary text-on-primary font-black text-base border-none cursor-pointer tracking-widest">CREATE HABIT</button>
+</div>
+
+<!-- ACHIEVEMENTS SCREEN -->
+<div id="s-achievements" class="screen">
+  <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs mb-1">Momentum Identity</p>
+  <h2 class="hf text-5xl font-black tracking-tighter mb-5">Your<br/><span class="text-primary">Achievements</span></h2>
+
+  <div class="card mb-4 relative overflow-hidden">
+    <div style="position:absolute;left:-30px;top:-30px;width:120px;height:120px;border-radius:50%;background:rgba(255,144,106,.06);filter:blur(30px)"></div>
+    <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-4 text-center">Momentum Score</div>
+    <div class="flex justify-center mb-4">
+      <div class="momentum-arc relative">
+        <div class="relative z-10 text-center">
+          <div class="hf text-5xl font-black text-primary">81</div>
+          <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-[0.2em] mt-1">Elite Rise</div>
+        </div>
+      </div>
+    </div>
+    <div class="blade"><div class="bf" style="width:81%"></div></div>
+    <div class="flex justify-between mt-2 text-[11px] font-bold">
+      <span class="text-primary">+6 this week</span>
+      <span class="text-on-surface-variant">Next tier at 85</span>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-3 gap-3 mb-4">
+    <div class="card text-center py-4">
+      <div class="hf text-3xl font-black text-primary">24</div>
+      <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Your Streak</div>
+    </div>
+    <div class="card text-center py-4">
+      <div class="hf text-3xl font-black text-secondary">11</div>
+      <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mt-1">Badges</div>
+    </div>
+    <div class="card text-center py-4">
+      <div class="hf text-3xl font-black text-tertiary">#5</div>
+      <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mt-1">League Rank</div>
+    </div>
+  </div>
+
+  <div class="card mb-4 relative overflow-hidden" style="background:linear-gradient(135deg,#1a1a1a,#131313)">
+    <div style="position:absolute;right:-28px;top:-28px;width:110px;height:110px;border-radius:50%;background:rgba(255,144,106,.06);filter:blur(28px)"></div>
+    <div class="flex justify-between items-start mb-4">
+      <div>
+        <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider mb-1">Level Forge</div>
+        <div class="hf text-3xl font-black text-primary">Level 2</div>
+        <div class="text-xs text-on-surface-variant mt-1">Levels unlock step by step as streak milestones are cleared.</div>
+      </div>
+      <div class="text-right">
+        <div class="text-[10px] text-on-surface-variant font-black uppercase tracking-wider">Next</div>
+        <div class="hf text-2xl font-black">Level 3</div>
+      </div>
+    </div>
+    <div class="grid grid-cols-4 gap-2 mb-4">
+      <div class="rounded-2xl p-3 text-center" style="background:color-mix(in srgb, var(--primary) 12%, transparent);border:1px solid rgba(255,144,106,.18)">
+        <div class="text-[10px] font-black text-primary uppercase tracking-wider">L1</div>
+        <div class="text-xs font-bold mt-1">Fast Start</div>
+        <div class="text-[10px] text-on-surface-variant mt-1">7 streak</div>
+      </div>
+      <div class="rounded-2xl p-3 text-center border-2 border-primary" style="background:color-mix(in srgb, var(--primary) 14%, transparent)">
+        <div class="text-[10px] font-black text-primary uppercase tracking-wider">L2</div>
+        <div class="text-xs font-bold mt-1 text-primary">Current</div>
+        <div class="text-[10px] text-on-surface-variant mt-1">21 streak</div>
+      </div>
+      <div class="rounded-2xl p-3 text-center" style="background:var(--bg-variant);opacity:.72">
+        <div class="text-[10px] font-black text-on-surface-variant uppercase tracking-wider">L3</div>
+        <div class="text-xs font-bold mt-1">Locked</div>
+        <div class="text-[10px] text-on-surface-variant mt-1">30 streak</div>
+      </div>
+      <div class="rounded-2xl p-3 text-center" style="background:var(--bg-variant);opacity:.55">
+        <div class="text-[10px] font-black text-on-surface-variant uppercase tracking-wider">L4</div>
+        <div class="text-xs font-bold mt-1">Elite</div>
+        <div class="text-[10px] text-on-surface-variant mt-1">45 streak</div>
+      </div>
+    </div>
+    <div class="blade"><div class="bf" style="width:80%"></div></div>
+    <div class="flex justify-between mt-2 text-[11px] font-bold">
+      <span class="text-primary">24 / 30 streak points</span>
+      <span class="text-on-surface-variant">6 points to next level</span>
+    </div>
+  </div>
+
+  <div class="card mb-4">
+    <div class="hf text-base font-black mb-4">Badges</div>
+    <div class="grid grid-cols-3 gap-3">
+      <div class="rounded-2xl p-3 text-center" style="background:color-mix(in srgb, var(--primary) 12%, transparent)">
+        <div class="text-3xl mb-1">🔥</div>
+        <div class="text-xs font-black">Streak Lord</div>
+        <div class="text-[10px] text-on-surface-variant mt-1">21+ days</div>
+      </div>
+      <div class="rounded-2xl p-3 text-center" style="background:color-mix(in srgb, var(--secondary) 12%, transparent)">
+        <div class="text-3xl mb-1">⚡</div>
+        <div class="text-xs font-black">Focus Beast</div>
+        <div class="text-[10px] text-on-surface-variant mt-1">10h week</div>
+      </div>
+      <div class="rounded-2xl p-3 text-center" style="background:color-mix(in srgb, var(--tertiary) 12%, transparent)">
+        <div class="text-3xl mb-1">🛡️</div>
+        <div class="text-xs font-black">Shielded</div>
+        <div class="text-[10px] text-on-surface-variant mt-1">30 blocks</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mt-5">
+    <div class="text-xs text-on-surface-variant font-bold mb-2">YOUR RIVAL</div>
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-full bg-primary text-white flex items-center justify-center font-bold">A</div>
+      <div>
+        <div class="font-bold">Aman</div>
+        <div class="text-xs text-on-surface-variant">Level 2 · 🔥 26 streak</div>
+      </div>
+      <div class="ml-auto text-right">
+        <div class="font-bold text-primary">+2</div>
+        <div class="text-xs text-on-surface-variant">ahead</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mt-5">
+    <div class="text-xs text-on-surface-variant font-bold">YOUR LEAGUE</div>
+    <div class="hf text-xl font-black mb-4">Momentum Arena</div>
+
+    <div class="flex justify-center gap-4 mb-5">
+      <div class="text-center">
+        <div class="w-10 h-10 rounded-full bg-[#444] flex items-center justify-center font-bold">J</div>
+        <div class="text-xs mt-1">John</div>
+        <div class="text-xs">🔥 28</div>
+      </div>
+      <div class="text-center">
+        <div class="w-12 h-12 rounded-full border-2 border-primary flex items-center justify-center font-bold text-primary">R</div>
+        <div class="text-xs mt-1 font-bold text-primary">Rahul</div>
+        <div class="text-xs">🔥 31</div>
+      </div>
+      <div class="text-center">
+        <div class="w-10 h-10 rounded-full bg-[#444] flex items-center justify-center font-bold">S</div>
+        <div class="text-xs mt-1">Sara</div>
+        <div class="text-xs">🔥 25</div>
+      </div>
+    </div>
+
+    <div class="space-y-2">
+      <div class="leader">
+        <div class="flex items-center gap-3">
+          <div class="text-xs font-bold">#4</div>
+          <div class="w-8 h-8 rounded-full bg-[#333] flex items-center justify-center">A</div>
+          <div>Aman</div>
+        </div>
+        <div>🔥 26</div>
+      </div>
+
+      <div class="leader you">
+        <div class="flex items-center gap-3">
+          <div class="text-xs font-bold text-primary">#5</div>
+          <div class="w-8 h-8 rounded-full bg-primary text-white flex items-center justify-center">Y</div>
+          <div class="font-bold text-primary">You</div>
+        </div>
+        <div class="font-bold text-primary">🔥 24</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mt-5">
+    <div class="text-xs text-on-surface-variant font-bold mb-1">GLOBAL LEGENDS</div>
+    <div class="hf text-xl font-black mb-4">Top Momentum Players</div>
+    <div class="grid grid-cols-3 gap-3 mb-4">
+      <div class="rounded-3xl p-4 text-center" style="background:linear-gradient(180deg,rgba(201,201,201,.18),rgba(255,255,255,.05))">
+        <div class="w-12 h-12 rounded-full mx-auto mb-2 flex items-center justify-center font-black bg-[#4a4a4a]">J</div>
+        <div class="text-xs font-black">John</div>
+        <div class="text-[10px] text-on-surface-variant mt-1">Level 7</div>
+        <div class="text-sm font-bold mt-2">#2</div>
+      </div>
+      <div class="rounded-3xl p-4 text-center border-2 border-primary" style="background:linear-gradient(180deg,rgba(255,144,106,.22),rgba(255,144,106,.05))">
+        <div class="w-14 h-14 rounded-full mx-auto mb-2 flex items-center justify-center font-black text-primary bg-[#2b1a13]">S</div>
+        <div class="text-xs font-black text-primary">Sara</div>
+        <div class="text-[10px] text-on-surface-variant mt-1">Level 8</div>
+        <div class="text-sm font-bold mt-2 text-primary">#1</div>
+      </div>
+      <div class="rounded-3xl p-4 text-center" style="background:linear-gradient(180deg,rgba(186,123,76,.18),rgba(255,255,255,.05))">
+        <div class="w-12 h-12 rounded-full mx-auto mb-2 flex items-center justify-center font-black bg-[#52372a]">A</div>
+        <div class="text-xs font-black">Alex</div>
+        <div class="text-[10px] text-on-surface-variant mt-1">Level 6</div>
+        <div class="text-sm font-bold mt-2">#3</div>
+      </div>
+    </div>
+    <div class="text-xs text-on-surface-variant">Your League stays focused on same-level competition. Global Legends are here for long-term inspiration only.</div>
+  </div>
+
+  <div class="card mt-5" style="background:linear-gradient(135deg,#1a1a1a,#131313);border:1px solid rgba(255,144,106,.15)">
+    <div class="flex items-center gap-3">
+      <span class="material-symbols-outlined text-primary">auto_awesome</span>
+      <p class="text-sm text-on-surface-variant">You are two streak points away from catching Aman. One sharp week changes the whole leaderboard.</p>
+    </div>
+  </div>
+</div>
+
+
+
+<!-- SETTINGS SCREEN -->
+<div id="s-settings" class="screen">
+  <p class="text-on-surface-variant font-bold uppercase tracking-widest text-xs mb-1">Account</p>
+  <h2 class="hf text-5xl font-black tracking-tighter mb-5">Settings</h2>
+  <div class="card mb-4 flex items-center gap-4">
+    <div class="w-14 h-14 rounded-2xl bg-primary/20 flex items-center justify-center flex-shrink-0"><span class="hf text-xl font-black text-primary">PM</span></div>
+    <div><div class="font-black text-base">PeakMomentum User</div><div class="text-on-surface-variant text-xs mt-1">user@peakmomentum.app</div></div>
+    <button class="ml-auto bg-surface-variant border-none rounded-xl p-2 cursor-pointer text-on-surface-variant"><span class="material-symbols-outlined text-lg">edit</span></button>
+  </div>
+  <div class="card mb-4"><div class="text-[10px] text-primary font-black uppercase tracking-widest mb-3">General</div>
+    <div class="flex flex-col gap-3">
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Start week from Sunday</span><button class="tog setting-tog" data-key="week-sunday" onclick="this.classList.toggle('on')"></button></div>
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Use 24hr clock</span><button class="tog on setting-tog" data-key="24hr-clock" onclick="this.classList.toggle('on')"></button></div>
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Language</span><span class="text-on-surface-variant text-sm font-bold flex items-center gap-1">English <span class="material-symbols-outlined text-base">chevron_right</span></span></div>
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Notifications</span><span class="text-on-surface-variant text-sm font-bold flex items-center gap-1">On <span class="material-symbols-outlined text-base">chevron_right</span></span></div>
+    </div>
+  </div>
+  <div class="card mb-4"><div class="text-[10px] text-primary font-black uppercase tracking-widest mb-3">Appearance</div>
+    <div class="flex flex-col gap-3">
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Theme</span><span class="text-on-surface-variant text-sm font-bold flex items-center gap-1" style="cursor:pointer" onclick="openTheme()"><span id="theme-label">Dark</span> <span class="material-symbols-outlined text-base">chevron_right</span></span></div>
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Haptic Feedback</span><button class="tog on setting-tog" data-key="haptics" onclick="this.classList.toggle('on')"></button></div>
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Animations</span><button class="tog on setting-tog" data-key="animations" onclick="this.classList.toggle('on')"></button></div>
+    </div>
+  </div>
+  <div class="card mb-4"><div class="text-[10px] text-primary font-black uppercase tracking-widest mb-3">Shield Settings</div>
+    <div class="flex flex-col gap-3">
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Default open delay</span><span class="text-on-surface-variant text-sm font-bold flex items-center gap-1">10 sec <span class="material-symbols-outlined text-base">chevron_right</span></span></div>
+      <div class="flex justify-between items-center"><span class="text-sm font-bold">Default session limit</span><span class="text-on-surface-variant text-sm font-bold flex items-center gap-1">5 min <span class="material-symbols-outlined text-base">chevron_right</span></span></div>
+    </div>
+  </div>
+  <div class="card mb-4">
+    <div class="hf text-base font-black mb-3">Tracking</div>
+    <div class="flex gap-2 mb-3">
+      <input id="track-username" placeholder="Enter username" class="flex-1 px-3 py-2 rounded-xl border-none outline-none text-sm font-bold" style="background:var(--form-input-bg,#262626);color:var(--text,#fff)"/>
+      <button onclick="addTrackingUser()" class="btn-primary">Add</button>
+    </div>
+    <div class="grid grid-cols-[1fr_auto_auto_auto] gap-2 items-end mb-3">
+      <div></div>
+      <div class="tracking-toggle-label">View</div>
+      <div class="tracking-toggle-label">Limits</div>
+      <div class="tracking-toggle-label">Dashboard</div>
+    </div>
+    <div id="tracking-list" class="flex flex-col gap-2"></div>
+  </div>
+  <div class="card mb-6"><div class="text-[10px] text-primary font-black uppercase tracking-widest mb-3">Data</div>
+    <div class="flex flex-col gap-3">
+      <button class="flex justify-between items-center w-full bg-transparent border-none cursor-pointer text-left"><span class="text-sm font-bold text-on-surface">Export my data</span><span class="material-symbols-outlined text-on-surface-variant text-base">download</span></button>
+      <button onclick="logoutUser()" class="flex justify-between items-center w-full bg-transparent border-none cursor-pointer text-left"><span class="text-sm font-bold" style="color:#f59e0b">Logout</span><span class="material-symbols-outlined text-base" style="color:#f59e0b">logout</span></button>
+      <button class="flex justify-between items-center w-full bg-transparent border-none cursor-pointer text-left"><span class="text-sm font-bold" style="color:#ff716c">Reset all data</span><span class="material-symbols-outlined text-base" style="color:#ff716c">delete</span></button>
+    </div>
+  </div>
+  <div class="text-center text-[10px] text-on-surface-variant font-bold">PeakMomentum · v2.4 · Obsidian OS</div>
+</div>
+
+<!-- NAV (mobile only) -->
+<nav id="mobile-nav" class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center px-4 pb-6 pt-3 bg-[#1a1a1a]/90 backdrop-blur-2xl rounded-t-[28px] shadow-[0_-10px_40px_rgba(0,0,0,0.5)]">
+  <button class="nav-a flex flex-col items-center justify-center gap-1 px-3 py-2 rounded-xl cursor-pointer text-[9px] font-bold tracking-widest uppercase transition-all duration-200 active" data-screen="habits" onclick="navigate('habits')"><span class="material-symbols-outlined text-[22px]">event_repeat</span>Habits</button>
+  <button class="nav-a flex flex-col items-center justify-center gap-1 px-3 py-2 rounded-xl cursor-pointer text-[9px] font-bold tracking-widest uppercase transition-all duration-200" data-screen="performance" onclick="navigate('performance')"><span class="material-symbols-outlined text-[22px]">insights</span>Progress</button>
+  <button class="nav-a flex flex-col items-center justify-center gap-1 px-3 py-2 rounded-xl cursor-pointer text-[9px] font-bold tracking-widest uppercase transition-all duration-200" data-screen="focus" onclick="navigate('focus')"><span class="material-symbols-outlined text-[22px]">timer</span>Focus</button>
+  <button class="nav-a flex flex-col items-center justify-center gap-1 px-3 py-2 rounded-xl cursor-pointer text-[9px] font-bold tracking-widest uppercase transition-all duration-200" data-screen="coach" onclick="navigate('coach')">
+    <span class="material-symbols-outlined text-[22px]">psychology</span>Coach
+  </button>
+  <button class="nav-a flex flex-col items-center justify-center gap-1 px-3 py-2 rounded-xl cursor-pointer text-[9px] font-bold tracking-widest uppercase transition-all duration-200" data-screen="settings" onclick="navigate('settings')"><span class="material-symbols-outlined text-[22px]">settings</span>More</button>
+</nav>
+</div><!-- /relative wrapper -->
+</div><!-- /main-content -->
+</div><!-- /app-shell -->
+
+<!-- ===== DAILY CHECK-IN OVERLAY ===== -->
+<div class="checkin-overlay" id="checkin-overlay">
+
+  <!-- Progress bar -->
+  <div class="checkin-progress-bar">
+    <div class="checkin-progress-fill" id="ci-progress" style="width:0%"></div>
+  </div>
+
+  <!-- Steps -->
+  <div class="checkin-body">
+
+    <!-- Step 1: Good morning -->
+    <div class="checkin-step active" id="ci-step-0">
+      <div class="checkin-emoji" id="ci-greeting-emoji">🌅</div>
+      <div class="checkin-title" id="ci-greeting-title">Good Morning</div>
+      <div class="checkin-sub" id="ci-greeting-sub">
+        Here's how yesterday went and what's ahead today.
+      </div>
+      <div class="checkin-stat-row">
+        <div class="checkin-stat-card">
+          <div class="checkin-stat-val" id="ci-stat-streak">0</div>
+          <div class="checkin-stat-lbl">Day Streak</div>
+        </div>
+        <div class="checkin-stat-card">
+          <div class="checkin-stat-val" id="ci-stat-yesterday">0%</div>
+          <div class="checkin-stat-lbl">Yesterday</div>
+        </div>
+        <div class="checkin-stat-card">
+          <div class="checkin-stat-val" id="ci-stat-score">0</div>
+          <div class="checkin-stat-lbl">Score</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: Mood check -->
+    <div class="checkin-step" id="ci-step-1">
+      <div class="checkin-emoji">🎯</div>
+      <div class="checkin-title">How are you<br/>feeling?</div>
+      <div class="checkin-sub">Your mood shapes your approach. Be honest.</div>
+      <div class="checkin-mood-row" id="ci-mood-row">
+        <button class="checkin-mood-btn" data-mood="amazing" onclick="selectMood(this)">
+          <span>🔥</span><span class="lbl">Amazing</span>
+        </button>
+        <button class="checkin-mood-btn" data-mood="good" onclick="selectMood(this)">
+          <span>😊</span><span class="lbl">Good</span>
+        </button>
+        <button class="checkin-mood-btn" data-mood="okay" onclick="selectMood(this)">
+          <span>😐</span><span class="lbl">Okay</span>
+        </button>
+        <button class="checkin-mood-btn" data-mood="tired" onclick="selectMood(this)">
+          <span>😴</span><span class="lbl">Tired</span>
+        </button>
+        <button class="checkin-mood-btn" data-mood="struggling" onclick="selectMood(this)">
+          <span>😤</span><span class="lbl">Hard Day</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Step 3: Today's habits preview -->
+    <div class="checkin-step" id="ci-step-2">
+      <div class="checkin-emoji">📋</div>
+      <div class="checkin-title">Today's<br/>Mission</div>
+      <div class="checkin-sub">These habits are waiting for you.</div>
+      <div class="checkin-habit-preview" id="ci-habit-list"></div>
+    </div>
+
+    <!-- Step 4: Set intention -->
+    <div class="checkin-step" id="ci-step-3">
+      <div class="checkin-emoji">✍️</div>
+      <div class="checkin-title">Set Your<br/>Intention</div>
+      <div class="checkin-sub">One sentence. What will today be about?</div>
+      <textarea
+        class="checkin-intention-input"
+        id="ci-intention"
+        placeholder="Today I will..."
+        maxlength="120"
+      ></textarea>
+      <div style="font-size:11px;color:var(--text-sub);margin-bottom:24px">
+        <span id="ci-char-count">0</span>/120
+      </div>
+    </div>
+
+    <!-- Step 5: AI brief -->
+    <div class="checkin-step" id="ci-step-4">
+      <div class="checkin-emoji">🤖</div>
+      <div class="checkin-title">Your Daily<br/>Brief</div>
+      <div class="checkin-sub">Powered by Gemini · personalized for you</div>
+      <div class="checkin-ai-bubble">
+        <div class="checkin-ai-label">
+          <span class="material-symbols-outlined" style="font-size:16px;color:var(--primary)">psychology</span>
+          <span style="font-size:11px;font-weight:800;color:var(--primary);text-transform:uppercase;letter-spacing:0.08em">AI Coach</span>
+        </div>
+        <div class="checkin-ai-text loading" id="ci-ai-text">
+          Generating your brief...
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /checkin-body -->
+
+  <!-- Footer: dots + CTA -->
+  <div class="checkin-footer">
+    <div class="checkin-dots" id="ci-dots">
+      <div class="checkin-dot active"></div>
+      <div class="checkin-dot"></div>
+      <div class="checkin-dot"></div>
+      <div class="checkin-dot"></div>
+      <div class="checkin-dot"></div>
+    </div>
+    <button class="checkin-btn-primary" id="ci-next-btn" onclick="ciNext()">
+      LET'S GO →
+    </button>
+    <button class="checkin-btn-skip" onclick="ciSkip()">
+      Skip for now
+    </button>
+  </div>
+
+</div>
+
+<!-- ===== HABIT STACK MODAL ===== -->
+<div class="stack-modal-overlay" id="stack-modal-overlay">
+  <div class="stack-modal">
+    <div class="stack-modal-handle"></div>
+    <div style="font-family:Epilogue,sans-serif;font-size:22px;font-weight:900;margin-bottom:4px">
+      Stack a Habit
+    </div>
+    <div style="font-size:13px;color:var(--text-sub);margin-bottom:20px">
+      After <span id="stack-source-name" style="color:var(--primary);font-weight:700"></span>, automatically do:
+    </div>
+    <div id="stack-options-list"></div>
+    <button class="stack-confirm-btn" id="stack-confirm-btn" disabled onclick="confirmStack()">
+      LINK HABITS →
+    </button>
+    <button onclick="closeStackModal()" style="width:100%;padding:12px;background:none;border:none;cursor:pointer;color:var(--text-sub);font-weight:700;margin-top:8px">
+      Cancel
+    </button>
+  </div>
+</div>
+
+<!-- ===== FREEZE TOKEN MODAL ===== -->
+<div class="freeze-modal-overlay" id="freeze-modal-overlay">
+  <div class="freeze-modal">
+    <div class="freeze-modal-handle"></div>
+
+    <div class="freeze-big-icon">🧊</div>
+    <div class="freeze-modal-title">Streak Freeze</div>
+    <div class="freeze-modal-sub" id="freeze-modal-sub">
+      Use a freeze token to protect your streak on a missed day.
+      Earn 1 token every 7-day streak.
+    </div>
+
+    <div class="freeze-info-grid">
+      <div class="freeze-info-card">
+        <div class="val" id="fm-tokens">0</div>
+        <div class="lbl">Tokens Left</div>
+      </div>
+      <div class="freeze-info-card">
+        <div class="val" id="fm-streak">0</div>
+        <div class="lbl">Current Streak</div>
+      </div>
+      <div class="freeze-info-card">
+        <div class="val" id="fm-earned">0</div>
+        <div class="lbl">Total Earned</div>
+      </div>
+      <div class="freeze-info-card">
+        <div class="val" id="fm-used">0</div>
+        <div class="lbl">Times Used</div>
+      </div>
+    </div>
+
+    <div style="margin-bottom:20px">
+      <div style="font-size:10px;font-weight:800;color:var(--text-sub);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:10px">
+        Freeze History
+      </div>
+      <div id="fm-history">
+        <div style="text-align:center;padding:16px;color:var(--text-sub);font-size:13px">
+          No freezes used yet
+        </div>
+      </div>
+    </div>
+
+    <button class="freeze-use-btn" id="freeze-use-btn" onclick="useFreeze()">
+      🧊 USE FREEZE TOKEN
+    </button>
+    <button class="freeze-cancel-btn" onclick="closeFreezeModal()">
+      Close
+    </button>
+  </div>
+</div>
+
+<!-- ===== MOMENTUM SCORE MODAL ===== -->
+<div class="mscore-modal-overlay" id="mscore-modal-overlay">
+  <div class="mscore-modal">
+    <div style="width:40px;height:4px;background:var(--bg-variant);border-radius:2px;margin:0 auto 24px"></div>
+
+    <div style="font-family:Epilogue,sans-serif;font-size:22px;font-weight:900;margin-bottom:4px;color:var(--text)">
+      Momentum Score
+    </div>
+    <div style="font-size:13px;color:var(--text-sub);margin-bottom:24px">
+      A real-time composite of your habits, streak, focus, and consistency.
+    </div>
+
+    <!-- Big ring in modal -->
+    <div style="text-align:center;margin-bottom:24px">
+      <div class="mscore-ring-wrap" style="width:160px;height:160px;margin:0 auto 12px">
+        <canvas id="mscore-modal-canvas" width="160" height="160"></canvas>
+        <div class="mscore-ring-inner">
+          <div class="mscore-number" id="mm-score" style="font-size:44px">0</div>
+          <div class="mscore-label">/ 100</div>
+        </div>
+      </div>
+      <div id="mm-tier-badge" class="mscore-tier-badge"></div>
+    </div>
+
+    <!-- Factor breakdown -->
+    <div style="font-size:10px;font-weight:800;color:var(--text-sub);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:12px">
+      Score Breakdown
+    </div>
+    <div id="mm-breakdown" style="margin-bottom:24px"></div>
+
+    <!-- 7-day history -->
+    <div style="font-size:10px;font-weight:800;color:var(--text-sub);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:12px">
+      Last 7 Days
+    </div>
+    <div class="mscore-history-bar-wrap" id="mm-history-bars"></div>
+    <div style="display:flex;gap:6px;margin-top:4px" id="mm-history-labels"></div>
+
+    <div style="margin-top:24px;padding:16px;background:linear-gradient(135deg,var(--bg-card),var(--bg-low));border:1px solid rgba(255,144,106,0.12);border-radius:18px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <span class="material-symbols-outlined" style="color:var(--primary);font-size:18px">psychology</span>
+        <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;letter-spacing:0.08em">Score Tip</span>
+      </div>
+      <div style="font-size:13px;color:var(--text-sub);line-height:1.6" id="mm-tip"></div>
+    </div>
+
+    <button onclick="closeMScoreModal()" style="width:100%;padding:16px;border-radius:16px;background:var(--primary);color:var(--primary-dark);font-weight:900;font-size:14px;border:none;cursor:pointer;margin-top:20px;letter-spacing:0.08em">
+      CLOSE
+    </button>
+  </div>
+</div>
+
+<!-- WEEKLY REVIEW OVERLAY -->
+<div class="wr-overlay" id="wr-overlay">
+  <div class="wr-scroll" id="wr-scroll">
+
+    <!-- Hero -->
+    <div class="wr-hero">
+      <div class="wr-hero-badge">
+        <span class="material-symbols-outlined" style="font-size:14px">calendar_view_week</span>
+        Weekly Review
+      </div>
+      <div class="wr-hero-title">Week<br/><span style="color:var(--primary)">in Review</span></div>
+      <div class="wr-hero-sub" id="wr-date-range">Loading...</div>
+    </div>
+
+    <!-- Overall stats -->
+    <div class="wr-section-label">This Week at a Glance</div>
+    <div class="wr-stat-grid">
+      <div class="wr-stat-cell">
+        <div class="wr-stat-val" id="wr-avg-completion">0%</div>
+        <div class="wr-stat-lbl">Avg Completion</div>
+      </div>
+      <div class="wr-stat-cell">
+        <div class="wr-stat-val" id="wr-perfect-days">0</div>
+        <div class="wr-stat-lbl">Perfect Days</div>
+      </div>
+      <div class="wr-stat-cell">
+        <div class="wr-stat-val" id="wr-focus-hours">0h</div>
+        <div class="wr-stat-lbl">Focus Time</div>
+      </div>
+      <div class="wr-stat-cell">
+        <div class="wr-stat-val" id="wr-streak">0</div>
+        <div class="wr-stat-lbl">Day Streak</div>
+      </div>
+    </div>
+
+    <!-- This week vs last week -->
+    <div class="wr-section-label">This Week vs Last Week</div>
+    <div class="wr-card">
+      <div class="wr-vs-row">
+        <div class="wr-vs-side">
+          <div class="wr-vs-val" id="wr-this-avg" style="color:var(--primary)">0%</div>
+          <div class="wr-vs-lbl">This Week</div>
+        </div>
+        <div class="wr-vs-divider">VS</div>
+        <div class="wr-vs-side">
+          <div class="wr-vs-val" id="wr-last-avg" style="color:var(--text-sub)">0%</div>
+          <div class="wr-vs-lbl">Last Week</div>
+        </div>
+      </div>
+      <div style="text-align:center">
+        <div id="wr-delta-pill" class="wr-delta-pill same">— No change</div>
+      </div>
+
+      <!-- Day bars comparison -->
+      <div class="wr-section-label" style="margin-top:20px">Daily Completion</div>
+      <div class="wr-day-bars" id="wr-day-bars"></div>
+      <div style="display:flex;gap:6px" id="wr-day-labels"></div>
+    </div>
+
+    <!-- Habit breakdown -->
+    <div class="wr-section-label">Habit Breakdown</div>
+    <div class="wr-card">
+      <div id="wr-habit-breakdown"></div>
+    </div>
+
+    <!-- Mood this week -->
+    <div class="wr-section-label">Mood This Week</div>
+    <div class="wr-card">
+      <div class="wr-mood-chart" id="wr-mood-chart"></div>
+      <div style="display:flex;gap:8px" id="wr-mood-labels"></div>
+    </div>
+
+    <!-- Wins -->
+    <div class="wr-section-label">Your Wins</div>
+    <div id="wr-wins"></div>
+
+    <!-- AI Summary -->
+    <div class="wr-section-label">AI Weekly Summary</div>
+    <div class="wr-ai-card">
+      <div class="wr-ai-header">
+        <span class="material-symbols-outlined" style="font-size:18px;color:var(--primary)">psychology</span>
+        <span style="font-size:12px;font-weight:800;color:var(--primary);text-transform:uppercase;letter-spacing:0.08em">Gemini Coach</span>
+      </div>
+      <div class="wr-ai-text loading" id="wr-ai-text">Analysing your week...</div>
+    </div>
+
+    <!-- Next week focus -->
+    <div class="wr-section-label">Focus for Next Week</div>
+    <div id="wr-next-week"></div>
+
+    <button class="wr-close-btn" onclick="closeWeeklyReview()">
+      START NEXT WEEK 🔥
+    </button>
+
+  </div>
+</div>
+
+<!-- ===== HABIT NOTES MODAL ===== -->
+<div class="note-modal-overlay" id="note-modal-overlay">
+  <div class="note-modal">
+    <div class="note-modal-handle"></div>
+    <div class="note-modal-header">
+      <div class="note-habit-emoji-big" id="nm-emoji">🔥</div>
+      <div>
+        <div id="nm-name" style="font-family:Epilogue,sans-serif;font-size:20px;font-weight:900;color:var(--text)">Habit Name</div>
+        <div id="nm-date" style="font-size:12px;color:var(--text-sub)">Date</div>
+      </div>
+    </div>
+    
+    <div class="note-modal-body">
+      <div class="note-input-wrap">
+        <textarea
+          class="note-textarea"
+          id="nm-text"
+          placeholder="Write a reflection or entry for today..."
+          maxlength="200"
+        ></textarea>
+        <div class="note-char-count">
+          <span id="nm-char">0</span>/200
+        </div>
+      </div>
+
+      <div style="font-size:10px;font-weight:800;color:var(--text-sub);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:10px">Tags</div>
+      <div class="note-tag-row" id="nm-tags">
+        <div class="note-tag" onclick="toggleNoteTag(this)">Focused</div>
+        <div class="note-tag" onclick="toggleNoteTag(this)">Energetic</div>
+        <div class="note-tag" onclick="toggleNoteTag(this)">Tired</div>
+        <div class="note-tag" onclick="toggleNoteTag(this)">Productive</div>
+        <div class="note-tag" onclick="toggleNoteTag(this)">Struggled</div>
+        <div class="note-tag" onclick="toggleNoteTag(this)">Satisfied</div>
+      </div>
+
+      <div style="font-size:10px;font-weight:800;color:var(--text-sub);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:10px">Rating</div>
+      <div class="note-rating-row" id="nm-stars">
+        <span class="note-star" data-val="1" onclick="setNoteRating(1)">⭐</span>
+        <span class="note-star" data-val="2" onclick="setNoteRating(2)">⭐</span>
+        <span class="note-star" data-val="3" onclick="setNoteRating(3)">⭐</span>
+        <span class="note-star" data-val="4" onclick="setNoteRating(4)">⭐</span>
+        <span class="note-star" data-val="5" onclick="setNoteRating(5)">⭐</span>
+      </div>
+
+      <button class="note-save-btn" onclick="saveNote()">Save Note</button>
+      <button class="note-cancel-btn" onclick="closeNoteModal()">Cancel</button>
+
+      <div class="note-history-section">
+        <div id="nm-history" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- HABIT TEMPLATES MODAL -->
+<div class="tpl-modal-overlay" id="tpl-modal-overlay">
+  <div class="tpl-modal">
+    <div class="tpl-modal-handle"></div>
+
+    <div class="tpl-modal-header">
+      <div class="tpl-modal-title">Habit Templates</div>
+      <div class="tpl-modal-sub">Pick a pack and choose habits to add instantly.</div>
+
+      <!-- Pack tabs -->
+      <div class="tpl-pack-tabs" id="tpl-pack-tabs"></div>
+    </div>
+
+    <!-- Pack content -->
+    <div class="tpl-body">
+      <div class="tpl-pack-header">
+        <div class="tpl-pack-icon-big" id="tpl-pack-icon"></div>
+        <div>
+          <div style="font-family:Epilogue,sans-serif;font-size:18px;font-weight:900;color:var(--text)" id="tpl-pack-name"></div>
+          <div class="tpl-pack-desc" id="tpl-pack-desc"></div>
+        </div>
+      </div>
+      <div id="tpl-habit-list"></div>
+    </div>
+
+    <!-- Footer -->
+    <div class="tpl-footer">
+      <button class="tpl-add-btn" id="tpl-add-btn" disabled onclick="addTemplateHabits()">
+        ADD SELECTED HABITS
+      </button>
+      <button class="tpl-select-all-btn" onclick="tplSelectAll()">
+        Select All in Pack
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- INTENTION BEFORE FOCUS -->
+<div class="intent-overlay" id="intent-overlay">
+  <div class="intent-card">
+    <span class="intent-emoji">🎯</span>
+    <div class="intent-title">Set Your<br/>Intention</div>
+    <div class="intent-sub">What will this session accomplish?<br/>One clear goal makes focus 3× more effective.</div>
+
+    <!-- Duration picker -->
+    <div style="font-size:10px;font-weight:800;color:var(--text-sub);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:10px;text-align:center">Session Length</div>
+    <div class="intent-duration-row" id="intent-dur-row">
+      <div class="intent-dur-chip active" data-mins="25" onclick="INTENT.setDuration(25,this)">25 min</div>
+      <div class="intent-dur-chip" data-mins="45" onclick="INTENT.setDuration(45,this)">45 min</div>
+      <div class="intent-dur-chip" data-mins="60" onclick="INTENT.setDuration(60,this)">60 min</div>
+      <div class="intent-dur-chip" data-mins="90" onclick="INTENT.setDuration(90,this)">90 min</div>
+    </div>
+
+    <!-- Suggestions -->
+    <div style="font-size:10px;font-weight:800;color:var(--text-sub);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:8px">Quick Pick</div>
+    <div class="intent-suggestions" id="intent-suggestions"></div>
+
+    <!-- Freetext -->
+    <div style="font-size:10px;font-weight:800;color:var(--text-sub);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:8px">Or write your own</div>
+    <div class="intent-input-wrap">
+      <textarea
+        class="intent-textarea"
+        id="intent-text"
+        placeholder="e.g. Finish the report introduction, study Chapter 4, write 500 words..."
+        maxlength="100"
+      ></textarea>
+      <div class="intent-char"><span id="intent-char-count">0</span>/100</div>
+    </div>
+
+    <button class="intent-start-btn" onclick="INTENT.startSession()">
+      START SESSION →
+    </button>
+    <button class="intent-skip-btn" onclick="INTENT.skip()">
+      Skip intention, just start
+    </button>
+  </div>
+</div>
+
+<!-- SESSION COMPLETE OVERLAY -->
+<div class="intent-complete-overlay" id="intent-complete-overlay">
+  <div class="intent-complete-card">
+
+    <div style="text-align:center;margin-bottom:20px">
+      <div style="font-size:48px;margin-bottom:10px" id="ic-result-emoji">✅</div>
+      <div style="font-family:Epilogue,sans-serif;font-size:24px;font-weight:900;color:var(--text);margin-bottom:4px" id="ic-result-title">Session Complete!</div>
+      <div style="font-size:13px;color:var(--text-sub)" id="ic-result-sub">Great work. Here's your recap.</div>
+    </div>
+
+    <!-- Session stats -->
+    <div class="intent-session-stats">
+      <div class="intent-stat-cell">
+        <div class="intent-stat-val" id="ic-stat-time">0m</div>
+        <div class="intent-stat-lbl">Focused</div>
+      </div>
+      <div class="intent-stat-cell">
+        <div class="intent-stat-val" id="ic-stat-sessions">0</div>
+        <div class="intent-stat-lbl">Sessions Today</div>
+      </div>
+      <div class="intent-stat-cell">
+        <div class="intent-stat-val" id="ic-stat-rate">0%</div>
+        <div class="intent-stat-lbl">Success Rate</div>
+      </div>
+    </div>
+
+    <!-- Intention review -->
+    <div id="ic-intention-review"></div>
+
+    <!-- Did you accomplish it? -->
+    <div id="ic-outcome-section">
+      <div style="font-size:13px;font-weight:700;color:var(--text);text-align:center;margin-bottom:12px">
+        Did you accomplish your intention?
+      </div>
+      <div class="intent-outcome-row">
+        <button class="intent-outcome-btn yes" onclick="INTENT.recordOutcome(true)">
+          <span class="big-emoji">✅</span>
+          Yes, nailed it!
+        </button>
+        <button class="intent-outcome-btn no" onclick="INTENT.recordOutcome(false)">
+          <span class="big-emoji">😤</span>
+          Not quite
+        </button>
+      </div>
+    </div>
+
+    <!-- Streak banner -->
+    <div class="intent-streak-banner" id="ic-streak-banner" style="display:none">
+      <span style="font-size:24px">🔥</span>
+      <div>
+        <div style="font-size:13px;font-weight:800;color:var(--primary)" id="ic-streak-text">Focus Streak!</div>
+        <div style="font-size:11px;color:var(--text-sub)" id="ic-streak-sub">Sessions in a row with clear intentions</div>
+      </div>
+    </div>
+
+    <!-- Recent history -->
+    <div style="font-size:10px;font-weight:800;color:var(--text-sub);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:10px" id="ic-history-label" style="display:none">
+      Recent Sessions
+    </div>
+    <div id="ic-history-list"></div>
+
+    <button class="intent-done-btn" id="ic-done-btn" onclick="INTENT.closeSummary()" style="display:none">
+      DONE
+    </button>
+  </div>
+</div>
+
+<!-- SHAREABLE TODAY'S CARD MODAL -->
+<div class="share-modal-overlay" id="share-modal-overlay">
+  <div class="share-modal">
+    <div class="share-modal-handle"></div>
+
+    <div style="font-family:Epilogue,sans-serif;font-size:20px;font-weight:900;color:var(--text);margin-bottom:4px">
+      Today's Card
+    </div>
+    <div style="font-size:13px;color:var(--text-sub);margin-bottom:16px">
+      Your momentum snapshot · share anywhere
+    </div>
+
+    <!-- Card theme picker -->
+    <div style="font-size:10px;font-weight:800;color:var(--text-sub);text-transform:uppercase;letter-spacing:0.1em;margin-bottom:10px">Card Style</div>
+    <div class="sc-theme-row" id="sc-theme-row">
+      <div class="sc-theme-dot active" id="sct-dark"
+        style="background:linear-gradient(135deg,#0e0e0e,#1a1a1a)"
+        onclick="SHARECARD.setTheme('dark',this)"></div>
+      <div class="sc-theme-dot" id="sct-fire"
+        style="background:linear-gradient(135deg,#1a0a00,#ff906a)"
+        onclick="SHARECARD.setTheme('fire',this)"></div>
+      <div class="sc-theme-dot" id="sct-midnight"
+        style="background:linear-gradient(135deg,#000010,#7c6aff)"
+        onclick="SHARECARD.setTheme('midnight',this)"></div>
+      <div class="sc-theme-dot" id="sct-aura"
+        style="background:linear-gradient(135deg,#0f0a1e,#d946ef)"
+        onclick="SHARECARD.setTheme('aura',this)"></div>
+      <div class="sc-theme-dot" id="sct-forest"
+        style="background:linear-gradient(135deg,#0a1a0a,#22c55e)"
+        onclick="SHARECARD.setTheme('forest',this)"></div>
+      <div class="sc-theme-dot" id="sct-ocean"
+        style="background:linear-gradient(135deg,#00111a,#0ea5e9)"
+        onclick="SHARECARD.setTheme('ocean',this)"></div>
+    </div>
+
+    <!-- Card preview -->
+    <div class="share-preview-wrap">
+      <div id="share-card"></div>
+    </div>
+
+    <!-- Actions -->
+    <div class="share-action-row">
+      <button class="share-action-btn" onclick="SHARECARD.download()">
+        <span class="material-symbols-outlined">download</span>
+        Download PNG
+      </button>
+      <button class="share-action-btn" onclick="SHARECARD.copyImage()">
+        <span class="material-symbols-outlined">content_copy</span>
+        Copy Image
+      </button>
+      <button class="share-action-btn" onclick="SHARECARD.shareNative()">
+        <span class="material-symbols-outlined">share</span>
+        Share
+      </button>
+      <button class="share-action-btn" onclick="SHARECARD.copyStats()">
+        <span class="material-symbols-outlined">format_quote</span>
+        Copy Stats
+      </button>
+    </div>
+
+    <button class="share-close-btn" onclick="SHARECARD.close()">
+      Close
+    </button>
+  </div>
+</div>
+
+<!-- THEME OVERLAY -->
+<div class="theme-overlay" id="theme-overlay" onclick="closeTheme()"></div>
+<div class="theme-sheet" id="theme-sheet">
+  <div style="width:40px;height:4px;background:var(--bg-variant);border-radius:2px;margin:0 auto 20px"></div>
+  <div style="font-family:Epilogue,sans-serif;font-size:20px;font-weight:900;margin-bottom:6px">Choose Theme</div>
+  <div style="font-size:12px;color:var(--text-sub);margin-bottom:24px">Pick your mood. Change anytime.</div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:8px"><div class="theme-swatch active" id="sw-dark" style="background:linear-gradient(135deg,#0e0e0e,#1a1a1a)" onclick="applyTheme('dark','sw-dark')"></div><span style="font-size:11px;font-weight:700;color:var(--text-sub)">Dark</span></div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:8px"><div class="theme-swatch" id="sw-light" style="background:linear-gradient(135deg,#f5f4f4,#ffffff)" onclick="applyTheme('light','sw-light')"></div><span style="font-size:11px;font-weight:700;color:var(--text-sub)">Light</span></div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:8px"><div class="theme-swatch" id="sw-midnight" style="background:linear-gradient(135deg,#000000,#1a1a1a)" onclick="applyTheme('midnight','sw-midnight')"></div><span style="font-size:11px;font-weight:700;color:var(--text-sub)">Midnight</span></div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:8px"><div class="theme-swatch" id="sw-aura" style="background:linear-gradient(135deg,#0f0a1e,#d946ef)" onclick="applyTheme('aura','sw-aura')"></div><span style="font-size:11px;font-weight:700;color:var(--text-sub)">Aura</span></div>
+  </div>
+  <button onclick="closeTheme()" style="width:100%;padding:14px;border-radius:14px;background:var(--primary);color:var(--primary-dark);font-family:Manrope;font-weight:900;font-size:14px;border:none;cursor:pointer">APPLY</button>
+</div>
+
+<!-- ===== CUSTOM ANALOG TIME PICKER ===== -->
+<div id="tp-overlay">
+  <div id="tp-sheet">
+    <!-- Header -->
+    <div id="tp-header">
+      <div id="tp-label-text">Select Time</div>
+      <div id="tp-time-row">
+        <button id="tp-hbtn" class="tp-seg active" onclick="TP.setMode('h')">07</button>
+        <span id="tp-colon">:</span>
+        <button id="tp-mbtn" class="tp-seg inactive" onclick="TP.setMode('m')">00</button>
+        <div id="tp-ampm">
+          <button class="tp-ampm-btn active" id="tp-ambtn" onclick="TP.setAP('AM')">AM</button>
+          <button class="tp-ampm-btn" id="tp-pmbtn" onclick="TP.setAP('PM')">PM</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CLOCK MODE -->
+    <div id="tp-clock-wrap">
+      <canvas id="tp-canvas" width="280" height="280"></canvas>
+    </div>
+
+    <!-- KEYBOARD MODE (hidden by default) -->
+    <div id="tp-keyboard-wrap" style="display:none; padding:28px 24px 16px; background:#1c1b1f;">
+      <div style="font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--text-sub);margin-bottom:14px;">Enter Time</div>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:20px;">
+        <div style="position:relative;flex:1;">
+          <input id="tp-kb-h" type="number" min="1" max="12" placeholder="HH"
+            style="width:100%;background:#2a2938;color:#fff;border:2px solid var(--primary);border-radius:14px;padding:16px 12px;font-size:36px;font-family:Epilogue,sans-serif;font-weight:900;text-align:center;outline:none;-moz-appearance:textfield;"
+            oninput="TP._kbInput()" />
+          <div style="font-size:10px;font-weight:700;color:var(--text-sub);text-align:center;margin-top:4px;letter-spacing:.1em;">HOUR</div>
+        </div>
+        <span style="font-size:40px;font-weight:900;color:rgba(255,255,255,0.4);padding-bottom:20px;">:</span>
+        <div style="position:relative;flex:1;">
+          <input id="tp-kb-m" type="number" min="0" max="59" placeholder="MM"
+            style="width:100%;background:#2a2938;color:#fff;border:2px solid rgba(255,255,255,0.15);border-radius:14px;padding:16px 12px;font-size:36px;font-family:Epilogue,sans-serif;font-weight:900;text-align:center;outline:none;-moz-appearance:textfield;"
+            oninput="TP._kbInput()" />
+          <div style="font-size:10px;font-weight:700;color:var(--text-sub);text-align:center;margin-top:4px;letter-spacing:.1em;">MINUTE</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;padding-bottom:20px;">
+          <button class="tp-ampm-btn active" id="tp-kb-ambtn" onclick="TP.setAP('AM');document.getElementById('tp-kb-ambtn').className='tp-ampm-btn active';document.getElementById('tp-kb-pmbtn').className='tp-ampm-btn';">AM</button>
+          <button class="tp-ampm-btn" id="tp-kb-pmbtn" onclick="TP.setAP('PM');document.getElementById('tp-kb-pmbtn').className='tp-ampm-btn active';document.getElementById('tp-kb-ambtn').className='tp-ampm-btn';">PM</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer — all 3 buttons always visible -->
+    <div id="tp-footer">
+      <button class="tp-foot-btn" id="tp-kb-toggle" onclick="TP.keyboard()" style="font-size:18px;padding:8px 12px;" title="Switch input mode">⌨</button>
+      <div id="tp-spacer"></div>
+      <button class="tp-foot-btn" onclick="TP.clear()">Clear</button>
+      <button class="tp-foot-btn" onclick="TP.cancel()">Cancel</button>
+      <button id="tp-set-btn" onclick="TP.confirm()">Set</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== PAGE LOADER — fetches pages/*.html into screen divs ===== -->
+<script>
+(function() {
+  var pages = [
+    'habits', 'performance', 'focus', 'coach',
+    'journal', 'breathing', 'add', 'achievements',
+    'settings', 'tracking'
+  ];
+
+  var promises = pages.map(function(name) {
+    return fetch('pages/' + name + '.html')
+      .then(function(r) { return r.text(); })
+      .then(function(html) {
+        var el = document.getElementById('s-' + name);
+        if (el) el.innerHTML = html;
+      })
+      .catch(function(e) {
+        console.warn('Could not load page: ' + name, e);
+      });
+  });
+
+  Promise.all(promises).then(function() {
+    // All pages loaded — now bootstrap the app
+    var s = document.createElement('script');
+    s.src = 'js/app.js';
+    document.body.appendChild(s);
+  });
+})();
+</script>
+
+</body>
+</html>

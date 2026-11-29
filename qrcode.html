@@ -206,27 +206,24 @@
       <span class="bolt">⚡</span>
       <span class="app-name">PeakMomentum</span>
     </div>
-    <div class="tagline">Habit Tracker · PWA</div>
+    <div class="tagline">Habit Tracker · Flutter & Web Edition</div>
 
-    <div class="badge">📱 Scan to Open</div>
+    <div style="display:flex;gap:8px;justify-content:center;margin-bottom:16px;">
+      <button id="btn-flutter" onclick="switchMode('flutter')" style="background:#ff906a;color:#591700;font-weight:900;border:none;border-radius:12px;padding:8px 16px;cursor:pointer;font-family:Manrope;font-size:12px;">📱 Flutter App</button>
+      <button id="btn-web" onclick="switchMode('web')" style="background:#262626;color:#adaaaa;font-weight:700;border:none;border-radius:12px;padding:8px 16px;cursor:pointer;font-family:Manrope;font-size:12px;">🌐 Web PWA</button>
+    </div>
+
+    <div class="badge" id="badge-label">📱 Scan to Open Flutter App</div>
 
     <div class="qr-wrapper">
       <div id="qrcode"></div>
     </div>
 
     <p class="instruction">
-      Open this file on a device on the <strong>same Wi-Fi</strong>, or serve it with a local server and scan the QR
-      below.
+      Scan with your phone camera (must be on the <strong>same Wi-Fi</strong>).
     </p>
 
     <div class="url-box" id="url-display">Generating URL...</div>
-
-    <div class="separator"></div>
-
-    <p class="note">
-      💡 To share across devices, serve with <code>npx serve .</code> in the project folder, then replace the URL above
-      with your local IP (e.g. 192.168.x.x:3000).
-    </p>
 
     <div class="separator"></div>
 
@@ -234,20 +231,48 @@
   </div>
 
   <script>
-    // Use local network IP so phone on same Wi-Fi can access it
-    const url = 'http://10.41.8.87:8080/app.html';
-    document.getElementById('url-display').textContent = url;
+    let currentMode = 'flutter';
+    let qrcodeObj = null;
 
-    new QRCode(document.getElementById('qrcode'), {
-      text: url,
-      width: 220,
-      height: 220,
-      colorDark: '#000000',
-      colorLight: '#ffffff',
-      correctLevel: QRCode.CorrectLevel.M
-    });
+    function getTargetUrl() {
+      const origin = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+        ? 'http://10.221.8.87:8080'
+        : window.location.origin;
+      return currentMode === 'flutter'
+        ? origin + '/flutter/'
+        : origin + '/app.html';
+    }
+
+    function renderQR() {
+      const url = getTargetUrl();
+      document.getElementById('url-display').textContent = url;
+      document.getElementById('badge-label').textContent = currentMode === 'flutter' ? '📱 Scan for Flutter App' : '🌐 Scan for Web PWA';
+      
+      const qrContainer = document.getElementById('qrcode');
+      qrContainer.innerHTML = '';
+      qrcodeObj = new QRCode(qrContainer, {
+        text: url,
+        width: 220,
+        height: 220,
+        colorDark: '#000000',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.M
+      });
+    }
+
+    function switchMode(mode) {
+      currentMode = mode;
+      document.getElementById('btn-flutter').style.background = mode === 'flutter' ? '#ff906a' : '#262626';
+      document.getElementById('btn-flutter').style.color = mode === 'flutter' ? '#591700' : '#adaaaa';
+      document.getElementById('btn-web').style.background = mode === 'web' ? '#ff906a' : '#262626';
+      document.getElementById('btn-web').style.color = mode === 'web' ? '#591700' : '#adaaaa';
+      renderQR();
+    }
+
+    renderQR();
 
     function copyURL() {
+      const url = getTargetUrl();
       navigator.clipboard.writeText(url).then(() => {
         const btn = document.querySelector('.copy-btn');
         btn.textContent = '✓ Copied!';
