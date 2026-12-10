@@ -6,6 +6,7 @@ import '../widgets/brand_header.dart';
 import '../widgets/breathing_shield_modal.dart';
 import '../models/shield_app.dart';
 import 'settings_screen.dart';
+import 'breathing_screen.dart';
 
 class ControlledApp {
   String name;
@@ -381,6 +382,15 @@ class _FocusScreenState extends State<FocusScreen> {
             backgroundColor: Colors.transparent,
             elevation: 0,
             actions: [
+              IconButton(
+                tooltip: 'Breathwork Exercise',
+                icon: Icon(Icons.air_rounded, color: theme.text, size: 22),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const BreathingScreen()),
+                  );
+                },
+              ),
               BrandPmAvatarButton(
                 onTap: () {
                   Navigator.of(context).push(

@@ -108,12 +108,15 @@ class AchievementsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final List<BadgeItem> badges = [
-      BadgeItem(title: 'First Step', desc: 'Completed your 1st habit', icon: '🚀', isUnlocked: true),
-      BadgeItem(title: '7-Day Flame', desc: 'Achieved a 7-day streak', icon: '🔥', isUnlocked: true),
-      BadgeItem(title: 'Flow Master', desc: 'Clocked 50+ focus minutes', icon: '⏱️', isUnlocked: true),
-      BadgeItem(title: '21-Day Ritual', desc: 'Rewire neural habit loops', icon: '👑', isUnlocked: false),
-      BadgeItem(title: 'Iron Will', desc: 'Complete all habits on Sunday', icon: '🛡️', isUnlocked: false),
-      BadgeItem(title: 'Century Club', desc: 'Log 100 total completions', icon: '💯', isUnlocked: false),
+      BadgeItem(title: 'Streak Lord', desc: '7 day streak', icon: '🔥', isUnlocked: true),
+      BadgeItem(title: 'Habit King', desc: '21 day streak', icon: '👑', isUnlocked: false),
+      BadgeItem(title: 'Diamond Mind', desc: '30 day streak', icon: '💎', isUnlocked: false),
+      BadgeItem(title: 'Elite Mode', desc: '45 day streak', icon: '🚀', isUnlocked: true),
+      BadgeItem(title: 'Focus Beast', desc: '10h focus/week', icon: '⚡', isUnlocked: true),
+      BadgeItem(title: 'Deep Worker', desc: '50h total focus', icon: '🧠', isUnlocked: false),
+      BadgeItem(title: 'Century', desc: '100 habits done', icon: '✅', isUnlocked: false),
+      BadgeItem(title: 'Perfect Week', desc: '7 days 100%', icon: '🌟', isUnlocked: false),
+      BadgeItem(title: 'Shielded', desc: '30 blocks', icon: '🛡️', isUnlocked: true),
     ];
 
     final List<LeaguePlayer> league = [
@@ -560,69 +563,71 @@ class AchievementsScreen extends StatelessWidget {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 0.95,
+              crossAxisCount: 3,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 0.78,
             ),
             itemCount: badges.length,
             itemBuilder: (context, i) {
               final b = badges[i];
               return GestureDetector(
                 onTap: () => _showBadgeDialog(context, b, theme),
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: theme.cardBg,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: b.isUnlocked ? theme.primary.withOpacity(0.3) : theme.border.withOpacity(0.3),
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 200),
+                  opacity: b.isUnlocked ? 1.0 : 0.45,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                    decoration: BoxDecoration(
+                      color: b.isUnlocked ? theme.primary.withOpacity(0.12) : theme.surfaceVariant,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: b.isUnlocked ? theme.primary.withOpacity(0.35) : theme.border.withOpacity(0.25),
+                      ),
                     ),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: b.isUnlocked ? theme.primary.withOpacity(0.15) : theme.surfaceVariant,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: b.isUnlocked ? theme.primary : Colors.transparent,
-                            width: 1.5,
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
                           b.icon,
-                          style: TextStyle(
-                            fontSize: 26,
-                            color: b.isUnlocked ? null : theme.textSub.withOpacity(0.4),
+                          style: const TextStyle(fontSize: 28),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          b.title,
+                          style: GoogleFonts.manrope(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 11.5,
+                            color: theme.text,
                           ),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        b.title,
-                        style: GoogleFonts.manrope(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 14,
-                          color: b.isUnlocked ? theme.text : theme.textSub.withOpacity(0.5),
+                        const SizedBox(height: 3),
+                        Text(
+                          b.desc,
+                          style: GoogleFonts.manrope(
+                            fontSize: 9.5,
+                            color: theme.textSub,
+                          ),
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        b.desc,
-                        style: GoogleFonts.manrope(
-                          fontSize: 11,
-                          color: theme.textSub,
-                        ),
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                      ),
-                    ],
+                        if (!b.isUnlocked) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            '🔒 Locked',
+                            style: GoogleFonts.manrope(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                              color: theme.textSub,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
               );

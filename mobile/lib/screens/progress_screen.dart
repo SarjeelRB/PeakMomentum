@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../services/theme_service.dart';
 import '../widgets/brand_header.dart';
-import '../widgets/weekly_review_sheet.dart';
+import 'weekly_report_screen.dart';
 import 'settings_screen.dart';
 
 class ProgressScreen extends StatefulWidget {
@@ -157,7 +157,9 @@ class _ProgressScreenState extends State<ProgressScreen> {
 
               // Weekly Review Card (Interactive Button)
               GestureDetector(
-                onTap: () => WeeklyReviewSheet.show(context),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const WeeklyReportScreen()),
+                ),
                 child: Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
@@ -254,15 +256,15 @@ class _ProgressScreenState extends State<ProgressScreen> {
                       ),
                       const SizedBox(height: 18),
 
-                      // Heatmap Grid (10 columns x 3 rows = 30 cells)
+                      // Heatmap Grid (6 columns x 5 rows = 30 days)
                       GridView.builder(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
                         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 10,
-                          crossAxisSpacing: 6,
-                          mainAxisSpacing: 6,
-                          childAspectRatio: 1.0,
+                          crossAxisCount: 6,
+                          crossAxisSpacing: 8,
+                          mainAxisSpacing: 8,
+                          childAspectRatio: 1.1,
                         ),
                         itemCount: density.length,
                         itemBuilder: (context, index) {
@@ -378,7 +380,74 @@ class _ProgressScreenState extends State<ProgressScreen> {
                   ),
                 ),
               ] else ...[
-                // Stats View
+                // Stats View (matching PeakMomentum_v5.html)
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: theme.cardBg,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: theme.border.withOpacity(0.3)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Category Breakdown', style: GoogleFonts.epilogue(fontSize: 18, fontWeight: FontWeight.w900, color: theme.text)),
+                      const SizedBox(height: 16),
+                      _buildCategoryBar('Productivity', 0.92, theme.primary, theme.secondary, theme),
+                      const SizedBox(height: 12),
+                      _buildCategoryBar('Wellness', 0.78, theme.tertiary, theme.secondary, theme),
+                      const SizedBox(height: 12),
+                      _buildCategoryBar('Mindset', 0.65, theme.secondary, theme.primary, theme),
+                      const SizedBox(height: 12),
+                      _buildCategoryBar('Fitness', 0.88, theme.primary, theme.tertiary, theme),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 20),
+                        decoration: BoxDecoration(
+                          color: theme.cardBg,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: theme.border.withOpacity(0.3)),
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(Icons.bolt_rounded, color: theme.primary, size: 32),
+                            const SizedBox(height: 6),
+                            Text('92%', style: GoogleFonts.epilogue(fontSize: 32, fontWeight: FontWeight.w900, color: theme.primary)),
+                            const SizedBox(height: 4),
+                            Text('FOCUS SCORE', style: GoogleFonts.manrope(fontSize: 10, fontWeight: FontWeight.w900, color: theme.textSub, letterSpacing: 1.0)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 20),
+                        decoration: BoxDecoration(
+                          color: theme.cardBg,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: theme.border.withOpacity(0.3)),
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(Icons.military_tech_rounded, color: theme.tertiary, size: 32),
+                            const SizedBox(height: 6),
+                            Text('4', style: GoogleFonts.epilogue(fontSize: 32, fontWeight: FontWeight.w900, color: theme.tertiary)),
+                            const SizedBox(height: 4),
+                            Text('BADGES EARNED', style: GoogleFonts.manrope(fontSize: 10, fontWeight: FontWeight.w900, color: theme.textSub, letterSpacing: 1.0)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
@@ -391,14 +460,14 @@ class _ProgressScreenState extends State<ProgressScreen> {
                     children: [
                       Text('Consistency Score', style: GoogleFonts.epilogue(fontSize: 18, fontWeight: FontWeight.w900, color: theme.text)),
                       const SizedBox(height: 4),
-                      Text('Based on the last 7 days', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
+                      Text('Based on the last 7 days · Keep going!', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
                       const SizedBox(height: 16),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.baseline,
                         textBaseline: TextBaseline.alphabetic,
                         children: [
-                          Text('8.5', style: GoogleFonts.epilogue(fontSize: 54, fontWeight: FontWeight.w900, color: theme.primary)),
-                          Text('/10', style: GoogleFonts.epilogue(fontSize: 20, fontWeight: FontWeight.bold, color: theme.textSub)),
+                          Text('88', style: GoogleFonts.epilogue(fontSize: 54, fontWeight: FontWeight.w900, color: theme.primary)),
+                          Text('/100', style: GoogleFonts.epilogue(fontSize: 20, fontWeight: FontWeight.bold, color: theme.textSub)),
                           const SizedBox(width: 14),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -407,7 +476,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              'UNSTOPPABLE',
+                              'RISING',
                               style: GoogleFonts.manrope(fontSize: 11, fontWeight: FontWeight.w900, color: theme.primary),
                             ),
                           ),
@@ -417,6 +486,104 @@ class _ProgressScreenState extends State<ProgressScreen> {
                   ),
                 ),
               ],
+
+              const SizedBox(height: 26),
+
+              // ── THIS WEEK: PROGRESS SNAPSHOT (from PeakMomentum_v5.html) ──
+              Text(
+                'THIS WEEK',
+                style: GoogleFonts.manrope(
+                  color: theme.textSub,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.5,
+                ),
+              ),
+              const SizedBox(height: 4),
+              RichText(
+                text: TextSpan(
+                  style: GoogleFonts.epilogue(fontSize: 30, fontWeight: FontWeight.w900, height: 1.08),
+                  children: [
+                    TextSpan(text: 'Progress\n', style: TextStyle(color: theme.text)),
+                    TextSpan(text: 'Snapshot', style: TextStyle(color: theme.primary)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: theme.cardBg,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: theme.border.withOpacity(0.3)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'TOTAL FOCUS TIME THIS WEEK',
+                      style: GoogleFonts.manrope(fontSize: 10, fontWeight: FontWeight.w900, color: theme.textSub, letterSpacing: 1.2),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text('4', style: GoogleFonts.epilogue(fontSize: 44, fontWeight: FontWeight.w900, color: theme.text)),
+                        Text('h ', style: GoogleFonts.epilogue(fontSize: 20, fontWeight: FontWeight.bold, color: theme.textSub)),
+                        Text('12', style: GoogleFonts.epilogue(fontSize: 44, fontWeight: FontWeight.w900, color: theme.text)),
+                        Text('m', style: GoogleFonts.epilogue(fontSize: 20, fontWeight: FontWeight.bold, color: theme.textSub)),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      height: 68,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _buildWeekBar('M', 0.45, theme),
+                          _buildWeekBar('T', 0.80, theme),
+                          _buildWeekBar('W', 0.60, theme),
+                          _buildWeekBar('T', 0.95, theme),
+                          _buildWeekBar('F', 0.70, theme),
+                          _buildWeekBar('S', 0.50, theme),
+                          _buildWeekBar('S', 0.35, theme),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: theme.cardBg,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: theme.primary.withOpacity(0.25)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.psychology_rounded, color: theme.primary, size: 20),
+                        const SizedBox(width: 8),
+                        Text(
+                          'WEEKLY AI REPORT · GEMMA',
+                          style: GoogleFonts.manrope(fontSize: 10, fontWeight: FontWeight.w900, color: theme.textSub, letterSpacing: 1.2),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Strong mid-week momentum! Your peak focus window was Thursday (95% target). Keep your 7-day streak alive by completing your evening habits before 9 PM.',
+                      style: GoogleFonts.manrope(fontSize: 13, color: theme.textSub, height: 1.5),
+                    ),
+                  ],
+                ),
+              ),
 
               const SizedBox(height: 40),
             ],
@@ -433,6 +600,62 @@ class _ProgressScreenState extends State<ProgressScreen> {
       decoration: BoxDecoration(
         color: theme.primary,
         borderRadius: BorderRadius.circular(2),
+      ),
+    );
+  }
+
+  Widget _buildCategoryBar(String name, double pct, Color c1, Color c2, AppTheme theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(name, style: GoogleFonts.manrope(fontSize: 13, fontWeight: FontWeight.bold, color: c1)),
+            Text('${(pct * 100).toInt()}%', style: GoogleFonts.manrope(fontSize: 13, fontWeight: FontWeight.w900, color: theme.text)),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Container(
+          height: 8,
+          decoration: BoxDecoration(
+            color: theme.surfaceVariant,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: pct,
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: [c1, c2]),
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWeekBar(String day, double heightFactor, AppTheme theme) {
+    return Expanded(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          Container(
+            width: 20,
+            height: 44 * heightFactor,
+            decoration: BoxDecoration(
+              color: theme.primary.withOpacity(0.25 + (0.75 * heightFactor)),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            day,
+            style: GoogleFonts.manrope(fontSize: 10, fontWeight: FontWeight.w900, color: theme.textSub),
+          ),
+        ],
       ),
     );
   }

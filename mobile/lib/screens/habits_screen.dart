@@ -9,6 +9,7 @@ import '../widgets/confetti_celebration.dart';
 import '../services/habit_storage_service.dart';
 import '../services/theme_service.dart';
 import 'settings_screen.dart';
+import 'journal_screen.dart';
 
 class HabitsScreen extends StatefulWidget {
   const HabitsScreen({super.key});
@@ -236,6 +237,15 @@ class _HabitsScreenState extends State<HabitsScreen> {
             backgroundColor: Colors.transparent,
             elevation: 0,
             actions: [
+              IconButton(
+                tooltip: 'Habit Journal',
+                icon: Icon(Icons.menu_book_outlined, color: theme.text, size: 22),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const JournalScreen()),
+                  );
+                },
+              ),
               BrandPmAvatarButton(
                 onTap: () {
                   Navigator.of(context).push(

@@ -11,6 +11,9 @@ class Habit {
   final double progress;
   final bool done;
   final String color;
+  final String frequency;
+  final List<int> customDays;
+  final String reminderTime;
 
   const Habit({
     required this.id,
@@ -23,6 +26,9 @@ class Habit {
     this.progress = 0.0,
     this.done = false,
     this.color = 'text-primary',
+    this.frequency = 'Everyday',
+    this.customDays = const [0, 1, 2, 3, 4, 5, 6],
+    this.reminderTime = '07:00 AM',
   });
 
   /// Completion percentage from 0.0 to 1.0
@@ -44,6 +50,9 @@ class Habit {
     double? progress,
     bool? done,
     String? color,
+    String? frequency,
+    List<int>? customDays,
+    String? reminderTime,
   }) {
     return Habit(
       id: id ?? this.id,
@@ -56,6 +65,9 @@ class Habit {
       progress: progress ?? this.progress,
       done: done ?? this.done,
       color: color ?? this.color,
+      frequency: frequency ?? this.frequency,
+      customDays: customDays ?? this.customDays,
+      reminderTime: reminderTime ?? this.reminderTime,
     );
   }
 
@@ -71,6 +83,9 @@ class Habit {
       'progress': progress,
       'done': done,
       'color': color,
+      'frequency': frequency,
+      'customDays': customDays,
+      'reminderTime': reminderTime,
     };
   }
 
@@ -86,6 +101,9 @@ class Habit {
       progress: (map['progress'] as num?)?.toDouble() ?? 0.0,
       done: map['done'] == true,
       color: map['color'] ?? 'text-primary',
+      frequency: map['frequency'] ?? 'Everyday',
+      customDays: (map['customDays'] as List?)?.map((e) => (e as num).toInt()).toList() ?? const [0, 1, 2, 3, 4, 5, 6],
+      reminderTime: map['reminderTime'] ?? '07:00 AM',
     );
   }
 

@@ -73,6 +73,19 @@ class PeakMomentumHandler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             return
 
+        if parsed.path == "/flutter/flutter_service_worker.js":
+            sw_clear = (
+                "self.addEventListener('install', () => self.skipWaiting());\n"
+                "self.addEventListener('activate', (e) => {\n"
+                "  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))).then(() => self.registration.unregister()));\n"
+                "});\n"
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/javascript")
+            self.end_headers()
+            self.wfile.write(sw_clear)
+            return
+
         if parsed.path == "/api/habits":
             self.send_response(200)
             self.send_header("Content-Type", "application/json")

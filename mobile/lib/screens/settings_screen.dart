@@ -9,6 +9,8 @@ import '../widgets/theme_sheet.dart';
 import 'shield_screen.dart';
 import 'family_screen.dart';
 import 'landing_screen.dart';
+import 'breathing_screen.dart';
+import 'journal_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -25,6 +27,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _notifications = true;
   bool _haptics = true;
   bool _animations = true;
+  bool _biometricLock = false;
+  String _focusGuardWindow = '5:00 PM – 8:00 PM';
   int _defaultDelaySecs = 10;
   int _defaultSessionMins = 5;
 
@@ -470,6 +474,79 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                 const SizedBox(height: 16),
 
+                // ── WELLNESS & REFLECTION ──
+                _buildSectionCard(
+                  title: 'WELLNESS & REFLECTION',
+                  theme: theme,
+                  children: [
+                    InkWell(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const BreathingScreen()),
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                const Text('🌬️', style: TextStyle(fontSize: 18)),
+                                const SizedBox(width: 10),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Breathwork Exercise', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
+                                    Text('4-4-4 guided breathing for focus', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            Icon(Icons.chevron_right, size: 20, color: theme.textSub),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Divider(color: theme.border.withOpacity(0.3), height: 1),
+                    InkWell(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const JournalScreen()),
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                const Text('📓', style: TextStyle(fontSize: 18)),
+                                const SizedBox(width: 10),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Habit Journal', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
+                                    Text('Daily reflections & mood tracking', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            Icon(Icons.chevron_right, size: 20, color: theme.textSub),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 16),
+
                 // ── SHIELD SETTINGS ──
                 _buildSectionCard(
                   title: 'SHIELD SETTINGS',
@@ -567,6 +644,70 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ],
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 12),
+                    Divider(color: theme.border.withOpacity(0.3), height: 1),
+                    _buildToggleRow('Biometric Lock', _biometricLock, (v) => setState(() => _biometricLock = v), theme),
+                    Divider(color: theme.border.withOpacity(0.3), height: 1),
+                    _buildNavigationRow(
+                      'Focus Guard Schedule',
+                      _focusGuardWindow,
+                      () {
+                        const windows = ['5:00 PM – 8:00 PM', '9:00 AM – 12:00 PM', '8:00 PM – 11:00 PM'];
+                        final next = windows[(windows.indexOf(_focusGuardWindow) + 1) % windows.length];
+                        setState(() => _focusGuardWindow = next);
+                      },
+                      theme,
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 16),
+
+                // ── DATA & ARCHIVE ──
+                _buildSectionCard(
+                  title: 'DATA & ARCHIVE',
+                  theme: theme,
+                  children: [
+                    _buildNavigationRow(
+                      'Export Momentum Archive',
+                      'JSON',
+                      () async {
+                        final habits = await HabitStorageService.loadHabits();
+                        final archive = habits.map((h) => h.toMap()).toList().toString();
+                        bool copied = false;
+                        try {
+                          await Clipboard.setData(ClipboardData(text: archive));
+                          copied = true;
+                        } catch (_) {}
+                        if (!mounted) return;
+                        if (copied) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Momentum archive copied (${habits.length} habits)'),
+                              backgroundColor: theme.primary,
+                            ),
+                          );
+                        } else {
+                          showDialog(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              backgroundColor: theme.cardBg,
+                              title: Text('Momentum Archive', style: GoogleFonts.epilogue(color: theme.text, fontWeight: FontWeight.w900)),
+                              content: SingleChildScrollView(
+                                child: SelectableText(archive, style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx),
+                                  child: Text('CLOSE', style: TextStyle(color: theme.primary, fontWeight: FontWeight.bold)),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                      },
+                      theme,
                     ),
                   ],
                 ),

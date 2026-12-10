@@ -4,6 +4,8 @@ import '../models/shield_app.dart';
 import '../services/shield_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/breathing_shield_modal.dart';
+import '../widgets/pause_shield_warning_modal.dart';
+import 'focus_blocked_screen.dart';
 
 class ShieldScreen extends StatefulWidget {
   const ShieldScreen({super.key});
@@ -254,7 +256,52 @@ class _ShieldScreenState extends State<ShieldScreen> {
               // Apps List
               ...shield.apps.map((app) => _buildAppRow(context, app, theme)),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
+
+              // Quick Protocol Overlays (Focus Time Active & Brain Rot Warning)
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: theme.primary,
+                        side: BorderSide(color: theme.primary.withOpacity(0.4)),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(builder: (_) => const FocusBlockedScreen()),
+                        );
+                      },
+                      icon: const Icon(Icons.lock_clock_rounded, size: 18),
+                      label: Text(
+                        'FOCUS LOCK',
+                        style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 11.5, letterSpacing: 0.8),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: theme.secondary,
+                        side: BorderSide(color: theme.secondary.withOpacity(0.4)),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      onPressed: () => PauseShieldWarningModal.show(context),
+                      icon: const Icon(Icons.warning_amber_rounded, size: 18),
+                      label: Text(
+                        'BRAIN ROT',
+                        style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 11.5, letterSpacing: 0.8),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 20),
 
               // Smart Friction Info Card
               Container(
