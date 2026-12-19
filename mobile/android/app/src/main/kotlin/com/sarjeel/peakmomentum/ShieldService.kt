@@ -1,0 +1,240 @@
+package com.sarjeel.peakmomentum
+
+import android.app.AppOpsManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.os.Process
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+class ShieldService : Service() {
+
+    companion object {
+        private const val CHANNEL_ID = "pm_shield_channel"
+        private const val NOTIFICATION_ID = 1001
+        private const val POLL_INTERVAL_MS = 700L
+    }
+
+    private val serviceJob = SupervisorJob()
+    private val scope = CoroutineScope(Dispatchers.Default + serviceJob)
+    private var monitorJob: Job? = null
+
+    private var lastForegroundPkg: String? = null
+    private var lastTickTime: Long = 0L
+    private var lastBlockedTime: Long = 0L
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!Prefs.isShieldActive(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        createNotificationChannel()
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+
+        startMonitoring()
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        monitorJob?.cancel()
+        serviceJob.cancel()
+        super.onDestroy()
+    }
+
+    private fun startMonitoring() {
+        if (monitorJob?.isActive == true) return
+        lastTickTime = System.currentTimeMillis()
+        monitorJob = scope.launch {
+            while (isActive) {
+                try {
+                    if (!Prefs.isShieldActive(this@ShieldService)) {
+                        stopSelf()
+                        break
+                    }
+                    if (hasUsageStatsPermission()) {
+                        checkForegroundApp()
+                    }
+                } catch (_: Exception) {
+                }
+                delay(POLL_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun checkForegroundApp() {
+        val now = System.currentTimeMillis()
+        val deltaMs = (now - lastTickTime).coerceIn(0L, 2000L)
+        lastTickTime = now
+
+        val fgPkg = queryLatestForegroundPackage(now) ?: lastForegroundPkg ?: return
+        if (shouldIgnorePackage(fgPkg)) {
+            lastForegroundPkg = null
+            return
+        }
+
+        if (fgPkg != lastForegroundPkg) {
+            lastForegroundPkg = fgPkg
+            Prefs.incrementOpenCount(this, fgPkg)
+        }
+
+        Prefs.addUsageMs(this, fgPkg, deltaMs)
+
+        if (Prefs.isTempAllowed(this, fgPkg)) return
+
+        val blockedSet = Prefs.getBlockedApps(this)
+        val limit = Prefs.getLimit(this, fgPkg)
+        val usageMap = Prefs.getUsageToday(this)[fgPkg]
+        val usageMins = usageMap?.get("usageMinutes") ?: 0
+        val opens = usageMap?.get("openCount") ?: 0
+
+        val isBlocked = blockedSet.contains(fgPkg) ||
+            (limit != null && (usageMins >= limit.dailyMinutes || opens >= limit.maxOpens))
+
+        if (isBlocked && (now - lastBlockedTime > 1500L)) {
+            lastBlockedTime = now
+            Prefs.incrementBlockedAttempts(this)
+            triggerBlock(fgPkg)
+        }
+    }
+
+    private fun queryLatestForegroundPackage(now: Long): String? {
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
+        val events = usm.queryEvents(now - 5000L, now) ?: return null
+        val event = UsageEvents.Event()
+        var latestPkg: String? = null
+        var latestTs = 0L
+
+        @Suppress("DEPRECATION")
+        val targetType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            UsageEvents.Event.ACTIVITY_RESUMED
+        } else {
+            UsageEvents.Event.MOVE_TO_FOREGROUND
+        }
+
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            if (event.eventType == targetType && event.timeStamp >= latestTs) {
+                latestTs = event.timeStamp
+                latestPkg = event.packageName
+            }
+        }
+        return latestPkg
+    }
+
+    private fun shouldIgnorePackage(pkg: String): Boolean {
+        if (pkg == packageName || pkg == "com.android.systemui") return true
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val resolveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.resolveActivity(
+                homeIntent,
+                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        }
+        return resolveInfo?.activityInfo?.packageName == pkg
+    }
+
+    private fun triggerBlock(pkg: String) {
+        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        startActivity(homeIntent)
+
+        val blockIntent = Intent(this, BlockActivity::class.java).apply {
+            putExtra(BlockActivity.EXTRA_PACKAGE_NAME, pkg)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        startActivity(blockIntent)
+    }
+
+    private fun hasUsageStatsPermission(): Boolean {
+        val appOps = getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                packageName
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                packageName
+            )
+        }
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "PeakMomentum Shield",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Active app protection and usage monitoring"
+            }
+            val nm = getSystemService(NotificationManager::class.java)
+            nm?.createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+
+        return builder
+            .setContentTitle("PeakMomentum Shield Active")
+            .setContentText("Protecting your focus and app limits")
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentIntent(pendingIntent)
+            .setOngoing(true)
+            .build()
+    }
+}

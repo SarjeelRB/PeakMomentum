@@ -1,17 +1,11 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../services/coach_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/app_states.dart';
 import '../widgets/brand_header.dart';
 import 'settings_screen.dart';
-
-class ChatMessage {
-  final String text;
-  final bool isUser;
-  final DateTime timestamp;
-
-  ChatMessage({required this.text, required this.isUser, DateTime? timestamp})
-      : timestamp = timestamp ?? DateTime.now();
-}
 
 class CoachScreen extends StatefulWidget {
   const CoachScreen({super.key});
@@ -21,24 +15,45 @@ class CoachScreen extends StatefulWidget {
 }
 
 class _CoachScreenState extends State<CoachScreen> {
-  final List<ChatMessage> _messages = [
-    ChatMessage(
-      text: "Hey! I'm your AI coach inside PeakMomentum. Ask me anything about habits, focus, or motivation. I'm here to keep your momentum high! 🔥",
-      isUser: false,
-    ),
-  ];
+  static const String _historyPrefsKey = 'pm_coach_history';
 
+  final List<ChatMessage> _messages = [];
   final TextEditingController _textController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   bool _isTyping = false;
+  bool? _coachConfigured;
+  bool _checkingStatus = true;
 
   final List<String> _quickPrompts = [
-    'Motivate me 🔥',
-    'Analyze progress 📊',
-    'I feel lazy today 😴',
-    'Focus strategy 🎯',
+    'Motivate me',
+    'Analyze progress',
+    'I feel lazy today',
+    'Focus strategy',
     'What habit to prioritize?',
   ];
+
+  static ChatMessage _welcomeMessage() => ChatMessage(
+        text:
+            "Hey! I'm your AI coach inside PeakMomentum. Ask me anything about habits, focus, or motivation. I'm here to keep your momentum high! 🔥",
+        isUser: false,
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHistory();
+    _refreshCoachStatus();
+  }
+
+  Future<void> _refreshCoachStatus() async {
+    if (mounted) setState(() => _checkingStatus = true);
+    final configured = await CoachService.checkStatus();
+    if (!mounted) return;
+    setState(() {
+      _coachConfigured = configured;
+      _checkingStatus = false;
+    });
+  }
 
   @override
   void dispose() {
@@ -47,27 +62,108 @@ class _CoachScreenState extends State<CoachScreen> {
     super.dispose();
   }
 
-  void _sendMessage(String text) {
+  Future<void> _loadHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_historyPrefsKey);
+      if (raw != null && raw.isNotEmpty) {
+        final List<dynamic> decoded = jsonDecode(raw);
+        final restored = decoded
+            .whereType<Map<String, dynamic>>()
+            .map(ChatMessage.fromJson)
+            .toList();
+        if (restored.isNotEmpty && mounted) {
+          setState(() => _messages.addAll(restored));
+          _scrollToBottom();
+          return;
+        }
+      }
+    } catch (_) {}
+    if (mounted) {
+      setState(() => _messages.add(_welcomeMessage()));
+    }
+  }
+
+  Future<void> _saveHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final persistable = _messages.where((m) => !m.isError).toList();
+      final encoded = jsonEncode(persistable.map((m) => m.toJson()).toList());
+      await prefs.setString(_historyPrefsKey, encoded);
+    } catch (_) {}
+  }
+
+  Future<void> _clearChat() async {
+    if (_isTyping) return;
+    setState(() {
+      _messages
+        ..clear()
+        ..add(_welcomeMessage());
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_historyPrefsKey);
+  }
+
+  Future<void> _sendMessage(String text, {bool isRetry = false}) async {
+    if (_isTyping) return;
     final query = text.trim();
     if (query.isEmpty) return;
 
+    if (isRetry) {
+      _refreshCoachStatus();
+    }
+
+    final historySnapshot = List<ChatMessage>.from(_messages);
+
     setState(() {
-      _messages.add(ChatMessage(text: query, isUser: true));
+      if (!isRetry) {
+        _messages.add(ChatMessage(text: query, isUser: true));
+      }
       _isTyping = true;
     });
-    _textController.clear();
+    if (!isRetry) {
+      _textController.clear();
+      await _saveHistory();
+    }
     _scrollToBottom();
 
-    // Generate intelligent coaching response
-    Future.delayed(const Duration(milliseconds: 700), () {
+    try {
+      final ctx = await CoachContext.fromStorage();
+      final reply = await CoachService.sendMessage(query, historySnapshot, ctx);
       if (!mounted) return;
-      final reply = _generateCoachReply(query);
       setState(() {
         _isTyping = false;
         _messages.add(ChatMessage(text: reply, isUser: false));
       });
-      _scrollToBottom();
-    });
+      await _saveHistory();
+    } on CoachException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isTyping = false;
+        _messages.add(
+          ChatMessage(
+            text: e.userMessage,
+            isUser: false,
+            isError: true,
+            retryPrompt: query,
+          ),
+        );
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isTyping = false;
+        _messages.add(
+          ChatMessage(
+            text: "Can't reach the coach. Check your connection.",
+            isUser: false,
+            isError: true,
+            retryPrompt: query,
+          ),
+        );
+      });
+    }
+    _scrollToBottom();
   }
 
   void _scrollToBottom() {
@@ -82,21 +178,6 @@ class _CoachScreenState extends State<CoachScreen> {
     });
   }
 
-  String _generateCoachReply(String prompt) {
-    final lower = prompt.toLowerCase();
-    if (lower.contains('motivate')) {
-      return "Remember this: Motivation is what gets you started, but habit is what keeps you going. You don't have to feel like doing it—just commit to 2 minutes right now. The action comes first, the motivation follows! ⚡";
-    } else if (lower.contains('lazy')) {
-      return "Feeling low energy is completely natural. Try the 'Rule of 2 Minutes': shrink your next habit down to a version that takes under 2 minutes (e.g. read 1 page, do 5 pushups). Win the rep and build momentum. You've got this! 🥊";
-    } else if (lower.contains('focus') || lower.contains('strategy')) {
-      return "Here is your Peak Focus Strategy:\n1. Eliminate digital friction: flip your phone screen down or turn on Shield Protection.\n2. Pick ONE single priority task.\n3. Jump into our Focus Timer and lock in 25 minutes of unbroken deep work. Ready?";
-    } else if (lower.contains('progress') || lower.contains('analyze')) {
-      return "Looking at your current momentum: You've got an active 12-day streak going! The key this week is protecting your morning routine. Consistency beats intensity every single time. Keep stacking those wins!";
-    } else {
-      return "Small habits, big life! Every single rep you complete today is a vote for the person you want to become. What is the single smallest action you can knock out in the next 10 minutes?";
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -105,11 +186,9 @@ class _CoachScreenState extends State<CoachScreen> {
         final theme = ThemeService.instance.current;
 
         return Scaffold(
-          backgroundColor: theme.bg,
+          backgroundColor: theme.background,
           appBar: AppBar(
             title: const BrandHeaderTitle(),
-            backgroundColor: Colors.transparent,
-            elevation: 0,
             actions: [
               BrandPmAvatarButton(
                 onTap: () {
@@ -122,99 +201,214 @@ class _CoachScreenState extends State<CoachScreen> {
           ),
           body: Column(
             children: [
-              // Subheader Hero
+              // Subheader
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.pagePadding, vertical: 10),
                 child: Row(
                   children: [
                     Container(
-                      width: 36,
-                      height: 36,
+                      width: 38,
+                      height: 38,
                       decoration: BoxDecoration(
-                        color: theme.primary.withOpacity(0.15),
+                        color: theme.surfaceHigh,
                         shape: BoxShape.circle,
-                        border: Border.all(color: theme.primary, width: 1.5),
                       ),
                       alignment: Alignment.center,
-                      child: const Text('🤖', style: TextStyle(fontSize: 18)),
+                      child: Icon(
+                        Icons.psychology_outlined,
+                        color: theme.accent,
+                        size: 20,
+                      ),
                     ),
                     const SizedBox(width: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Peak Coach', style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 14, color: theme.text)),
-                        Row(
-                          children: [
-                            const CircleAvatar(radius: 3, backgroundColor: Colors.greenAccent),
-                            const SizedBox(width: 6),
-                            Text('Online · Powered by Gemini AI', style: GoogleFonts.manrope(color: theme.textSub, fontSize: 11)),
-                          ],
-                        ),
-                      ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          GradientHeading(
+                            prefix: 'Peak ',
+                            highlighted: 'Coach',
+                            style: theme.bodyStrong,
+                            baseColor: theme.text,
+                          ),
+                          GestureDetector(
+                            onTap: _checkingStatus ? null : _refreshCoachStatus,
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 3.5,
+                                  backgroundColor: _checkingStatus
+                                      ? theme.textSecondary
+                                      : (_coachConfigured == true
+                                          ? theme.success
+                                          : (_coachConfigured == false
+                                              ? theme.warning
+                                              : theme.danger)),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    _checkingStatus
+                                        ? 'Checking status...'
+                                        : (_coachConfigured == true
+                                            ? 'Online · Powered by Gemini AI'
+                                            : (_coachConfigured == false
+                                                ? 'Not configured · Tap to retry'
+                                                : 'Offline · Tap to retry')),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.caption,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _isTyping ? null : _clearChat,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 6),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        'Clear chat',
+                        style: theme.caption,
+                      ),
                     ),
                   ],
                 ),
               ),
-              Divider(color: theme.border.withOpacity(0.3), height: 1),
+              Divider(color: theme.hairline, height: 1),
 
               // Message Thread
               Expanded(
-                child: ListView.builder(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                  itemCount: _messages.length + (_isTyping ? 1 : 0),
-                  itemBuilder: (context, index) {
-                    if (index == _messages.length && _isTyping) {
-                      return Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          decoration: BoxDecoration(
-                            color: theme.cardBg,
-                            borderRadius: BorderRadius.circular(16),
+                child: _messages.isEmpty
+                    ? AppEmptyState(
+                        icon: Icons.psychology_outlined,
+                        message: 'Ask your coach anything about habits or focus.',
+                        actionLabel: 'Say hello',
+                        onAction: () => _sendMessage('Motivate me'),
+                      )
+                    : RefreshIndicator(
+                        color: theme.accent,
+                        backgroundColor: theme.surface,
+                        onRefresh: _refreshCoachStatus,
+                        child: ListView.builder(
+                          controller: _scrollController,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.pagePadding,
+                            vertical: AppSpacing.cardPadding,
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: theme.primary),
-                              ),
-                              const SizedBox(width: 8),
-                              Text('Coach is thinking...', style: GoogleFonts.manrope(color: theme.textSub, fontSize: 12)),
-                            ],
-                          ),
-                        ),
-                      );
-                    }
+                          itemCount: _messages.length + (_isTyping ? 1 : 0),
+                          itemBuilder: (context, index) {
+                            if (index == _messages.length && _isTyping) {
+                              return Align(
+                                alignment: Alignment.centerLeft,
+                                child: Container(
+                                  margin: const EdgeInsets.only(
+                                      bottom: AppSpacing.cardGap),
+                                  padding: const EdgeInsets.all(
+                                      AppSpacing.cardPadding),
+                                  decoration: theme.cardDecoration,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2, color: theme.accent),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text('Coach is thinking...',
+                                          style: theme.caption),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }
 
-                    final msg = _messages[index];
-                    return Align(
-                      alignment: msg.isUser ? Alignment.centerRight : Alignment.centerLeft,
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
-                        decoration: BoxDecoration(
-                          color: msg.isUser ? theme.primary : theme.cardBg,
-                          borderRadius: BorderRadius.circular(18),
-                          border: msg.isUser ? null : Border.all(color: theme.border.withOpacity(0.3)),
-                        ),
-                        child: Text(
-                          msg.text,
-                          style: GoogleFonts.manrope(
-                            color: msg.isUser ? theme.primaryDark : theme.text,
-                            fontWeight: msg.isUser ? FontWeight.w900 : FontWeight.w600,
-                            fontSize: 14,
-                            height: 1.4,
-                          ),
+                            final msg = _messages[index];
+                            return Align(
+                              alignment: msg.isUser
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+                              child: Container(
+                                margin: const EdgeInsets.only(
+                                    bottom: AppSpacing.cardGap),
+                                padding: const EdgeInsets.all(
+                                    AppSpacing.cardPadding),
+                                constraints: BoxConstraints(
+                                  maxWidth:
+                                      MediaQuery.of(context).size.width * 0.78,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: msg.isUser
+                                      ? theme.accent
+                                      : theme.surface,
+                                  borderRadius: BorderRadius.circular(
+                                      AppSpacing.cardRadius),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      msg.text,
+                                      style: theme.body.copyWith(
+                                        color: msg.isUser
+                                            ? theme.onAccent
+                                            : (msg.isError
+                                                ? theme.danger
+                                                : theme.text),
+                                        fontWeight: msg.isUser
+                                            ? FontWeight.w600
+                                            : FontWeight.w400,
+                                      ),
+                                    ),
+                                    if (msg.isError &&
+                                        msg.retryPrompt != null) ...[
+                                      const SizedBox(height: 8),
+                                      TextButton.icon(
+                                        onPressed: _isTyping
+                                            ? null
+                                            : () {
+                                                final prompt = msg.retryPrompt!;
+                                                setState(() =>
+                                                    _messages.removeAt(index));
+                                                _sendMessage(prompt,
+                                                    isRetry: true);
+                                              },
+                                        icon: Icon(Icons.refresh_outlined,
+                                            size: 16, color: theme.accent),
+                                        label: Text(
+                                          'Retry',
+                                          style: theme.caption.copyWith(
+                                            color: theme.accent,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        style: TextButton.styleFrom(
+                                          padding: EdgeInsets.zero,
+                                          minimumSize: const Size(0, 28),
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ),
-                    );
-                  },
-                ),
               ),
 
               // Quick Prompt Chips
@@ -222,17 +416,21 @@ class _CoachScreenState extends State<CoachScreen> {
                 height: 42,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.pagePadding),
                   itemCount: _quickPrompts.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 8),
                   itemBuilder: (context, i) {
                     final prompt = _quickPrompts[i];
                     return ActionChip(
                       label: Text(prompt),
-                      backgroundColor: theme.cardBg,
-                      side: BorderSide(color: theme.border.withOpacity(0.4)),
-                      labelStyle: GoogleFonts.manrope(color: theme.text, fontSize: 11, fontWeight: FontWeight.bold),
-                      onPressed: () => _sendMessage(prompt),
+                      backgroundColor: theme.surface,
+                      side: BorderSide.none,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      labelStyle: theme.caption.copyWith(color: theme.text),
+                      onPressed: _isTyping ? null : () => _sendMessage(prompt),
                     );
                   },
                 ),
@@ -241,40 +439,34 @@ class _CoachScreenState extends State<CoachScreen> {
 
               // Input Bar
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                decoration: BoxDecoration(
-                  color: theme.cardBg,
-                  border: Border(top: BorderSide(color: theme.border.withOpacity(0.3))),
-                ),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.pagePadding, vertical: 10),
+                color: theme.surface,
                 child: SafeArea(
+                  top: false,
                   child: Row(
                     children: [
                       Expanded(
                         child: TextField(
                           controller: _textController,
-                          style: TextStyle(color: theme.text, fontSize: 14),
-                          decoration: InputDecoration(
+                          style: theme.body,
+                          decoration: const InputDecoration(
                             hintText: 'Ask your coach anything...',
-                            hintStyle: TextStyle(color: theme.textSub.withOpacity(0.5), fontSize: 13),
-                            filled: true,
-                            fillColor: theme.surfaceVariant,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(20),
-                              borderSide: BorderSide.none,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           ),
-                          onSubmitted: _sendMessage,
+                          onSubmitted:
+                              _isTyping ? null : (v) => _sendMessage(v),
                         ),
                       ),
                       const SizedBox(width: 8),
                       IconButton.filled(
                         style: IconButton.styleFrom(
-                          backgroundColor: theme.primary,
-                          foregroundColor: theme.primaryDark,
+                          backgroundColor: theme.accent,
+                          foregroundColor: theme.onAccent,
                         ),
-                        onPressed: () => _sendMessage(_textController.text),
-                        icon: const Icon(Icons.send, size: 18),
+                        onPressed: _isTyping
+                            ? null
+                            : () => _sendMessage(_textController.text),
+                        icon: const Icon(Icons.send_outlined, size: 18),
                       ),
                     ],
                   ),

@@ -191,15 +191,7 @@ class _BreathingScreenState extends State<BreathingScreen>
                       height: 200,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: const Color(0xFFff906a).withOpacity(0.08),
-                        border: Border.all(color: const Color(0xFFff906a).withOpacity(0.25), width: 1.5),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFFff906a).withOpacity(0.15),
-                            blurRadius: 40,
-                            spreadRadius: 8,
-                          ),
-                        ],
+                        color: const Color(0xFFFF906A).withOpacity(0.12),
                       ),
                     ),
                   ),

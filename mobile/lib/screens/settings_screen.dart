@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../models/habit.dart';
+import '../services/auth_service.dart';
 import '../services/theme_service.dart';
 import '../services/habit_storage_service.dart';
+import '../services/notification_service.dart';
 import '../services/sync_service.dart';
+import '../services/coach_service.dart';
 import '../widgets/theme_sheet.dart';
 import 'shield_screen.dart';
 import 'family_screen.dart';
@@ -19,12 +22,19 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen>
+    with WidgetsBindingObserver {
   String _profileName = 'PeakMomentum User';
   String _language = 'English';
   bool _startSunday = false;
   bool _use24HrClock = true;
-  bool _notifications = true;
+  bool _remindersEnabled = true;
+  TimeOfDay _reminderTime = const TimeOfDay(
+    hour: NotificationService.defaultHour,
+    minute: NotificationService.defaultMinute,
+  );
+  bool _streakReminderEnabled = true;
+  bool _hasNotificationPermission = true;
   bool _haptics = true;
   bool _animations = true;
   bool _biometricLock = false;
@@ -35,8 +45,123 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final TextEditingController _trackingUserCtrl = TextEditingController();
   final List<String> _trackedUsers = ['Alex_Fit', 'Jordan_Peak'];
 
-  final TextEditingController _geminiKeyCtrl = TextEditingController();
-  String _geminiStatus = '';
+  bool? _coachConfigured;
+  bool _checkingCoach = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _profileName = AuthService.instance.displayName;
+    _checkCoachStatus();
+    _loadReminderState();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _trackingUserCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshNotificationPermission();
+    }
+  }
+
+  Future<void> _loadReminderState() async {
+    final settings = await NotificationService.instance.loadSettings();
+    final hasPerm = NotificationService.instance.isSupported
+        ? await NotificationService.instance.hasNotificationPermission()
+        : true;
+    if (!mounted) return;
+    setState(() {
+      _remindersEnabled = settings.enabled;
+      _reminderTime = settings.time;
+      _streakReminderEnabled = settings.streakReminderEnabled;
+      _hasNotificationPermission = hasPerm;
+    });
+  }
+
+  Future<void> _refreshNotificationPermission() async {
+    if (!NotificationService.instance.isSupported) return;
+    final hasPerm =
+        await NotificationService.instance.hasNotificationPermission();
+    if (!mounted) return;
+    setState(() => _hasNotificationPermission = hasPerm);
+  }
+
+  Future<void> _toggleReminders(bool value) async {
+    if (value &&
+        NotificationService.instance.isSupported &&
+        !_hasNotificationPermission) {
+      final granted = await NotificationService.instance
+          .requestPermissionWithRationale(context);
+      if (mounted) {
+        setState(() => _hasNotificationPermission = granted);
+      }
+    }
+    if (mounted) setState(() => _remindersEnabled = value);
+    await NotificationService.instance.setRemindersEnabled(value);
+  }
+
+  Future<void> _pickReminderTime() async {
+    final theme = ThemeService.instance.current;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _reminderTime,
+      builder: (ctx, child) {
+        return Theme(
+          data: Theme.of(ctx).copyWith(
+            colorScheme: ColorScheme(
+              brightness: theme.isDark ? Brightness.dark : Brightness.light,
+              primary: theme.primary,
+              onPrimary: theme.primaryDark,
+              secondary: theme.secondary,
+              onSecondary: Colors.white,
+              surface: theme.cardBg,
+              onSurface: theme.text,
+              error: const Color(0xFFFF4D4D),
+              onError: Colors.white,
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+    if (picked == null) return;
+    if (mounted) setState(() => _reminderTime = picked);
+    await NotificationService.instance.setReminderTime(picked);
+  }
+
+  Future<void> _toggleStreakReminder(bool value) async {
+    if (mounted) setState(() => _streakReminderEnabled = value);
+    await NotificationService.instance.setStreakReminderEnabled(value);
+  }
+
+  String _formatTime(TimeOfDay time) {
+    if (_use24HrClock) {
+      final h = time.hour.toString().padLeft(2, '0');
+      final m = time.minute.toString().padLeft(2, '0');
+      return '$h:$m';
+    }
+    final period = time.hour >= 12 ? 'PM' : 'AM';
+    final h12 = time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod;
+    final m = time.minute.toString().padLeft(2, '0');
+    return '$h12:$m $period';
+  }
+
+  Future<void> _checkCoachStatus() async {
+    if (mounted) setState(() => _checkingCoach = true);
+    final configured = await CoachService.checkStatus();
+    if (!mounted) return;
+    setState(() {
+      _coachConfigured = configured;
+      _checkingCoach = false;
+    });
+  }
 
   void _editProfileName() {
     final ctrl = TextEditingController(text: _profileName);
@@ -143,32 +268,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _saveGeminiKey() {
-    final key = _geminiKeyCtrl.text.trim();
-    final theme = ThemeService.instance.current;
-
-    if (key.isNotEmpty) {
-      setState(() {
-        _geminiStatus = '✓ API Key saved securely to local storage.';
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('✓ Gemini API key saved! AI Coach is now fully activated.'),
-          backgroundColor: theme.primary,
-        ),
-      );
-    } else {
-      setState(() {
-        _geminiStatus = '⚠️ Please enter a valid API key.';
-      });
-    }
-  }
-
   void _syncWithServer() async {
     final theme = ThemeService.instance.current;
 
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Connecting to PeakMomentum Sync Server...'), duration: Duration(seconds: 1)),
+      const SnackBar(content: Text('Syncing with Cloud Firestore...'), duration: Duration(seconds: 1)),
     );
 
     final isOnline = await SyncService.isServerOnline();
@@ -176,7 +280,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('⚠️ Local sync server is offline. Run server.py on port 8080 to sync!'),
+            content: const Text('⚠️ Please sign in to sync your habits with Cloud Firestore.'),
             backgroundColor: theme.secondary,
           ),
         );
@@ -190,11 +294,86 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(pushed ? '☁️ Synced ${habits.length} habits with Web App!' : 'Failed to push habits.'),
+          content: Text(pushed ? '☁️ Synced ${habits.length} habits to Cloud Firestore!' : 'Failed to push habits.'),
           backgroundColor: pushed ? theme.primary : theme.secondary,
         ),
       );
     }
+  }
+
+  Future<void> _signOut() async {
+    final theme = ThemeService.instance.current;
+    try {
+      await AuthService.instance.signOut();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: const Text('Signed out.'), backgroundColor: theme.primary),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: const Text('Failed to sign out.'), backgroundColor: theme.secondary),
+        );
+      }
+    }
+  }
+
+  void _confirmDeleteAccount() {
+    final theme = ThemeService.instance.current;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: theme.cardBg,
+        title: Text(
+          'Delete Account?',
+          style: GoogleFonts.epilogue(color: theme.text, fontWeight: FontWeight.w900),
+        ),
+        content: Text(
+          'This will permanently delete your PeakMomentum account and all synced cloud data. This action cannot be undone.',
+          style: TextStyle(color: theme.textSub),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text('CANCEL', style: TextStyle(color: theme.textSub)),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              try {
+                await AuthService.instance.deleteAccount();
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Account deleted.')),
+                  );
+                }
+              } on AuthException catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(e.message), backgroundColor: const Color(0xFFFF4D4D)),
+                  );
+                }
+              } catch (_) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Could not delete account. Please try again.'),
+                      backgroundColor: Color(0xFFFF4D4D),
+                    ),
+                  );
+                }
+              }
+            },
+            child: const Text(
+              'DELETE',
+              style: TextStyle(color: Color(0xFFFF4D4D), fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   void _exportData() async {
@@ -265,105 +444,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: [
                     IconButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: Icon(Icons.arrow_back, color: theme.textSub),
+                      icon: Icon(Icons.arrow_back_outlined,
+                          color: theme.textSecondary),
                       style: IconButton.styleFrom(
-                        backgroundColor: theme.cardBg,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        backgroundColor: theme.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Text(
-                      'PROFILE & SETTINGS',
-                      style: GoogleFonts.manrope(
-                        color: theme.textSub,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.5,
-                      ),
-                    ),
+                    Text('Profile & settings', style: theme.overline),
                   ],
                 ),
                 const SizedBox(height: 12),
-
-                // Big Title
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'My',
-                      style: GoogleFonts.epilogue(
-                        fontSize: 46,
-                        fontWeight: FontWeight.w900,
-                        height: 1.05,
-                        letterSpacing: -1.5,
-                        color: theme.text,
-                      ),
-                    ),
-                    Text(
-                      'Profile',
-                      style: GoogleFonts.epilogue(
-                        fontSize: 46,
-                        fontWeight: FontWeight.w900,
-                        height: 1.05,
-                        letterSpacing: -1.5,
-                        color: theme.primary,
-                      ),
-                    ),
-                  ],
+                GradientHeading(
+                  prefix: 'My ',
+                  highlighted: 'Profile',
+                  style: theme.display,
+                  baseColor: theme.text,
                 ),
                 const SizedBox(height: 16),
 
-                // Settings Quote
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: theme.primary.withOpacity(0.06),
-                    borderRadius: const BorderRadius.horizontal(right: Radius.circular(12)),
-                    border: Border(
-                      left: BorderSide(color: theme.primary, width: 3),
-                    ),
-                  ),
-                  child: Text(
-                    '"Small daily disciplines compound into unshakable momentum."',
-                    style: GoogleFonts.manrope(
-                      fontSize: 12,
-                      fontStyle: FontStyle.italic,
-                      fontWeight: FontWeight.w600,
-                      color: theme.textSub,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-
                 // Profile Hero Card (Avatar + Name)
                 Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: theme.cardBg,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: theme.primary.withOpacity(0.2)),
-                  ),
+                  padding: const EdgeInsets.all(AppSpacing.cardPadding),
+                  decoration: theme.cardDecoration,
                   child: Row(
                     children: [
                       Stack(
                         children: [
                           Container(
-                            width: 64,
-                            height: 64,
+                            width: 56,
+                            height: 56,
                             decoration: BoxDecoration(
-                              color: theme.primary.withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(color: theme.primary, width: 2),
+                              color: theme.surfaceHigh,
+                              borderRadius: BorderRadius.circular(16),
                             ),
                             alignment: Alignment.center,
                             child: Text(
                               'PM',
-                              style: GoogleFonts.epilogue(
-                                color: theme.primary,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 22,
-                              ),
+                              style: theme.title.copyWith(color: theme.accent),
                             ),
                           ),
                           Positioned(
@@ -372,39 +493,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             child: GestureDetector(
                               onTap: _editProfileName,
                               child: Container(
-                                width: 24,
-                                height: 24,
+                                width: 22,
+                                height: 22,
                                 decoration: BoxDecoration(
-                                  color: theme.primary,
+                                  color: theme.accent,
                                   shape: BoxShape.circle,
                                 ),
-                                child: Icon(Icons.edit, size: 14, color: theme.primaryDark),
+                                child: Icon(Icons.edit_outlined,
+                                    size: 13, color: theme.onAccent),
                               ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(width: 16),
+                      const SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               _profileName,
-                              style: GoogleFonts.epilogue(fontSize: 18, fontWeight: FontWeight.w900, color: theme.text),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.title,
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'user@peakmomentum.app',
-                              style: GoogleFonts.manrope(fontSize: 12, color: theme.textSub),
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                _buildPill('Level 1', theme.primary),
-                                const SizedBox(width: 8),
-                                _buildPill('12🔥', theme.secondary),
-                              ],
+                              AuthService.instance.userEmail ?? 'Not signed in',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.caption,
                             ),
                           ],
                         ),
@@ -413,20 +531,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 14),
-
-                // Quick Stats Row
-                Row(
-                  children: [
-                    _buildQuickStat('12', 'STREAK', theme.primary, theme),
-                    const SizedBox(width: 10),
-                    _buildQuickStat('78%', 'MONTHLY AVG', theme.secondary, theme),
-                    const SizedBox(width: 10),
-                    _buildQuickStat('4.2h', 'FOCUS TIME', theme.tertiary, theme),
-                  ],
-                ),
-
-                const SizedBox(height: 24),
+                const SizedBox(height: AppSpacing.cardGap),
 
                 // ── GENERAL SETTINGS ──
                 _buildSectionCard(
@@ -438,8 +543,117 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     _buildToggleRow('Use 24hr clock', _use24HrClock, (v) => setState(() => _use24HrClock = v), theme),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
                     _buildNavigationRow('Language', _language, _showLanguagePicker, theme),
+                  ],
+                ),
+
+                const SizedBox(height: 16),
+
+                // ── REMINDERS ──
+                _buildSectionCard(
+                  title: 'REMINDERS',
+                  theme: theme,
+                  children: [
+                    _buildToggleRow(
+                      'Daily Habit Reminder',
+                      _remindersEnabled,
+                      _toggleReminders,
+                      theme,
+                    ),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
-                    _buildToggleRow('Notifications', _notifications, (v) => setState(() => _notifications = v), theme),
+                    Opacity(
+                      opacity: _remindersEnabled ? 1.0 : 0.45,
+                      child: IgnorePointer(
+                        ignoring: !_remindersEnabled,
+                        child: _buildNavigationRow(
+                          'Reminder Time',
+                          _formatTime(_reminderTime),
+                          _pickReminderTime,
+                          theme,
+                        ),
+                      ),
+                    ),
+                    Divider(color: theme.border.withOpacity(0.3), height: 1),
+                    Opacity(
+                      opacity: _remindersEnabled ? 1.0 : 0.45,
+                      child: IgnorePointer(
+                        ignoring: !_remindersEnabled,
+                        child: _buildToggleRow(
+                          'Streak-at-Risk Alert (9:00 PM)',
+                          _streakReminderEnabled,
+                          _toggleStreakReminder,
+                          theme,
+                        ),
+                      ),
+                    ),
+                    if (!_hasNotificationPermission &&
+                        NotificationService.instance.isSupported) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: theme.surfaceVariant,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: theme.border.withOpacity(0.4),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.notifications_off_outlined,
+                                  size: 16,
+                                  color: theme.primary,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Notifications are disabled',
+                                    style: GoogleFonts.manrope(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: theme.text,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'To receive habit reminders, open your device Settings > Apps > PeakMomentum > Notifications and allow notifications.',
+                              style: GoogleFonts.manrope(
+                                fontSize: 11.5,
+                                color: theme.textSub,
+                                height: 1.4,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton.icon(
+                                onPressed: () => NotificationService.instance
+                                    .openNotificationSettings(),
+                                icon: Icon(
+                                  Icons.settings_outlined,
+                                  size: 15,
+                                  color: theme.primary,
+                                ),
+                                label: Text(
+                                  'Open Settings',
+                                  style: GoogleFonts.manrope(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: theme.primary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
 
@@ -680,7 +894,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           await Clipboard.setData(ClipboardData(text: archive));
                           copied = true;
                         } catch (_) {}
-                        if (!mounted) return;
+                        if (!context.mounted) return;
                         if (copied) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
@@ -835,46 +1049,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   title: 'AI SETTINGS',
                   theme: theme,
                   children: [
-                    Text(
-                      'Paste your Gemini API key to power AI Coach, daily briefs and weekly reports.',
-                      style: GoogleFonts.manrope(color: theme.textSub, fontSize: 11),
-                    ),
-                    const SizedBox(height: 10),
                     Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _geminiKeyCtrl,
-                            obscureText: true,
-                            style: TextStyle(color: theme.text, fontSize: 13),
-                            decoration: InputDecoration(
-                              hintText: 'Paste Gemini API key here',
-                              hintStyle: TextStyle(color: theme.textSub.withOpacity(0.5), fontSize: 13),
-                              filled: true,
-                              fillColor: theme.surfaceVariant,
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.psychology,
+                              color: _coachConfigured == true ? const Color(0xFF22C55E) : theme.textSub,
+                              size: 20,
                             ),
-                          ),
+                            const SizedBox(width: 10),
+                            Text(
+                              _checkingCoach
+                                  ? 'AI Coach: Checking...'
+                                  : (_coachConfigured == true
+                                      ? 'AI Coach: Connected'
+                                      : 'AI Coach: Not configured'),
+                              style: GoogleFonts.manrope(
+                                color: theme.text,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: theme.primary,
-                            foregroundColor: theme.primaryDark,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                          ),
-                          onPressed: _saveGeminiKey,
-                          child: Text('SAVE', style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 12)),
+                        IconButton(
+                          icon: Icon(Icons.refresh, size: 18, color: theme.textSub),
+                          onPressed: _checkingCoach ? null : _checkCoachStatus,
                         ),
                       ],
                     ),
-                    if (_geminiStatus.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(_geminiStatus, style: GoogleFonts.manrope(color: theme.primary, fontSize: 11, fontWeight: FontWeight.bold)),
-                    ],
                   ],
                 ),
 
@@ -885,6 +1090,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   title: 'DATA MANAGEMENT',
                   theme: theme,
                   children: [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.dns_outlined, color: theme.text),
+                      title: Text('Sync Server URL', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 14, color: theme.text)),
+                      subtitle: Text(SyncService.baseUrl, style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
+                      trailing: Icon(Icons.edit, color: theme.textSub, size: 16),
+                      onTap: () {
+                        final ctrl = TextEditingController(text: SyncService.baseUrl);
+                        showDialog(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            backgroundColor: theme.cardBg,
+                            title: Text('Sync Server URL', style: GoogleFonts.epilogue(fontWeight: FontWeight.w900, color: theme.text)),
+                            content: TextField(
+                              controller: ctrl,
+                              style: TextStyle(color: theme.text, fontSize: 13),
+                              decoration: InputDecoration(
+                                hintText: 'http://192.168.1.10:8080',
+                                hintStyle: TextStyle(color: theme.textSub),
+                                filled: true,
+                                fillColor: theme.surfaceVariant,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                              ),
+                            ),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(ctx), child: Text('Cancel', style: TextStyle(color: theme.textSub))),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(backgroundColor: theme.primary, foregroundColor: theme.primaryDark),
+                                onPressed: () async {
+                                  await SyncService.setBaseUrl(ctrl.text);
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  if (mounted) setState(() {});
+                                },
+                                child: const Text('Save'),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                    Divider(color: theme.border.withOpacity(0.3), height: 1),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(Icons.cloud_sync, color: theme.primary),
@@ -903,14 +1149,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.alternate_email, color: theme.textSub),
+                      title: Text('Account', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 14, color: theme.text)),
+                      subtitle: Text(
+                        AuthService.instance.userEmail ?? 'Not signed in',
+                        style: GoogleFonts.manrope(fontSize: 12, color: theme.textSub),
+                      ),
+                    ),
+                    Divider(color: theme.border.withOpacity(0.3), height: 1),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.logout, color: Color(0xFFF59E0B)),
-                      title: Text('Logout', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 14, color: const Color(0xFFF59E0B))),
+                      title: Text('Sign out', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 14, color: const Color(0xFFF59E0B))),
                       trailing: Icon(Icons.chevron_right, color: theme.textSub, size: 18),
-                      onTap: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Logged out successfully.')),
-                        );
-                      },
+                      onTap: _signOut,
+                    ),
+                    Divider(color: theme.border.withOpacity(0.3), height: 1),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.person_remove_outlined, color: Color(0xFFFF4D4D)),
+                      title: Text('Delete account', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 14, color: const Color(0xFFFF4D4D))),
+                      trailing: Icon(Icons.chevron_right, color: theme.textSub, size: 18),
+                      onTap: _confirmDeleteAccount,
                     ),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
                     ListTile(
@@ -942,93 +1202,80 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildPill(String text, Color color) {
+  Widget _buildSectionCard(
+      {required String title,
+      required List<Widget> children,
+      required AppTheme theme}) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.12),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(text, style: GoogleFonts.manrope(color: color, fontSize: 11, fontWeight: FontWeight.w900)),
-    );
-  }
-
-  Widget _buildQuickStat(String val, String label, Color color, AppTheme theme) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          color: theme.cardBg,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: theme.border.withOpacity(0.4)),
-        ),
-        child: Column(
-          children: [
-            Text(val, style: GoogleFonts.epilogue(fontSize: 22, fontWeight: FontWeight.w900, color: color)),
-            const SizedBox(height: 4),
-            Text(label, style: GoogleFonts.manrope(fontSize: 9, fontWeight: FontWeight.w900, color: theme.textSub, letterSpacing: 1.0)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSectionCard({required String title, required List<Widget> children, required AppTheme theme}) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: theme.cardBg,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: theme.border.withOpacity(0.4)),
-      ),
+      padding: const EdgeInsets.all(AppSpacing.cardPadding),
+      decoration: theme.cardDecoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: GoogleFonts.manrope(fontSize: 10, fontWeight: FontWeight.w900, color: theme.primary, letterSpacing: 1.2)),
-          const SizedBox(height: 14),
+          Text(title, style: theme.caption.copyWith(color: theme.textSecondary)),
+          const SizedBox(height: 10),
           ...children,
         ],
       ),
     );
   }
 
-  Widget _buildToggleRow(String label, bool value, ValueChanged<bool> onChanged, AppTheme theme) {
+  Widget _buildToggleRow(
+      String label, bool value, ValueChanged<bool> onChanged, AppTheme theme) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
+          Expanded(
+            child: Text(
+              label,
+              style: theme.bodyStrong.copyWith(fontSize: 14),
+            ),
+          ),
+          const SizedBox(width: 8),
           Switch(
             value: value,
             onChanged: onChanged,
-            activeColor: theme.primary,
-            activeTrackColor: theme.primary.withOpacity(0.3),
-            inactiveThumbColor: Colors.grey,
-            inactiveTrackColor: theme.surfaceVariant,
+            activeColor: theme.accent,
+            activeTrackColor: theme.accent.withOpacity(0.3),
+            inactiveThumbColor: theme.textSecondary,
+            inactiveTrackColor: theme.surfaceHigh,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildNavigationRow(String label, String value, VoidCallback onTap, AppTheme theme) {
+  Widget _buildNavigationRow(
+      String label, String value, VoidCallback onTap, AppTheme theme) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(label, style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
-            Row(
-              children: [
-                Text(value, style: GoogleFonts.manrope(fontSize: 13, fontWeight: FontWeight.bold, color: theme.primary)),
-                const SizedBox(width: 4),
-                Icon(Icons.chevron_right, size: 18, color: theme.primary),
-              ],
+            Expanded(
+              child: Text(
+                label,
+                style: theme.bodyStrong.copyWith(fontSize: 14),
+              ),
             ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.caption.copyWith(
+                  fontSize: 13,
+                  color: theme.accent,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right_outlined,
+                size: 18, color: theme.textSecondary),
           ],
         ),
       ),

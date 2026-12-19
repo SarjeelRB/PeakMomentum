@@ -1,1 +1,0 @@
-I will write a python script `scratch/find_track_js.py` to search `transcript.jsonl` for lines containing `\bTRACK\b` and `function` or `init` or `addPerson` or `closeDetail` to find the exact JavaScript definition block of the `TRACK` object.

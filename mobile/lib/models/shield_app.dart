@@ -2,6 +2,7 @@ class ShieldApp {
   final String id;
   final String name;
   final String icon; // emoji or icon name
+  final String iconBase64;
   final String category;
   int usageMinutes;
   int dailyLimitMinutes;
@@ -16,6 +17,7 @@ class ShieldApp {
     required this.id,
     required this.name,
     required this.icon,
+    this.iconBase64 = '',
     this.category = 'Social',
     this.usageMinutes = 0,
     this.dailyLimitMinutes = 30,
@@ -38,6 +40,7 @@ class ShieldApp {
         'id': id,
         'name': name,
         'icon': icon,
+        'iconBase64': iconBase64,
         'category': category,
         'usageMinutes': usageMinutes,
         'dailyLimitMinutes': dailyLimitMinutes,
@@ -53,6 +56,7 @@ class ShieldApp {
         id: json['id'] as String,
         name: json['name'] as String,
         icon: json['icon'] as String? ?? '📱',
+        iconBase64: json['iconBase64'] as String? ?? '',
         category: json['category'] as String? ?? 'Social',
         usageMinutes: (json['usageMinutes'] as num?)?.toInt() ?? 0,
         dailyLimitMinutes: (json['dailyLimitMinutes'] as num?)?.toInt() ?? 30,
@@ -65,6 +69,8 @@ class ShieldApp {
       );
 
   ShieldApp copyWith({
+    String? name,
+    String? iconBase64,
     int? usageMinutes,
     int? dailyLimitMinutes,
     int? openCount,
@@ -76,8 +82,9 @@ class ShieldApp {
   }) {
     return ShieldApp(
       id: id,
-      name: name,
+      name: name ?? this.name,
       icon: icon,
+      iconBase64: iconBase64 ?? this.iconBase64,
       category: category,
       usageMinutes: usageMinutes ?? this.usageMinutes,
       dailyLimitMinutes: dailyLimitMinutes ?? this.dailyLimitMinutes,

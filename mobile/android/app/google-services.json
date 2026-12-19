@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "622603662776",
+    "project_id": "peakmomentum-194c9",
+    "storage_bucket": "peakmomentum-194c9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:622603662776:android:ed01d41a349c1e03f34b4d",
+        "android_client_info": {
+          "package_name": "com.sarjeel.peakmomentum"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "622603662776-d605hnkgkqelb6bd2jm12i6kk0k95ret.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.sarjeel.peakmomentum",
+            "certificate_hash": "34feb9e40cf1c51f6ac8dde41e645e7a4b57f216"
+          }
+        },
+        {
+          "client_id": "622603662776-ndf333e6m11oemboj9e9jcrjgsktnq61.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDoTJhbhfn-rhWBzmUJMmxWR2LjQ4jNii4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "622603662776-ndf333e6m11oemboj9e9jcrjgsktnq61.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

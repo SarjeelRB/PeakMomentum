@@ -1,5 +1,6 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../services/auth_service.dart';
 import '../services/theme_service.dart';
 
 class OutlinedBoltIcon extends StatelessWidget {
@@ -14,7 +15,7 @@ class OutlinedBoltIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveColor = color ?? ThemeService.instance.current.primary;
+    final effectiveColor = color ?? ThemeService.instance.current.accent;
     return CustomPaint(
       size: Size(size * 0.72, size),
       painter: _OutlinedBoltPainter(color: effectiveColor),
@@ -56,7 +57,8 @@ class _OutlinedBoltPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _OutlinedBoltPainter oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(covariant _OutlinedBoltPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class BrandHeaderTitle extends StatelessWidget {
@@ -72,38 +74,15 @@ class BrandHeaderTitle extends StatelessWidget {
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            OutlinedBoltIcon(size: 22, color: theme.primary),
+            OutlinedBoltIcon(size: 20, color: theme.accent),
             const SizedBox(width: 8),
-            if (theme.id == 'dark')
-              Text(
-                'PEAKMOMENTUM',
-                style: GoogleFonts.epilogue(
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 2.5,
-                  color: const Color(0xFFFF906A),
-                  fontSize: 17,
-                ),
-              )
-            else
-              RichText(
-                text: TextSpan(
-                  style: GoogleFonts.epilogue(
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 2.5,
-                    fontSize: 17,
-                  ),
-                  children: [
-                    TextSpan(
-                      text: 'PEAK',
-                      style: TextStyle(color: theme.primary),
-                    ),
-                    TextSpan(
-                      text: 'MOMENTUM',
-                      style: TextStyle(color: theme.text),
-                    ),
-                  ],
-                ),
+            Flexible(
+              child: Text(
+                'PeakMomentum',
+                overflow: TextOverflow.ellipsis,
+                style: theme.title,
               ),
+            ),
           ],
         );
       },
@@ -116,38 +95,53 @@ class BrandPmAvatarButton extends StatelessWidget {
 
   const BrandPmAvatarButton({super.key, required this.onTap});
 
+  String _initialsFromUser(User? user) {
+    final name = user?.displayName?.trim() ?? '';
+    if (name.isNotEmpty) {
+      final parts = name.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+      if (parts.length >= 2) {
+        return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+      }
+      return parts.first.substring(0, parts.first.length >= 2 ? 2 : 1).toUpperCase();
+    }
+    final email = user?.email?.trim() ?? '';
+    if (email.isNotEmpty) {
+      final local = email.split('@').first;
+      if (local.isNotEmpty) {
+        return local.substring(0, local.length >= 2 ? 2 : 1).toUpperCase();
+      }
+    }
+    return '?';
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: ThemeService.instance,
+      animation: Listenable.merge([ThemeService.instance, AuthService.instance]),
       builder: (context, _) {
         final theme = ThemeService.instance.current;
+        final initials = _initialsFromUser(FirebaseAuth.instance.currentUser);
 
-        return GestureDetector(
-          onTap: onTap,
-          child: Container(
-            margin: const EdgeInsets.only(right: 16),
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: theme.cardBg,
-              shape: BoxShape.circle,
-              border: Border.all(color: theme.primary, width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: theme.primary.withOpacity(0.35),
-                  blurRadius: 10,
-                  spreadRadius: 1,
+        return Padding(
+          padding: const EdgeInsets.only(right: 12),
+          child: Material(
+            color: theme.surfaceHigh,
+            shape: const CircleBorder(),
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onTap,
+              child: SizedBox(
+                width: 36,
+                height: 36,
+                child: Center(
+                  child: Text(
+                    initials,
+                    style: theme.caption.copyWith(
+                      color: theme.text,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
-              ],
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              'PM',
-              style: GoogleFonts.epilogue(
-                color: theme.primary,
-                fontSize: 11,
-                fontWeight: FontWeight.w900,
               ),
             ),
           ),

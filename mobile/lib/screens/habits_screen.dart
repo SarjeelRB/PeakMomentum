@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/habit.dart';
 import '../widgets/habit_card.dart';
 import '../widgets/add_habit_sheet.dart';
+import '../widgets/app_states.dart';
 import '../widgets/brand_header.dart';
 import '../widgets/confetti_celebration.dart';
+import '../services/coach_service.dart';
+import '../services/family_service.dart';
 import '../services/habit_storage_service.dart';
+import '../services/sync_service.dart';
 import '../services/theme_service.dart';
 import 'settings_screen.dart';
 import 'journal_screen.dart';
@@ -24,9 +28,13 @@ class _HabitsScreenState extends State<HabitsScreen> {
   static const _fullDayNames = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 
   List<Habit> _habits = [];
-  int _streakDays = 12;
+  int _streakDays = 0;
   int _streakFreezes = 2;
+  int _monthlyPct = 0;
   bool _isLoading = true;
+  String? _dailyBrief;
+  bool _briefLoading = false;
+  bool _briefError = false;
   late int _selectedDayIndex;
   late List<Map<String, String>> _weekDays;
   late String _dateLabel;
@@ -51,17 +59,82 @@ class _HabitsScreenState extends State<HabitsScreen> {
   }
 
   Future<void> _loadData() async {
-    final loadedHabits = await HabitStorageService.loadHabits();
+    final loadedHabits = await SyncService.pullHabits() ?? await HabitStorageService.loadHabits();
     final refreshedHabits = await HabitStorageService.checkDailyReset(loadedHabits);
     final streak = await HabitStorageService.loadStreak();
     final freezes = await HabitStorageService.loadStreakFreezes();
+    final history = await HabitStorageService.loadHistory();
+
+    int sumPct = 0;
+    int countedDays = 0;
+    for (final entry in history.values) {
+      final pct = (entry['pct'] as num?)?.toInt();
+      if (pct != null) {
+        sumPct += pct;
+        countedDays++;
+      }
+    }
+    if (refreshedHabits.isNotEmpty) {
+      final doneToday = refreshedHabits.where((h) => h.done).length;
+      sumPct += ((doneToday / refreshedHabits.length) * 100).round();
+      countedDays++;
+    }
+    final monthlyPct = countedDays > 0 ? (sumPct / countedDays).round() : 0;
 
     if (mounted) {
       setState(() {
-        _habits = refreshedHabits;
+        _habits = List<Habit>.from(refreshedHabits);
         _streakDays = streak;
         _streakFreezes = freezes;
+        _monthlyPct = monthlyPct;
         _isLoading = false;
+      });
+      _loadDailyBrief();
+    }
+  }
+
+  Future<void> _loadDailyBrief({bool forceRefresh = false}) async {
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final prefs = await SharedPreferences.getInstance();
+    if (!forceRefresh && prefs.getString('pm_daily_brief_date') == today) {
+      final cached = prefs.getString('pm_daily_brief_text');
+      if (cached != null && cached.isNotEmpty) {
+        if (mounted) {
+          setState(() {
+            _dailyBrief = cached;
+            _briefError = false;
+          });
+        }
+        return;
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        _briefLoading = true;
+        _briefError = false;
+      });
+    }
+
+    try {
+      final ctx = await CoachContext.fromStorage();
+      final reply = await CoachService.sendMessage(
+        'Give me a punchy 1-2 sentence daily brief based on my habits, streak, and time of day.',
+        const [],
+        ctx,
+      );
+      await prefs.setString('pm_daily_brief_date', today);
+      await prefs.setString('pm_daily_brief_text', reply);
+      if (!mounted) return;
+      setState(() {
+        _dailyBrief = reply;
+        _briefLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _briefLoading = false;
+        _briefError = true;
       });
     }
   }
@@ -78,7 +151,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
 
   void _toggleHabit(int index) {
     try {
-      HapticFeedback.mediumImpact();
+      HapticFeedback.lightImpact();
     } catch (_) {}
     setState(() {
       final habit = _habits[index];
@@ -88,13 +161,14 @@ class _HabitsScreenState extends State<HabitsScreen> {
         progress: isNowDone ? habit.target : 0.0,
       );
     });
-    HabitStorageService.saveHabits(_habits);
+    SyncService.pushHabits(_habits);
+    FamilyService.instance.syncChildStatsIfAllowed();
     _checkAllDoneCelebration();
   }
 
   void _incrementHabit(int index) {
     try {
-      HapticFeedback.mediumImpact();
+      HapticFeedback.lightImpact();
     } catch (_) {}
     setState(() {
       final habit = _habits[index];
@@ -107,7 +181,8 @@ class _HabitsScreenState extends State<HabitsScreen> {
         done: isDone,
       );
     });
-    HabitStorageService.saveHabits(_habits);
+    SyncService.pushHabits(_habits);
+    FamilyService.instance.syncChildStatsIfAllowed();
     _checkAllDoneCelebration();
   }
 
@@ -119,11 +194,10 @@ class _HabitsScreenState extends State<HabitsScreen> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
         decoration: BoxDecoration(
-          color: theme.cardBg,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          border: Border(top: BorderSide(color: theme.border)),
+          color: theme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
         child: SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -132,50 +206,49 @@ class _HabitsScreenState extends State<HabitsScreen> {
                 width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: theme.textSub.withOpacity(0.3),
+                  color: theme.hairline,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
               const SizedBox(height: 18),
-              const Text('🧊', style: TextStyle(fontSize: 40)),
-              const SizedBox(height: 10),
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: theme.surfaceHigh,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.ac_unit_outlined, size: 26, color: theme.accent),
+              ),
+              const SizedBox(height: 12),
               Text(
                 'Streak Freeze Shield',
-                style: GoogleFonts.epilogue(fontSize: 20, fontWeight: FontWeight.w900, color: theme.text),
+                style: theme.title,
               ),
               const SizedBox(height: 6),
               Text(
                 'If life gets in the way and you miss a day, an active Streak Freeze automatically preserves your streak without resetting to zero.',
                 textAlign: TextAlign.center,
-                style: GoogleFonts.manrope(fontSize: 13, color: theme.textSub, height: 1.4),
+                style: theme.body.copyWith(color: theme.textSecondary, fontSize: 13.5),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: theme.surfaceVariant,
-                  borderRadius: BorderRadius.circular(16),
-                ),
+                padding: const EdgeInsets.all(AppSpacing.cardPadding),
+                decoration: theme.highCardDecoration,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Available Freezes:', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, color: theme.text)),
-                    Text('$_streakFreezes Tokens', style: GoogleFonts.epilogue(fontWeight: FontWeight.w900, fontSize: 16, color: const Color(0xFF38BDF8))),
+                    Text('Available freezes', style: theme.bodyStrong),
+                    Text('$_streakFreezes', style: theme.title.copyWith(color: theme.accent)),
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
-                height: 48,
                 child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0EA5E9),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
                   onPressed: () => Navigator.pop(ctx),
-                  child: Text('KEEP SHIELD ACTIVE', style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 13)),
+                  child: const Text('Keep shield active'),
                 ),
               ),
             ],
@@ -197,7 +270,8 @@ class _HabitsScreenState extends State<HabitsScreen> {
           setState(() {
             _habits.add(newHabit);
           });
-          HabitStorageService.saveHabits(_habits);
+          SyncService.pushHabits(_habits);
+          FamilyService.instance.syncChildStatsIfAllowed();
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('⚡ Added "${newHabit.name}"!'),
@@ -219,10 +293,9 @@ class _HabitsScreenState extends State<HabitsScreen> {
 
         if (_isLoading) {
           return Scaffold(
-            backgroundColor: theme.bg,
-            body: Center(
-              child: CircularProgressIndicator(color: theme.primary),
-            ),
+            backgroundColor: theme.background,
+            appBar: AppBar(title: const BrandHeaderTitle()),
+            body: const AppLoadingState(label: 'Loading your habits...'),
           );
         }
 
@@ -231,11 +304,9 @@ class _HabitsScreenState extends State<HabitsScreen> {
         final remainingCount = totalCount - completedCount;
 
         return Scaffold(
-          backgroundColor: theme.bg,
+          backgroundColor: theme.background,
           appBar: AppBar(
             title: const BrandHeaderTitle(),
-            backgroundColor: Colors.transparent,
-            elevation: 0,
             actions: [
               IconButton(
                 tooltip: 'Habit Journal',
@@ -255,354 +326,303 @@ class _HabitsScreenState extends State<HabitsScreen> {
               ),
             ],
           ),
-          body: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            children: [
-              // Date label
-              Text(
-                _dateLabel,
-                style: GoogleFonts.manrope(
-                  color: theme.textSub,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.5,
+          body: RefreshIndicator(
+            color: theme.accent,
+            backgroundColor: theme.surface,
+            onRefresh: _loadData,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.pagePadding, vertical: 8),
+              children: [
+                Text(
+                  _dateLabel,
+                  style: theme.overline,
                 ),
-              ),
-              const SizedBox(height: 4),
-
-              // Main Title: Today's Momentum (Epilogue font like Web hf)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    "Today's",
-                    style: GoogleFonts.epilogue(
-                      fontSize: 46,
-                      fontWeight: FontWeight.w900,
-                      height: 1.05,
-                      letterSpacing: -1.5,
-                      color: theme.text,
-                    ),
-                  ),
-                  Text(
-                    "Momentum",
-                    style: GoogleFonts.epilogue(
-                      fontSize: 46,
-                      fontWeight: FontWeight.w900,
-                      height: 1.05,
-                      letterSpacing: -1.5,
-                      color: theme.primary,
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 8),
-
-              // Subtitle
-              Text(
-                '$remainingCount habits remaining  ·  $_streakDays-day streak 🔥',
-                style: GoogleFonts.manrope(
-                  color: theme.textSub,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
+                const SizedBox(height: 6),
+                GradientHeading(
+                  prefix: "Today's ",
+                  highlighted: 'Momentum',
+                  style: theme.display,
+                  baseColor: theme.text,
                 ),
-              ),
+                const SizedBox(height: 6),
+                Text(
+                  '$remainingCount habits remaining · $_streakDays-day streak',
+                  style: theme.caption.copyWith(fontSize: 13),
+                ),
+                const SizedBox(height: 16),
 
-              const SizedBox(height: 18),
+                // Horizontal Week Strip (Mon - Sun)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: _weekDays.asMap().entries.map((entry) {
+                      final index = entry.key;
+                      final item = entry.value;
+                      final isSelected = index == _selectedDayIndex;
+                      final isPast = index < _selectedDayIndex;
 
-              // Horizontal Week Strip (Mon - Sun)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: _weekDays.asMap().entries.map((entry) {
-                    final index = entry.key;
-                    final item = entry.value;
-                    final isSelected = index == _selectedDayIndex;
-                    final isPast = index < _selectedDayIndex;
-
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: GestureDetector(
-                        onTap: () {
-                          setState(() => _selectedDayIndex = index);
-                        },
-                        child: Column(
-                          children: [
-                            Text(
-                              item['day']!,
-                              style: GoogleFonts.manrope(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w900,
-                                color: isSelected ? theme.primary : theme.textSub,
-                                letterSpacing: 1.0,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? theme.surfaceVariant
-                                    : (isPast ? theme.primary : theme.cardBg),
-                                shape: BoxShape.circle,
-                                border: isSelected
-                                    ? Border.all(color: theme.primary, width: 2)
-                                    : null,
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                item['num']!,
-                                style: GoogleFonts.epilogue(
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 13,
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: GestureDetector(
+                          onTap: () => setState(() => _selectedDayIndex = index),
+                          child: Column(
+                            children: [
+                              Text(
+                                item['day']!,
+                                style: theme.caption.copyWith(
+                                  fontSize: 11,
                                   color: isSelected
-                                      ? theme.primary
-                                      : (isPast ? theme.primaryDark : theme.textSub),
+                                      ? theme.accent
+                                      : theme.textSecondary,
                                 ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 6),
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? theme.accent.withOpacity(0.15)
+                                      : (isPast
+                                          ? theme.surfaceHigh
+                                          : theme.surface),
+                                  shape: BoxShape.circle,
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  item['num']!,
+                                  style: theme.bodyStrong.copyWith(
+                                    fontSize: 13,
+                                    color: isSelected
+                                        ? theme.accent
+                                        : (isPast
+                                            ? theme.text
+                                            : theme.textSecondary),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    );
-                  }).toList(),
+                      );
+                    }).toList(),
+                  ),
                 ),
-              ),
 
-              const SizedBox(height: 20),
+                const SizedBox(height: 16),
 
-              // 3 Stats Row (Monthly %, Streak, Done)
-              Row(
-                children: [
-                  _buildStatCard('84%', 'Monthly', theme.primary, theme),
-                  const SizedBox(width: 10),
-                  _buildStatCard('$_streakDays', 'Streak', theme.secondary, theme),
-                  const SizedBox(width: 10),
-                  _buildStatCard('$completedCount/$totalCount', 'Done', theme.tertiary, theme, isShareable: true),
-                ],
-              ),
-
-              const SizedBox(height: 20),
-
-              // Quote Card
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                decoration: BoxDecoration(
-                  color: theme.cardBg,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: theme.border.withOpacity(0.3)),
-                ),
-                child: Row(
+                // 3 Stats Row (Monthly %, Streak, Done)
+                Row(
                   children: [
-                    Icon(Icons.format_quote, color: theme.primary, size: 22),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Small habits, big life. One rep at a time.',
-                        style: GoogleFonts.manrope(
-                          fontStyle: FontStyle.italic,
-                          color: theme.textSub,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
+                    _buildStatCard('$_monthlyPct%', 'Monthly', theme,
+                        valueColor: AppStatsColors.completion),
+                    const SizedBox(width: AppSpacing.cardGap),
+                    _buildStatCard('$_streakDays', 'Streak', theme,
+                        valueColor: AppStatsColors.streak),
+                    const SizedBox(width: AppSpacing.cardGap),
+                    _buildStatCard('$completedCount/$totalCount', 'Done', theme,
+                        valueColor: AppStatsColors.completion),
                   ],
                 ),
-              ),
 
-              const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.cardGap),
 
-              // Streak Freeze Card
-              InkWell(
-                onTap: _showStreakFreezeModal,
-                borderRadius: BorderRadius.circular(16),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0EA5E9).withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF0EA5E9).withOpacity(0.3)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Text('🧊', style: TextStyle(fontSize: 22)),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '$_streakFreezes STREAK FREEZES ACTIVE',
-                              style: GoogleFonts.epilogue(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.0,
-                                color: const Color(0xFF38BDF8),
-                              ),
+                // Streak Freeze Card
+                Material(
+                  color: theme.surface,
+                  borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+                  child: InkWell(
+                    onTap: _showStreakFreezeModal,
+                    borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.cardPadding),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: theme.surfaceHigh,
+                              shape: BoxShape.circle,
                             ),
+                            child: Icon(Icons.ac_unit_outlined,
+                                size: 20, color: theme.textSecondary),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '$_streakFreezes Streak freezes active',
+                                  style: theme.bodyStrong,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Your $_streakDays-day streak is shielded against missed days',
+                                  style: theme.caption,
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.chevron_right_outlined,
+                              size: 20, color: theme.textSecondary),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: AppSpacing.cardGap),
+
+                // AI Coach Card (Gemini)
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.cardPadding),
+                  decoration: theme.cardDecoration,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.auto_awesome_outlined,
+                              color: theme.textSecondary, size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Daily brief',
+                              style: theme.bodyStrong,
+                            ),
+                          ),
+                          IconButton(
+                            icon: Icon(Icons.refresh_outlined,
+                                size: 18, color: theme.textSecondary),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            onPressed: _briefLoading
+                                ? null
+                                : () => _loadDailyBrief(forceRefresh: true),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      if (_briefLoading)
+                        Row(
+                          children: [
+                            SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: theme.accent),
+                            ),
+                            const SizedBox(width: 8),
                             Text(
-                              'Your $_streakDays-day streak is shielded against missed days',
-                              style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub),
+                              'Loading your daily brief...',
+                              style: theme.caption,
                             ),
                           ],
+                        )
+                      else if (_briefError)
+                        GestureDetector(
+                          onTap: () => _loadDailyBrief(forceRefresh: true),
+                          child: Text(
+                            "Couldn't load your brief · Tap to retry",
+                            style: theme.body.copyWith(
+                              color: theme.danger,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                        )
+                      else
+                        Text(
+                          _dailyBrief ?? '',
+                          style: theme.body.copyWith(fontSize: 14),
                         ),
-                      ),
-                      Icon(Icons.chevron_right, size: 18, color: theme.textSub),
                     ],
                   ),
                 ),
-              ),
 
-              const SizedBox(height: 14),
+                const SizedBox(height: 20),
 
-              // AI Coach Card (Gemini)
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: theme.cardBg,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: theme.primary.withOpacity(0.2)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                // Habit Cards Section
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        Icon(Icons.auto_awesome, color: theme.primary, size: 16),
-                        const SizedBox(width: 8),
-                        Text(
-                          'AI COACH · GEMINI',
-                          style: GoogleFonts.manrope(
-                            color: theme.textSub,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.5,
-                          ),
-                        ),
-                      ],
+                    GradientHeading(
+                      prefix: 'Your ',
+                      highlighted: 'habits',
+                      style: theme.title,
+                      baseColor: theme.text,
                     ),
-                    const SizedBox(height: 8),
                     Text(
-                      'Consistency beats intensity. Win the morning routine, win the entire day.',
-                      style: GoogleFonts.manrope(
-                        color: theme.text,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                        height: 1.4,
-                      ),
+                      '$totalCount total',
+                      style: theme.caption,
                     ),
                   ],
                 ),
-              ),
+                const SizedBox(height: AppSpacing.cardGap),
 
-              const SizedBox(height: 24),
+                if (_habits.isEmpty)
+                  AppEmptyState(
+                    icon: Icons.check_circle_outline,
+                    message:
+                        'No habits yet. Add your first habit to start building momentum.',
+                    actionLabel: 'Add habit',
+                    onAction: _openAddHabitModal,
+                  )
+                else
+                  ..._habits.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final habit = entry.value;
+                    return HabitCard(
+                      habit: habit,
+                      onToggle: () => _toggleHabit(idx),
+                      onIncrement: () => _incrementHabit(idx),
+                    );
+                  }),
 
-              // Habit Cards Section
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'YOUR HABITS',
-                    style: GoogleFonts.manrope(
-                      color: theme.textSub,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                  Text(
-                    '$totalCount TOTAL',
-                    style: GoogleFonts.manrope(
-                      color: theme.textSub,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              ..._habits.asMap().entries.map((entry) {
-                final idx = entry.key;
-                final habit = entry.value;
-                return HabitCard(
-                  habit: habit,
-                  onToggle: () => _toggleHabit(idx),
-                  onIncrement: () => _incrementHabit(idx),
-                );
-              }),
-
-              const SizedBox(height: 60),
-            ],
+                const SizedBox(height: 72),
+              ],
+            ),
           ),
           floatingActionButton: FloatingActionButton(
-            backgroundColor: theme.primary,
-            foregroundColor: theme.primaryDark,
+            backgroundColor: theme.accent,
+            foregroundColor: theme.onAccent,
+            elevation: 0,
             onPressed: _openAddHabitModal,
-            child: const Icon(Icons.add, size: 28),
+            child: const Icon(Icons.add_outlined, size: 26),
           ),
         );
       },
     );
   }
 
-  Widget _buildStatCard(String value, String label, Color accentColor, AppTheme theme, {bool isShareable = false}) {
+  Widget _buildStatCard(String value, String label, AppTheme theme,
+      {required Color valueColor}) {
     return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          if (isShareable) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('🎉 Shared your progress: $value ($label) completed!'),
-                backgroundColor: theme.primary,
-              ),
-            );
-          }
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-          decoration: BoxDecoration(
-            color: theme.cardBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: theme.border.withOpacity(0.3)),
-          ),
-          child: Column(
-            children: [
-              Text(
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.cardPadding),
+        decoration: theme.cardDecoration,
+        child: Column(
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
                 value,
-                style: GoogleFonts.epilogue(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w900,
-                  color: accentColor,
+                style: theme.display.copyWith(
+                  color: valueColor,
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                label.toUpperCase(),
-                style: GoogleFonts.manrope(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w900,
-                  color: theme.textSub,
-                  letterSpacing: 1.0,
-                ),
-              ),
-              if (isShareable) ...[
-                const SizedBox(height: 2),
-                Text(
-                  'SHARE ↗',
-                  style: GoogleFonts.manrope(
-                    fontSize: 9,
-                    fontWeight: FontWeight.w900,
-                    color: theme.primary,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-              ],
-            ],
-          ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.caption,
+            ),
+          ],
         ),
       ),
     );

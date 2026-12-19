@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../services/auth_service.dart';
+import '../services/sync_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/theme_sheet.dart';
 import 'main_shell.dart';
@@ -25,10 +28,16 @@ class _LandingScreenState extends State<LandingScreen> {
 
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
 
   Timer? _tickerTimer;
   bool _emailError = false;
+  bool _passwordError = false;
   bool _signupSuccess = false;
+  bool _isSignInMode = false;
+  bool _obscurePassword = true;
+  bool _isLoading = false;
+  String? _authError;
   int? _openFaqIndex;
 
   static const List<String> _tickerItems = [
@@ -194,6 +203,7 @@ class _LandingScreenState extends State<LandingScreen> {
     _tickerController.dispose();
     _nameController.dispose();
     _emailController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
@@ -209,31 +219,149 @@ class _LandingScreenState extends State<LandingScreen> {
   }
 
   void _openApp() {
+    if (AuthService.instance.currentUser == null) {
+      _scrollTo(_signupKey);
+      return;
+    }
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => const MainShell()),
     );
   }
 
-  void _handleSignup() {
+  Future<void> _handleSignup() async {
+    if (_isLoading) return;
     final email = _emailController.text.trim();
-    if (email.isEmpty || !email.contains('@')) {
-      setState(() => _emailError = true);
-      Future.delayed(const Duration(seconds: 2), () {
-        if (mounted) setState(() => _emailError = false);
+    final password = _passwordController.text;
+    final name = _nameController.text.trim();
+
+    final emailInvalid = email.isEmpty || !email.contains('@');
+    final passwordInvalid = password.length < 6;
+    if (emailInvalid || passwordInvalid) {
+      setState(() {
+        _emailError = emailInvalid;
+        _passwordError = passwordInvalid;
+        _authError = emailInvalid
+            ? 'Please enter a valid email address.'
+            : 'Password must be at least 6 characters.';
       });
       return;
     }
+
     setState(() {
       _emailError = false;
-      _signupSuccess = true;
+      _passwordError = false;
+      _authError = null;
+      _isLoading = true;
     });
+
+    try {
+      if (_isSignInMode) {
+        await AuthService.instance.signInWithEmail(
+          email: email,
+          password: password,
+        );
+      } else {
+        await AuthService.instance.signUpWithEmail(
+          name: name,
+          email: email,
+          password: password,
+        );
+      }
+      await SyncService.pullHabits();
+      if (!mounted) return;
+      setState(() {
+        _signupSuccess = true;
+        _isLoading = false;
+      });
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _authError = e.message;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _authError = 'Something went wrong. Please try again.';
+        _isLoading = false;
+      });
+    }
   }
 
-  void _handleGoogleSignup() {
+  Future<void> _handleGoogleSignup() async {
+    if (_isLoading) return;
     setState(() {
       _emailError = false;
-      _signupSuccess = true;
+      _passwordError = false;
+      _authError = null;
+      _isLoading = true;
     });
+
+    try {
+      final cred = await AuthService.instance.signInWithGoogle();
+      if (!mounted) return;
+      if (cred == null) {
+        setState(() => _isLoading = false);
+        return;
+      }
+      await SyncService.pullHabits();
+      if (!mounted) return;
+      setState(() {
+        _signupSuccess = true;
+        _isLoading = false;
+      });
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _authError = e.message;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _authError = 'Google sign-in failed. Please try again.';
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _handleForgotPassword() async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty || !email.contains('@')) {
+      setState(() {
+        _emailError = true;
+        _authError = 'Enter your email address above to receive a reset link.';
+      });
+      return;
+    }
+
+    setState(() {
+      _emailError = false;
+      _authError = null;
+      _isLoading = true;
+    });
+
+    try {
+      await AuthService.instance.sendPasswordResetEmail(email);
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Password reset email sent to $email'),
+          backgroundColor: ThemeService.instance.current.primary,
+        ),
+      );
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _authError = e.message;
+        _isLoading = false;
+      });
+    }
   }
 
   @override
@@ -245,6 +373,10 @@ class _LandingScreenState extends State<LandingScreen> {
         final width = MediaQuery.of(context).size.width;
         final isWide = width >= 840;
         final isTablet = width >= 600 && width < 840;
+
+        if (!kIsWeb) {
+          return _buildNativeWelcome(theme);
+        }
 
         return Scaffold(
           backgroundColor: theme.bg,
@@ -323,7 +455,7 @@ class _LandingScreenState extends State<LandingScreen> {
                 top: 0,
                 left: 0,
                 right: 0,
-                child: _buildNavBar(theme, isWide),
+                child: _buildNavBar(theme, isWide, width),
               ),
             ],
           ),
@@ -332,7 +464,105 @@ class _LandingScreenState extends State<LandingScreen> {
     );
   }
 
-  Widget _buildNavBar(AppTheme theme, bool isWide) {
+  Widget _buildNativeWelcome(AppTheme theme) {
+    return Scaffold(
+      backgroundColor: theme.bg,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: theme.primary.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: theme.primary.withOpacity(0.35)),
+                          ),
+                          child: Center(
+                            child: Icon(Icons.bolt_rounded, color: theme.primary, size: 20),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Text(
+                            'PEAKMOMENTUM',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.epilogue(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w900,
+                              color: theme.primary,
+                              letterSpacing: 2.0,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: 'Switch Theme (${theme.name})',
+                    onPressed: () => ThemeSheet.show(context),
+                    icon: Icon(Icons.palette_outlined, color: theme.primary, size: 20),
+                    style: IconButton.styleFrom(
+                      backgroundColor: theme.cardBg,
+                      side: BorderSide(color: theme.border.withOpacity(0.7)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(
+                  children: [
+                    const SizedBox(height: 12),
+                    Text(
+                      'Welcome to PeakMomentum',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.epilogue(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w900,
+                        color: theme.text,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 28),
+                      child: Text(
+                        'Sign up or sign in to sync your habits, streaks, and Focus Timer.',
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.manrope(
+                          fontSize: 14,
+                          color: theme.textSub,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      key: _signupKey,
+                      child: _buildSignupSection(theme),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNavBar(AppTheme theme, bool isWide, double width) {
+    final showOpenApp = width >= 520;
     return Container(
       decoration: BoxDecoration(
         color: theme.bg.withOpacity(0.92),
@@ -345,35 +575,38 @@ class _LandingScreenState extends State<LandingScreen> {
           child: Row(
             children: [
               // Brand
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: theme.primary.withOpacity(0.15),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: theme.primary.withOpacity(0.35)),
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: theme.primary.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: theme.primary.withOpacity(0.35)),
+                      ),
+                      child: Center(
+                        child: Icon(Icons.bolt_rounded, color: theme.primary, size: 20),
+                      ),
                     ),
-                    child: Center(
-                      child: Icon(Icons.bolt_rounded, color: theme.primary, size: 20),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        'PEAKMOMENTUM',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.epilogue(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w900,
+                          color: theme.primary,
+                          letterSpacing: 2.0,
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'PEAKMOMENTUM',
-                    style: GoogleFonts.epilogue(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w900,
-                      color: theme.primary,
-                      letterSpacing: 2.2,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-
-              const Spacer(),
 
               if (isWide) ...[
                 _navLink('Features', () => _scrollTo(_featuresKey), theme),
@@ -396,28 +629,29 @@ class _LandingScreenState extends State<LandingScreen> {
                   side: BorderSide(color: theme.border.withOpacity(0.7)),
                 ),
               ),
-              const SizedBox(width: 10),
-
-              ElevatedButton(
-                onPressed: _openApp,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: theme.primary,
-                  foregroundColor: theme.primaryDark,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+              if (showOpenApp) ...[
+                const SizedBox(width: 10),
+                ElevatedButton(
+                  onPressed: _openApp,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: theme.primary,
+                    foregroundColor: theme.primaryDark,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Text(
+                    'OPEN APP',
+                    style: GoogleFonts.manrope(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.0,
+                    ),
                   ),
                 ),
-                child: Text(
-                  'OPEN APP',
-                  style: GoogleFonts.manrope(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.0,
-                  ),
-                ),
-              ),
+              ],
             ],
           ),
         ),
@@ -738,7 +972,7 @@ class _LandingScreenState extends State<LandingScreen> {
                 ),
               ],
             ),
-            child: _signupSuccess
+            child: (_signupSuccess || AuthService.instance.currentUser != null)
                 ? Column(
                     children: [
                       const Text('🎉', style: TextStyle(fontSize: 44)),
@@ -788,7 +1022,7 @@ class _LandingScreenState extends State<LandingScreen> {
                       const Text('⚡', style: TextStyle(fontSize: 34)),
                       const SizedBox(height: 12),
                       Text(
-                        'Join PeakMomentum',
+                        _isSignInMode ? 'Welcome Back' : 'Join PeakMomentum',
                         style: GoogleFonts.epilogue(
                           fontSize: 26,
                           fontWeight: FontWeight.w900,
@@ -797,7 +1031,9 @@ class _LandingScreenState extends State<LandingScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Create your account and start building your first habit in under 2 minutes. No credit card needed.',
+                        _isSignInMode
+                            ? 'Sign in to sync your habits, streaks, and Focus Timer across devices.'
+                            : 'Create your account and start building your first habit in under 2 minutes. No credit card needed.',
                         textAlign: TextAlign.center,
                         style: GoogleFonts.manrope(
                           fontSize: 14,
@@ -805,13 +1041,80 @@ class _LandingScreenState extends State<LandingScreen> {
                           height: 1.6,
                         ),
                       ),
-                      const SizedBox(height: 24),
-                      _styledInput(
-                        controller: _nameController,
-                        hint: 'Your name',
-                        theme: theme,
+                      const SizedBox(height: 20),
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: theme.surfaceVariant,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: theme.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: GestureDetector(
+                                onTap: _isLoading
+                                    ? null
+                                    : () => setState(() {
+                                          _isSignInMode = false;
+                                          _authError = null;
+                                        }),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                  decoration: BoxDecoration(
+                                    color: !_isSignInMode ? theme.primary : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    'Create Account',
+                                    style: GoogleFonts.manrope(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: !_isSignInMode ? theme.primaryDark : theme.textSub,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: GestureDetector(
+                                onTap: _isLoading
+                                    ? null
+                                    : () => setState(() {
+                                          _isSignInMode = true;
+                                          _authError = null;
+                                        }),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                  decoration: BoxDecoration(
+                                    color: _isSignInMode ? theme.primary : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    'Sign In',
+                                    style: GoogleFonts.manrope(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: _isSignInMode ? theme.primaryDark : theme.textSub,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 18),
+                      if (!_isSignInMode) ...[
+                        _styledInput(
+                          controller: _nameController,
+                          hint: 'Your name',
+                          theme: theme,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       _styledInput(
                         controller: _emailController,
                         hint: 'Your email address',
@@ -819,11 +1122,66 @@ class _LandingScreenState extends State<LandingScreen> {
                         isError: _emailError,
                         keyboardType: TextInputType.emailAddress,
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
+                      _styledInput(
+                        controller: _passwordController,
+                        hint: 'Password (min. 6 characters)',
+                        theme: theme,
+                        isError: _passwordError,
+                        obscureText: _obscurePassword,
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscurePassword ? Icons.visibility_off : Icons.visibility,
+                            color: theme.textSub,
+                            size: 20,
+                          ),
+                          onPressed: () =>
+                              setState(() => _obscurePassword = !_obscurePassword),
+                        ),
+                      ),
+                      if (_isSignInMode) ...[
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: _isLoading ? null : _handleForgotPassword,
+                            child: Text(
+                              'Forgot password?',
+                              style: GoogleFonts.manrope(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: theme.primary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ] else
+                        const SizedBox(height: 14),
+                      if (_authError != null) ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFF4D4D).withOpacity(0.12),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFFFF4D4D).withOpacity(0.45),
+                            ),
+                          ),
+                          child: Text(
+                            _authError!,
+                            style: GoogleFonts.manrope(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: const Color(0xFFFF4D4D),
+                            ),
+                          ),
+                        ),
+                      ],
                       SizedBox(
                         width: double.infinity,
                         child: ElevatedButton(
-                          onPressed: _handleSignup,
+                          onPressed: _isLoading ? null : _handleSignup,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: theme.primary,
                             foregroundColor: theme.primaryDark,
@@ -833,14 +1191,23 @@ class _LandingScreenState extends State<LandingScreen> {
                             ),
                             elevation: 0,
                           ),
-                          child: Text(
-                            'CREATE FREE ACCOUNT →',
-                            style: GoogleFonts.manrope(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 1.0,
-                            ),
-                          ),
+                          child: _isLoading
+                              ? SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color: theme.primaryDark,
+                                  ),
+                                )
+                              : Text(
+                                  _isSignInMode ? 'SIGN IN →' : 'CREATE FREE ACCOUNT →',
+                                  style: GoogleFonts.manrope(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 1.0,
+                                  ),
+                                ),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -865,7 +1232,7 @@ class _LandingScreenState extends State<LandingScreen> {
                       SizedBox(
                         width: double.infinity,
                         child: OutlinedButton.icon(
-                          onPressed: _handleGoogleSignup,
+                          onPressed: _isLoading ? null : _handleGoogleSignup,
                           icon: Icon(Icons.g_mobiledata_rounded, color: theme.text, size: 24),
                           label: Text(
                             'Continue with Google',
@@ -897,11 +1264,14 @@ class _LandingScreenState extends State<LandingScreen> {
     required String hint,
     required AppTheme theme,
     bool isError = false,
+    bool obscureText = false,
+    Widget? suffixIcon,
     TextInputType? keyboardType,
   }) {
     return TextField(
       controller: controller,
       keyboardType: keyboardType,
+      obscureText: obscureText,
       style: GoogleFonts.manrope(
         color: theme.text,
         fontSize: 14,
@@ -912,6 +1282,7 @@ class _LandingScreenState extends State<LandingScreen> {
         hintStyle: GoogleFonts.manrope(color: theme.textSub.withOpacity(0.7)),
         filled: true,
         fillColor: theme.surfaceVariant,
+        suffixIcon: suffixIcon,
         contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),

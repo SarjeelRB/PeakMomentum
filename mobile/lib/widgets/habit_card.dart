@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../models/habit.dart';
 import '../services/theme_service.dart';
 
@@ -18,39 +17,23 @@ class HabitCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = ThemeService.instance.current;
-    final catColor = theme.primary;
     final pct = habit.completionPercentage;
     final isDone = habit.done;
+    final unitText = habit.unit.trim().isEmpty ? '' : ' ${habit.unit.trim()}';
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      decoration: BoxDecoration(
-        color: theme.cardBg,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: isDone ? theme.primary.withOpacity(0.35) : theme.border.withOpacity(0.3),
-          width: 1,
-        ),
-        boxShadow: [
-          if (isDone)
-            BoxShadow(
-              color: theme.primary.withOpacity(0.08),
-              blurRadius: 16,
-              spreadRadius: 2,
-            ),
-        ],
-      ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.cardGap),
       child: Material(
-        color: Colors.transparent,
+        color: theme.surface,
+        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
           onTap: onToggle,
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(AppSpacing.cardPadding),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Top Row: Category + Title + Action buttons
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -58,82 +41,81 @@ class HabitCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Category & Emoji
-                          Row(
-                            children: [
-                              Text(habit.emoji, style: const TextStyle(fontSize: 13)),
-                              const SizedBox(width: 6),
-                              Text(
-                                habit.category.toUpperCase(),
-                                style: GoogleFonts.manrope(
-                                  color: catColor,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 1.5,
-                                ),
-                              ),
-                            ],
+                          Text(
+                            habit.category,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.caption,
                           ),
-                          const SizedBox(height: 6),
-                          // Title in Epilogue (exact Web hf match)
+                          const SizedBox(height: 4),
                           Text(
                             habit.name,
-                            style: GoogleFonts.epilogue(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900,
-                              color: isDone ? theme.text.withOpacity(0.4) : theme.text,
-                              decoration: isDone ? TextDecoration.lineThrough : null,
-                              letterSpacing: -0.5,
+                            style: theme.title.copyWith(
+                              color: isDone
+                                  ? theme.textSecondary
+                                  : theme.text,
+                              decoration: isDone
+                                  ? TextDecoration.lineThrough
+                                  : null,
                             ),
                           ),
                           if (habit.goal.isNotEmpty) ...[
                             const SizedBox(height: 4),
                             Text(
                               habit.goal,
-                              style: GoogleFonts.manrope(
-                                color: theme.textSub,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                              ),
+                              style: theme.caption,
                             ),
                           ],
                         ],
                       ),
                     ),
-
-                    // Action buttons (14px rounded rectangles)
+                    const SizedBox(width: 12),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (!isDone && habit.target > 1) ...[
                           Material(
-                            color: theme.surfaceVariant,
-                            borderRadius: BorderRadius.circular(14),
+                            color: theme.surfaceHigh,
+                            borderRadius: BorderRadius.circular(12),
                             child: InkWell(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(12),
                               onTap: onIncrement,
                               child: SizedBox(
-                                width: 46,
-                                height: 46,
-                                child: Icon(Icons.add, color: theme.primary, size: 22),
+                                width: 42,
+                                height: 42,
+                                child: Icon(
+                                  Icons.add_outlined,
+                                  color: theme.text,
+                                  size: 20,
+                                ),
                               ),
                             ),
                           ),
                           const SizedBox(width: 8),
                         ],
                         Material(
-                          color: isDone ? theme.primary : theme.surfaceVariant,
-                          borderRadius: BorderRadius.circular(14),
+                          color: isDone ? theme.accent : theme.surfaceHigh,
+                          borderRadius: BorderRadius.circular(12),
                           child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(12),
                             onTap: onToggle,
                             child: SizedBox(
-                              width: 46,
-                              height: 46,
-                              child: Icon(
-                                isDone ? Icons.check : Icons.play_arrow,
-                                color: isDone ? theme.primaryDark : theme.primary,
-                                size: 22,
+                              width: 42,
+                              height: 42,
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 220),
+                                transitionBuilder: (child, anim) =>
+                                    ScaleTransition(scale: anim, child: child),
+                                child: Icon(
+                                  isDone
+                                      ? Icons.check_rounded
+                                      : Icons.play_arrow_outlined,
+                                  key: ValueKey<bool>(isDone),
+                                  color: isDone
+                                      ? theme.onAccent
+                                      : theme.textSecondary,
+                                  size: 20,
+                                ),
                               ),
                             ),
                           ),
@@ -142,43 +124,43 @@ class HabitCard extends StatelessWidget {
                     ),
                   ],
                 ),
-
-                const SizedBox(height: 16),
-
-                // Progress text: 45/60 MIN or 1/1 REPS
+                const SizedBox(height: 14),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      '${habit.progress.toInt()}/${habit.target.toInt()} ${habit.unit.toUpperCase()}',
-                      style: GoogleFonts.manrope(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.0,
-                        color: isDone ? theme.primary : theme.textSub,
+                    Flexible(
+                      child: Text(
+                        '${habit.progress.toInt()}/${habit.target.toInt()}$unitText',
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.caption.copyWith(
+                          color: isDone ? theme.accent : theme.textSecondary,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
                       '${(pct * 100).toInt()}%',
-                      style: GoogleFonts.manrope(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                        color: isDone ? theme.primary : theme.textSub,
+                      style: theme.caption.copyWith(
+                        color: isDone ? theme.accent : theme.textSecondary,
                       ),
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 8),
-
-                // Sleek blade progress bar
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: pct,
-                    minHeight: 6,
-                    backgroundColor: theme.surfaceVariant,
-                    valueColor: AlwaysStoppedAnimation<Color>(theme.primary),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0, end: pct),
+                    duration: AppSpacing.animDuration,
+                    curve: Curves.easeOutCubic,
+                    builder: (context, value, _) {
+                      return LinearProgressIndicator(
+                        value: value,
+                        minHeight: 6,
+                        backgroundColor: theme.surfaceHigh,
+                        valueColor: AlwaysStoppedAnimation<Color>(theme.accent),
+                      );
+                    },
                   ),
                 ),
               ],

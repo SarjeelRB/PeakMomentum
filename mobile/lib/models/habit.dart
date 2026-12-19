@@ -114,8 +114,8 @@ class Habit {
 
   /// Mirroring the Web version's default habits (PM.defaultHabits)
   static List<Habit> defaultHabits() {
-    return const [
-      Habit(
+    return [
+      const Habit(
         id: 1,
         name: 'Deep Work Session',
         category: 'Productivity',
@@ -127,7 +127,7 @@ class Habit {
         progress: 45.0,
         color: 'text-primary',
       ),
-      Habit(
+      const Habit(
         id: 2,
         name: 'Hydrate Well',
         category: 'Wellness',
@@ -139,7 +139,7 @@ class Habit {
         progress: 1.0,
         color: 'text-tertiary',
       ),
-      Habit(
+      const Habit(
         id: 3,
         name: 'Evening Reading',
         category: 'Mindset',
@@ -151,7 +151,7 @@ class Habit {
         progress: 0.0,
         color: 'text-secondary',
       ),
-      Habit(
+      const Habit(
         id: 4,
         name: 'Morning Run',
         category: 'Fitness',
@@ -163,7 +163,7 @@ class Habit {
         progress: 5.0,
         color: 'text-primary',
       ),
-      Habit(
+      const Habit(
         id: 5,
         name: 'Meditation',
         category: 'Mindfulness',

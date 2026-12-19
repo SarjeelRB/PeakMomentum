@@ -15,6 +15,7 @@ class AddHabitSheet extends StatefulWidget {
 class _AddHabitSheetState extends State<AddHabitSheet> {
   final _nameController = TextEditingController();
   final _goalController = TextEditingController();
+  String? _nameError;
 
   String _selectedCategory = 'Productivity';
   String _selectedEmoji = '🔥';
@@ -49,12 +50,7 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
   void _submit() {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a habit name'),
-          backgroundColor: Color(0xFFfc7d75),
-        ),
-      );
+      setState(() => _nameError = 'Please enter a habit name');
       return;
     }
 
@@ -89,19 +85,25 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
       {'key': 'text-emerald', 'label': 'Emerald', 'color': const Color(0xFF34D399)},
     ];
 
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.cardBg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border(top: BorderSide(color: theme.border.withOpacity(0.4))),
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.9,
       ),
-      padding: EdgeInsets.only(
-        top: 24,
-        left: 24,
-        right: 24,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      child: SingleChildScrollView(
+      child: Container(
+        decoration: BoxDecoration(
+          color: theme.cardBg,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          border: Border(top: BorderSide(color: theme.border.withOpacity(0.4))),
+        ),
+        padding: EdgeInsets.only(
+          top: 24,
+          left: 24,
+          right: 24,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+        ),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -184,10 +186,14 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
             const SizedBox(height: 8),
             TextField(
               controller: _nameController,
+              onChanged: (_) {
+                if (_nameError != null) setState(() => _nameError = null);
+              },
               style: GoogleFonts.manrope(color: theme.text, fontWeight: FontWeight.bold),
               decoration: InputDecoration(
                 hintText: 'e.g. Deep Work Session',
                 hintStyle: TextStyle(color: theme.textSub.withOpacity(0.5)),
+                errorText: _nameError,
                 filled: true,
                 fillColor: theme.surfaceVariant,
                 border: OutlineInputBorder(
@@ -283,12 +289,15 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       alignment: Alignment.center,
-                      child: Text(
-                        freq.toUpperCase(),
-                        style: GoogleFonts.manrope(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                          color: isSelected ? theme.primaryDark : theme.text,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          freq.toUpperCase(),
+                          style: GoogleFonts.manrope(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                            color: isSelected ? theme.primaryDark : theme.text,
+                          ),
                         ),
                       ),
                     ),
@@ -372,10 +381,14 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                _reminderTime.format(context),
-                                style: GoogleFonts.manrope(color: theme.text, fontWeight: FontWeight.w800, fontSize: 13),
+                              Flexible(
+                                child: Text(
+                                  _reminderTime.format(context),
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.manrope(color: theme.text, fontWeight: FontWeight.w800, fontSize: 13),
+                                ),
                               ),
+                              const SizedBox(width: 4),
                               Icon(Icons.schedule, size: 18, color: theme.primary),
                             ],
                           ),
@@ -484,6 +497,8 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
               ),
             ),
           ],
+        ),
+      ),
         ),
       ),
     );

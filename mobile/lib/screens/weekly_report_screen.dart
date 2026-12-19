@@ -1,9 +1,99 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../services/coach_service.dart';
+import '../services/habit_storage_service.dart';
+import '../services/shield_service.dart';
 import '../services/theme_service.dart';
 
-class WeeklyReportScreen extends StatelessWidget {
+class WeeklyReportScreen extends StatefulWidget {
   const WeeklyReportScreen({super.key});
+
+  @override
+  State<WeeklyReportScreen> createState() => _WeeklyReportScreenState();
+}
+
+class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
+  WeeklyStats? _stats;
+  bool _loadingStats = true;
+  String? _analysis;
+  bool _loadingAnalysis = false;
+  String? _analysisError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadReport();
+  }
+
+  Future<void> _loadReport() async {
+    final shield = ShieldService.instance;
+    final stats = await WeeklyStats.load(
+      blockedAttempts: shield.blockedAttempts,
+      minutesSaved: shield.minutesSaved,
+    );
+    if (!mounted) return;
+    setState(() {
+      _stats = stats;
+      _loadingStats = false;
+    });
+
+    if (stats.hasData) {
+      await _loadOrFetchAnalysis(stats);
+    }
+  }
+
+  Future<void> _loadOrFetchAnalysis(WeeklyStats stats, {bool forceRefresh = false}) async {
+    final cacheKey = 'pm_weekly_analysis_${stats.weekCacheKey}';
+    final prefs = await SharedPreferences.getInstance();
+    if (!forceRefresh) {
+      final cached = prefs.getString(cacheKey);
+      if (cached != null && cached.isNotEmpty) {
+        if (mounted) {
+          setState(() {
+            _analysis = cached;
+            _analysisError = null;
+          });
+        }
+        return;
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        _loadingAnalysis = true;
+        _analysisError = null;
+      });
+    }
+
+    try {
+      final ctx = await CoachContext.fromStorage();
+      final prompt =
+          'Give a 3-sentence weekly review for ${stats.dateRangeLabel}. '
+          'Stats: streak=${stats.streak}d, avgCompletion=${stats.avgCompletionPct}%, '
+          'targets=${stats.completedTargets}/${stats.totalTargets}, '
+          'focusMinutes=${stats.focusMinutes}m, blockedAttempts=${stats.blockedAttempts}.';
+      final reply = await CoachService.sendMessage(prompt, const [], ctx);
+      await prefs.setString(cacheKey, reply);
+      if (!mounted) return;
+      setState(() {
+        _analysis = reply;
+        _loadingAnalysis = false;
+      });
+    } on CoachException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingAnalysis = false;
+        _analysisError = e.userMessage;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingAnalysis = false;
+        _analysisError = "Couldn't load weekly analysis.";
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -11,6 +101,7 @@ class WeeklyReportScreen extends StatelessWidget {
       animation: ThemeService.instance,
       builder: (context, _) {
         final theme = ThemeService.instance.current;
+        final stats = _stats;
 
         return Scaffold(
           backgroundColor: theme.bg,
@@ -28,196 +119,286 @@ class WeeklyReportScreen extends StatelessWidget {
               ),
             ),
           ),
-          body: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            children: [
-              Text(
-                'NOVEMBER 26 — DECEMBER 2, 2026',
-                style: GoogleFonts.manrope(
-                  color: theme.textSub,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.4,
-                ),
-              ),
-              const SizedBox(height: 4),
-              RichText(
-                text: TextSpan(
-                  style: GoogleFonts.epilogue(
-                    fontSize: 36,
-                    fontWeight: FontWeight.w900,
-                    height: 1.08,
-                    letterSpacing: -1.0,
-                  ),
-                  children: [
-                    TextSpan(text: 'Momentum is\n', style: TextStyle(color: theme.text)),
-                    TextSpan(text: 'Building.', style: TextStyle(color: theme.primary)),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
+          body: _loadingStats || stats == null
+              ? const Center(child: CircularProgressIndicator())
+              : !stats.hasData
+                  ? _buildEmptyState(stats, theme)
+                  : ListView(
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                      children: [
+                        Text(
+                          stats.dateRangeLabel,
+                          style: GoogleFonts.manrope(
+                            color: theme.textSub,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        GradientHeading(
+                          prefix: 'Momentum is\n',
+                          highlighted: 'Building.',
+                          style: GoogleFonts.epilogue(
+                            fontSize: 36,
+                            fontWeight: FontWeight.w900,
+                            height: 1.08,
+                            letterSpacing: -1.0,
+                          ),
+                          baseColor: theme.text,
+                        ),
+                        const SizedBox(height: 18),
 
-              // 3 KPI Cards
-              Row(
-                children: [
-                  _buildKpiCard('88', 'FOCUS SCORE', '+12% vs last wk', theme.primary, theme),
-                  const SizedBox(width: 10),
-                  _buildKpiCard('42.5h', 'ACTIVE HOURS', '-4% vs last wk', theme.tertiary, theme),
-                  const SizedBox(width: 10),
-                  _buildKpiCard('75%', 'COMPLETION', '21/28 targets', theme.secondary, theme),
-                ],
-              ),
-              const SizedBox(height: 14),
+                        // 3 KPI Cards
+                        Row(
+                          children: [
+                            _buildKpiCard('${stats.streak}d', 'STREAK', 'Current run', AppStatsColors.streak, theme),
+                            const SizedBox(width: 10),
+                            _buildKpiCard('${stats.focusMinutes}m', 'FOCUS TIME', 'Last 7 days', AppStatsColors.focusTime, theme),
+                            const SizedBox(width: 10),
+                            _buildKpiCard(
+                              '${stats.avgCompletionPct}%',
+                              'COMPLETION',
+                              '${stats.completedTargets}/${stats.totalTargets} targets',
+                              AppStatsColors.completion,
+                              theme,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
 
-              // Time Protected Card
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: theme.cardBg,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: theme.primary.withOpacity(0.28)),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: theme.primary.withOpacity(0.14),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(Icons.shield_rounded, color: theme.primary, size: 26),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'TIME PROTECTED',
-                            style: GoogleFonts.manrope(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w900,
-                              color: theme.textSub,
-                              letterSpacing: 1.2,
+                        // Gemini Coach Analysis
+                        _buildAnalysisCard(stats, theme),
+                        const SizedBox(height: 14),
+
+                        // Time Protected Card
+                        Container(
+                          padding: const EdgeInsets.all(18),
+                          decoration: BoxDecoration(
+                            color: theme.cardBg,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: theme.primary.withOpacity(0.28)),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 48,
+                                height: 48,
+                                decoration: BoxDecoration(
+                                  color: theme.primary.withOpacity(0.14),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Icon(Icons.shield_rounded, color: theme.primary, size: 26),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'TIME PROTECTED',
+                                      style: GoogleFonts.manrope(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w900,
+                                        color: theme.textSub,
+                                        letterSpacing: 1.2,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${stats.minutesSaved}m saved',
+                                      style: GoogleFonts.epilogue(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w900,
+                                        color: theme.text,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Shield blocked ${stats.blockedAttempts} impulsive opens',
+                                      style: GoogleFonts.manrope(fontSize: 11.5, color: theme.textSub),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+
+                        // 7-Day Completion Bar Chart
+                        Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: theme.cardBg,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: theme.border.withOpacity(0.3)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '7-Day Completion',
+                                style: GoogleFonts.epilogue(fontSize: 17, fontWeight: FontWeight.w900, color: theme.text),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Daily habit completion across the past 7 days',
+                                style: GoogleFonts.manrope(fontSize: 11.5, color: theme.textSub),
+                              ),
+                              const SizedBox(height: 18),
+                              SizedBox(
+                                height: 90,
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: stats.days
+                                      .map((d) => _buildDayColumn(d.shortLabel, d.completion, theme))
+                                      .toList(),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+
+                        if (stats.topHabits.isNotEmpty)
+                          Container(
+                            padding: const EdgeInsets.all(20),
+                            decoration: BoxDecoration(
+                              color: theme.cardBg,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: theme.border.withOpacity(0.3)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Top Habits',
+                                  style: GoogleFonts.epilogue(fontSize: 17, fontWeight: FontWeight.w900, color: theme.text),
+                                ),
+                                const SizedBox(height: 14),
+                                ...stats.topHabits.map(
+                                  (h) => Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: _buildHabitRow(
+                                      Icons.check_circle_outline,
+                                      h.name,
+                                      '${h.category} · ${h.goal}',
+                                      h.done ? 'DONE' : 'ACTIVE',
+                                      h.done ? theme.primary : theme.tertiary,
+                                      theme,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '6h 48m saved',
-                            style: GoogleFonts.epilogue(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900,
-                              color: theme.text,
-                            ),
-                          ),
-                          Text(
-                            'Shield blocked 38 impulsive opens this week',
-                            style: GoogleFonts.manrope(fontSize: 11.5, color: theme.textSub),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
 
-              // Momentum Volatility
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: theme.cardBg,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: theme.border.withOpacity(0.3)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Momentum Volatility',
-                      style: GoogleFonts.epilogue(fontSize: 17, fontWeight: FontWeight.w900, color: theme.text),
+                        const SizedBox(height: 40),
+                      ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'High focus maintained during mid-week sprints',
-                      style: GoogleFonts.manrope(fontSize: 11.5, color: theme.textSub),
-                    ),
-                    const SizedBox(height: 18),
-                    SizedBox(
-                      height: 90,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          _buildDayColumn('MON', 0.65, theme),
-                          _buildDayColumn('TUE', 0.85, theme),
-                          _buildDayColumn('WED', 0.95, theme),
-                          _buildDayColumn('THU', 1.0, theme),
-                          _buildDayColumn('FRI', 0.78, theme),
-                          _buildDayColumn('SAT', 0.55, theme),
-                          _buildDayColumn('SUN', 0.60, theme),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // Focus Distribution
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: theme.cardBg,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: theme.border.withOpacity(0.3)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Focus Distribution',
-                      style: GoogleFonts.epilogue(fontSize: 17, fontWeight: FontWeight.w900, color: theme.text),
-                    ),
-                    const SizedBox(height: 14),
-                    _buildDistBar('Deep Work Tools', 0.64, theme.primary, theme),
-                    const SizedBox(height: 12),
-                    _buildDistBar('Creative Suite', 0.22, theme.tertiary, theme),
-                    const SizedBox(height: 12),
-                    _buildDistBar('Social & Distraction', 0.14, theme.secondary, theme),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // Habit Success Breakdown
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: theme.cardBg,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: theme.border.withOpacity(0.3)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Top Habits',
-                      style: GoogleFonts.epilogue(fontSize: 17, fontWeight: FontWeight.w900, color: theme.text),
-                    ),
-                    const SizedBox(height: 14),
-                    _buildHabitRow(Icons.fitness_center_rounded, 'Morning Training', '6/7 days completed', '85%', theme.primary, theme),
-                    const SizedBox(height: 12),
-                    _buildHabitRow(Icons.menu_book_rounded, 'Daily Reading', '5/7 days completed', '71%', theme.tertiary, theme),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 40),
-            ],
-          ),
         );
       },
+    );
+  }
+
+  Widget _buildEmptyState(WeeklyStats stats, AppTheme theme) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.bar_chart_rounded, size: 52, color: theme.primary.withOpacity(0.6)),
+            const SizedBox(height: 14),
+            Text(
+              'No Weekly Data Yet',
+              style: GoogleFonts.epilogue(fontSize: 20, fontWeight: FontWeight.w900, color: theme.text),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Complete habits or focus sessions during ${stats.dateRangeLabel} to unlock your weekly report.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.manrope(fontSize: 13, color: theme.textSub, height: 1.5),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAnalysisCard(WeeklyStats stats, AppTheme theme) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: theme.cardBg,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: theme.primary.withOpacity(0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.psychology, color: theme.primary, size: 22),
+              const SizedBox(width: 8),
+              Text(
+                'GEMINI COACH ANALYSIS',
+                style: GoogleFonts.manrope(
+                  color: theme.primary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (_loadingAnalysis)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  height: 12,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: theme.surfaceVariant,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  height: 12,
+                  width: 220,
+                  decoration: BoxDecoration(
+                    color: theme.surfaceVariant,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+              ],
+            )
+          else if (_analysisError != null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _analysisError!,
+                  style: GoogleFonts.manrope(color: const Color(0xFFFF716C), fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () => _loadOrFetchAnalysis(stats, forceRefresh: true),
+                  icon: Icon(Icons.refresh, size: 16, color: theme.primary),
+                  label: Text('Retry', style: GoogleFonts.manrope(color: theme.primary, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            )
+          else
+            Text(
+              _analysis ?? '',
+              style: GoogleFonts.manrope(color: theme.text, fontSize: 13, height: 1.5),
+            ),
+        ],
+      ),
     );
   }
 
@@ -252,15 +433,16 @@ class WeeklyReportScreen extends StatelessWidget {
   }
 
   Widget _buildDayColumn(String day, double pct, AppTheme theme) {
+    final clamped = pct.clamp(0.0, 1.0);
     return Expanded(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
           Container(
             width: 22,
-            height: 62 * pct,
+            height: (62 * clamped).clamp(4.0, 62.0),
             decoration: BoxDecoration(
-              color: pct >= 0.85 ? theme.primary : theme.primary.withOpacity(0.35),
+              color: clamped >= 0.85 ? theme.primary : theme.primary.withOpacity(0.35),
               borderRadius: BorderRadius.circular(6),
             ),
           ),
@@ -268,31 +450,6 @@ class WeeklyReportScreen extends StatelessWidget {
           Text(day, style: GoogleFonts.manrope(fontSize: 9.5, fontWeight: FontWeight.w900, color: theme.textSub)),
         ],
       ),
-    );
-  }
-
-  Widget _buildDistBar(String label, double pct, Color color, AppTheme theme) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(label, style: GoogleFonts.manrope(fontSize: 13, fontWeight: FontWeight.w700, color: theme.text)),
-            Text('${(pct * 100).toInt()}%', style: GoogleFonts.manrope(fontSize: 13, fontWeight: FontWeight.w900, color: color)),
-          ],
-        ),
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: LinearProgressIndicator(
-            value: pct,
-            minHeight: 8,
-            backgroundColor: theme.surfaceVariant,
-            valueColor: AlwaysStoppedAnimation<Color>(color),
-          ),
-        ),
-      ],
     );
   }
 

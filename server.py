@@ -2,7 +2,10 @@ import http.server
 import socketserver
 import json
 import os
+import threading
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime
 from urllib.parse import parse_qs, urlparse
 
@@ -14,6 +17,17 @@ FAMILY_FILE = os.path.join(DATA_DIR, "family.json")
 FLUTTER_WEB_DIR = os.path.join(ROOT_DIR, "mobile", "build", "web")
 
 os.makedirs(DATA_DIR, exist_ok=True)
+
+GEMINI_COACH_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+COACH_SYSTEM_INSTRUCTION = (
+    "You are Peak Coach, a direct, punchy, motivating habit coach inside the PeakMomentum app. "
+    "Max 3 sentences. Use the user's data when helpful. Never give medical or mental-health diagnoses. "
+    "If the user seems in crisis or talks about self-harm, respond with care and suggest talking to a "
+    "trusted person or a local helpline."
+)
+_COACH_RATE_LOCK = threading.Lock()
+_COACH_RATE_LOG = {}
+_COACH_MAX_PER_HOUR = 30
 
 
 def _load_family():
@@ -99,6 +113,11 @@ class PeakMomentumHandler(http.server.SimpleHTTPRequestHandler):
 
         if parsed.path == "/api/health":
             self._send_json(200, {"status": "healthy", "service": "PeakMomentum Sync Server"})
+            return
+
+        if parsed.path == "/api/coach/status":
+            configured = bool(os.environ.get("GEMINI_API_KEY", "").strip())
+            self._send_json(200, {"configured": configured})
             return
 
         if parsed.path == "/api/family":
@@ -194,21 +213,109 @@ class PeakMomentumHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json(400, {"error": str(e)})
             return
 
-        if parsed.path.startswith("/restore"):
-            query = parse_qs(parsed.query)
-            filename = query.get("file", [None])[0]
-            if filename:
-                content_length = int(self.headers["Content-Length"])
-                post_data = self.rfile.read(content_length)
-                with open(filename, "wb") as f:
-                    f.write(post_data)
-                self.send_response(200)
-                self.send_header("Content-Type", "text/plain")
-                self.end_headers()
-                self.wfile.write(b"Success")
-                return
+        if parsed.path == "/api/coach":
+            self._handle_coach()
+            return
 
         self.send_error(404, "Not found")
+
+    def _handle_coach(self):
+        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        if not api_key:
+            self._send_json(503, {"error": "Coach not configured"})
+            return
+
+        client_ip = self.client_address[0] if self.client_address else "unknown"
+        now = time.time()
+        with _COACH_RATE_LOCK:
+            timestamps = [t for t in _COACH_RATE_LOG.get(client_ip, []) if now - t < 3600]
+            if len(timestamps) >= _COACH_MAX_PER_HOUR:
+                _COACH_RATE_LOG[client_ip] = timestamps
+                self._send_json(429, {"error": "Rate limit exceeded"})
+                return
+            timestamps.append(now)
+            _COACH_RATE_LOG[client_ip] = timestamps
+
+        try:
+            payload = self._read_json_body()
+        except Exception as e:
+            self._send_json(400, {"error": f"Invalid JSON: {e}"})
+            return
+
+        message = str(payload.get("message", "")).strip()
+        if not message:
+            self._send_json(400, {"error": "Missing message"})
+            return
+
+        raw_history = payload.get("history") or []
+        if not isinstance(raw_history, list):
+            raw_history = []
+        trimmed_history = raw_history[-10:]
+
+        contents = []
+        for item in trimmed_history:
+            if not isinstance(item, dict):
+                continue
+            role = "model" if item.get("role") == "model" else "user"
+            text = str(item.get("text", "")).strip()
+            if text:
+                contents.append({"role": role, "parts": [{"text": text}]})
+
+        ctx = payload.get("context") or {}
+        if isinstance(ctx, dict) and ctx:
+            habit_names = ", ".join(str(n) for n in (ctx.get("habitNames") or [])[:12])
+            ctx_line = (
+                f"[User context: streak={ctx.get('streak', 0)}d, "
+                f"bestStreak={ctx.get('bestStreak', 0)}d, "
+                f"habitsDone={ctx.get('habitsDone', 0)}/{ctx.get('habitsTotal', 0)}, "
+                f"habits=[{habit_names}], "
+                f"focusMinsToday={ctx.get('focusMinsToday', 0)}, "
+                f"blockedAttempts={ctx.get('blockedAttempts', 0)}, "
+                f"hourOfDay={ctx.get('hourOfDay', 12)}]\n"
+            )
+            user_text = ctx_line + message
+        else:
+            user_text = message
+
+        contents.append({"role": "user", "parts": [{"text": user_text}]})
+
+        req_body = json.dumps({
+            "systemInstruction": {"parts": [{"text": COACH_SYSTEM_INSTRUCTION}]},
+            "contents": contents,
+            "generationConfig": {"maxOutputTokens": 250, "temperature": 0.8},
+        }).encode("utf-8")
+
+        req = urllib.request.Request(
+            GEMINI_COACH_URL,
+            data=req_body,
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": api_key,
+            },
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                resp_data = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            self._send_json(502, {"error": f"Upstream error ({e.code})"})
+            return
+        except Exception as e:
+            self._send_json(504 if "timed out" in str(e).lower() else 502, {"error": "Failed to reach Gemini"})
+            return
+
+        candidates = resp_data.get("candidates") or []
+        reply = ""
+        if candidates:
+            parts = ((candidates[0].get("content") or {}).get("parts")) or []
+            reply = "".join(str(p.get("text", "")) for p in parts).strip()
+
+        if not reply:
+            self._send_json(502, {"error": "Empty reply from Gemini"})
+            return
+
+        self._send_json(200, {"reply": reply})
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")

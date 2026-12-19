@@ -206,8 +206,8 @@ class _JournalScreenState extends State<JournalScreen> {
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: Colors.white12),
             ),
-            child: Row(
-              children: const [
+            child: const Row(
+              children: [
                 Icon(Icons.format_quote, color: Color(0xFFff906a), size: 24),
                 SizedBox(width: 12),
                 Expanded(

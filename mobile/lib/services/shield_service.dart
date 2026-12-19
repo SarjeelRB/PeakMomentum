@@ -1,18 +1,66 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/shield_app.dart';
+
+class InstalledAppInfo {
+  final String name;
+  final String package;
+  final String iconBase64;
+  final Uint8List? iconBytes;
+
+  const InstalledAppInfo({
+    required this.name,
+    required this.package,
+    required this.iconBase64,
+    this.iconBytes,
+  });
+
+  factory InstalledAppInfo.fromMap(Map<dynamic, dynamic> map) {
+    final pkg = map['package']?.toString() ?? '';
+    final iconStr = map['icon']?.toString() ?? '';
+    return InstalledAppInfo(
+      name: map['name']?.toString() ?? '',
+      package: pkg,
+      iconBase64: iconStr,
+      iconBytes: ShieldService.instance.decodeIcon(iconStr, packageKey: pkg),
+    );
+  }
+}
 
 class ShieldService extends ChangeNotifier {
   static final ShieldService instance = ShieldService._();
   ShieldService._();
 
+  static const MethodChannel _channel = MethodChannel('peakmomentum/shield');
   static const String _storageKey = 'pm_shield_apps';
 
+  bool get isSupported => !kIsWeb && Platform.isAndroid;
+
   List<ShieldApp> _apps = [];
-  bool _isShieldActive = true;
-  int _blockedAttempts = 18;
-  int _minutesSaved = 45;
+  List<InstalledAppInfo>? _cachedInstalledApps;
+  final Map<String, Uint8List> _iconCache = {};
+  bool _isShieldActive = false;
+  int _blockedAttempts = 0;
+  int _minutesSaved = 0;
+
+  Uint8List? decodeIcon(String iconBase64, {String? packageKey}) {
+    if (iconBase64.isEmpty) return null;
+    final key = (packageKey != null && packageKey.isNotEmpty)
+        ? packageKey
+        : iconBase64;
+    final cached = _iconCache[key];
+    if (cached != null) return cached;
+    try {
+      final bytes = base64Decode(iconBase64);
+      _iconCache[key] = bytes;
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
 
   List<ShieldApp> get apps => _apps;
   bool get isShieldActive => _isShieldActive;
@@ -25,79 +73,269 @@ class ShieldService extends ChangeNotifier {
     if (raw != null) {
       try {
         final List<dynamic> list = jsonDecode(raw);
-        _apps = list.map((item) => ShieldApp.fromJson(item as Map<String, dynamic>)).toList();
+        _apps = list
+            .map((item) => ShieldApp.fromJson(item as Map<String, dynamic>))
+            .toList();
       } catch (_) {
-        _apps = _defaultApps();
+        _apps = [];
       }
     } else {
-      _apps = _defaultApps();
-      await _save();
+      _apps = isSupported ? [] : _defaultApps();
+      if (_apps.isNotEmpty) await _save();
     }
 
-    _isShieldActive = prefs.getBool('pm_shield_active') ?? true;
-    _blockedAttempts = prefs.getInt('pm_shield_blocked') ?? 18;
-    _minutesSaved = prefs.getInt('pm_shield_saved') ?? 45;
+    _isShieldActive = prefs.getBool('pm_shield_active') ?? false;
+    _blockedAttempts = prefs.getInt('pm_shield_blocked') ?? 0;
+    _minutesSaved = prefs.getInt('pm_shield_saved') ?? 0;
+
+    if (isSupported) {
+      await refreshUsageToday();
+    }
     notifyListeners();
   }
 
   static List<ShieldApp> _defaultApps() {
     return [
       ShieldApp(
-        id: 'instagram',
+        id: 'com.instagram.android',
         name: 'Instagram',
         icon: '📸',
         category: 'Social',
-        usageMinutes: 32,
         dailyLimitMinutes: 45,
-        openCount: 6,
         maxOpens: 8,
         delaySeconds: 10,
         sessionLimitMinutes: 5,
       ),
       ShieldApp(
-        id: 'youtube',
+        id: 'com.google.android.youtube',
         name: 'YouTube',
         icon: '▶️',
         category: 'Entertainment',
-        usageMinutes: 54,
         dailyLimitMinutes: 60,
-        openCount: 5,
         maxOpens: 6,
         delaySeconds: 10,
         sessionLimitMinutes: 15,
       ),
-      ShieldApp(
-        id: 'x_twitter',
-        name: 'X (Twitter)',
-        icon: '🐦',
-        category: 'News & Social',
-        usageMinutes: 12,
-        dailyLimitMinutes: 30,
-        openCount: 3,
-        maxOpens: 5,
-        delaySeconds: 10,
-        sessionLimitMinutes: 5,
-      ),
-      ShieldApp(
-        id: 'tiktok',
-        name: 'TikTok',
-        icon: '🎵',
-        category: 'Short Video',
-        usageMinutes: 38,
-        dailyLimitMinutes: 20,
-        openCount: 9,
-        maxOpens: 4,
-        delaySeconds: 15,
-        sessionLimitMinutes: 5,
-        isHardLocked: false,
-      ),
     ];
+  }
+
+  Future<bool> hasUsageAccess() async {
+    if (!isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('hasUsageAccess') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> hasOverlayPermission() async {
+    if (!isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('hasOverlayPermission') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> hasNotificationPermission() async {
+    if (!isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('hasNotificationPermission') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> isBatteryOptimizationIgnored() async {
+    if (!isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('isBatteryOptimizationIgnored') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> hasAllRequiredPermissions() async {
+    if (!isSupported) return false;
+    final usage = await hasUsageAccess();
+    final overlay = await hasOverlayPermission();
+    return usage && overlay;
+  }
+
+  Future<void> openUsageSettings() async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('openUsageSettings');
+    } catch (_) {}
+  }
+
+  Future<void> openOverlaySettings() async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('openOverlaySettings');
+    } catch (_) {}
+  }
+
+  Future<void> openNotificationSettings() async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('openNotificationSettings');
+    } catch (_) {}
+  }
+
+  Future<void> requestBatteryExemption() async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('requestBatteryExemption');
+    } catch (_) {}
+  }
+
+  Future<List<InstalledAppInfo>> getInstalledApps({bool forceRefresh = false}) async {
+    if (!isSupported) return [];
+    if (!forceRefresh && _cachedInstalledApps != null) {
+      return _cachedInstalledApps!;
+    }
+    try {
+      final raw = await _channel.invokeMethod<List<dynamic>>('getInstalledApps');
+      if (raw == null) return [];
+      final apps = raw
+          .whereType<Map<dynamic, dynamic>>()
+          .map(InstalledAppInfo.fromMap)
+          .where((a) => a.package.isNotEmpty)
+          .toList()
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      _cachedInstalledApps = apps;
+      return apps;
+    } catch (_) {
+      return _cachedInstalledApps ?? [];
+    }
+  }
+
+  Future<void> setBlockedApps(List<String> packages) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('setBlockedApps', packages);
+    } catch (_) {}
+  }
+
+  Future<void> setLimits(Map<String, Map<String, dynamic>> limits) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('setLimits', limits);
+    } catch (_) {}
+  }
+
+  Future<void> startShield() async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('startShield');
+    } catch (_) {}
+  }
+
+  Future<void> stopShield() async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('stopShield');
+    } catch (_) {}
+  }
+
+  Future<Map<String, Map<String, int>>> getUsageToday() async {
+    if (!isSupported) return {};
+    try {
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>('getUsageToday');
+      if (raw == null) return {};
+      final result = <String, Map<String, int>>{};
+      raw.forEach((key, value) {
+        if (key is String && value is Map) {
+          result[key] = {
+            'usageMinutes': (value['usageMinutes'] as num?)?.toInt() ?? 0,
+            'usageSeconds': (value['usageSeconds'] as num?)?.toInt() ?? 0,
+            'openCount': (value['openCount'] as num?)?.toInt() ?? 0,
+          };
+        }
+      });
+      return result;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> refreshUsageToday() async {
+    if (!isSupported) return;
+    final usage = await getUsageToday();
+    bool changed = false;
+    for (final app in _apps) {
+      final stats = usage[app.id];
+      final mins = stats?['usageMinutes'] ?? 0;
+      final opens = stats?['openCount'] ?? 0;
+      if (app.usageMinutes != mins || app.openCount != opens) {
+        app.usageMinutes = mins;
+        app.openCount = opens;
+        changed = true;
+      }
+    }
+    if (changed) {
+      await _save();
+      notifyListeners();
+    }
+  }
+
+  Future<void> syncNativeConfig() async {
+    if (!isSupported) return;
+    final hardBlocked = _apps
+        .where((a) => a.isProtected && a.isHardLocked)
+        .map((a) => a.id)
+        .toList();
+    final limits = <String, Map<String, dynamic>>{};
+    for (final app in _apps.where((a) => a.isProtected)) {
+      limits[app.id] = {
+        'dailyMinutes': app.dailyLimitMinutes,
+        'maxOpens': app.maxOpens,
+        'delaySeconds': app.delaySeconds,
+        'breathingEnabled': app.delaySeconds > 0,
+      };
+    }
+    await setBlockedApps(hardBlocked);
+    await setLimits(limits);
   }
 
   Future<void> toggleShield(bool active) async {
     _isShieldActive = active;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('pm_shield_active', active);
+    if (isSupported) {
+      await syncNativeConfig();
+      if (active) {
+        await startShield();
+      } else {
+        await stopShield();
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> setProtectedApps(List<InstalledAppInfo> selected) async {
+    final existingById = {for (final a in _apps) a.id: a};
+    _apps = selected.map((info) {
+      final prev = existingById[info.package];
+      if (prev != null) {
+        return prev.copyWith(
+          name: info.name,
+          iconBase64: info.iconBase64,
+        );
+      }
+      return ShieldApp(
+        id: info.package,
+        name: info.name,
+        icon: '📱',
+        iconBase64: info.iconBase64,
+        category: 'Android App',
+      );
+    }).toList();
+
+    await _save();
+    await syncNativeConfig();
+    await refreshUsageToday();
     notifyListeners();
   }
 
@@ -106,19 +344,23 @@ class ShieldService extends ChangeNotifier {
     if (idx != -1) {
       _apps[idx] = app;
       await _save();
+      await syncNativeConfig();
       notifyListeners();
     }
   }
 
   Future<void> addApp(ShieldApp app) async {
+    if (_apps.any((a) => a.id == app.id)) return;
     _apps.add(app);
     await _save();
+    await syncNativeConfig();
     notifyListeners();
   }
 
   Future<void> removeApp(String id) async {
     _apps.removeWhere((a) => a.id == id);
     await _save();
+    await syncNativeConfig();
     notifyListeners();
   }
 

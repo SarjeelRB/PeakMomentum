@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/habit.dart';
+import 'notification_service.dart';
 
 class HabitStorageService {
   static const String _habitsKey = 'pm_habits';
@@ -23,7 +24,7 @@ class HabitStorageService {
     } catch (e) {
       // In case of parsing error or platform channel failure, fall back to defaults
     }
-    return Habit.defaultHabits();
+    return List<Habit>.from(Habit.defaultHabits());
   }
 
   /// Save the current list of habits to storage
@@ -32,6 +33,9 @@ class HabitStorageService {
       final prefs = await SharedPreferences.getInstance();
       final encoded = json.encode(habits.map((h) => h.toMap()).toList());
       await prefs.setString(_habitsKey, encoded);
+      await NotificationService.instance.refreshStreakReminder(
+        habitsOverride: habits,
+      );
     } catch (_) {}
   }
 
@@ -39,9 +43,9 @@ class HabitStorageService {
   static Future<int> loadStreak() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      return prefs.getInt(_streakKey) ?? 12;
+      return prefs.getInt(_streakKey) ?? 0;
     } catch (_) {
-      return 12;
+      return 0;
     }
   }
 
@@ -104,5 +108,235 @@ class HabitStorageService {
       }
     } catch (_) {}
     return habits;
+  }
+
+  /// Load daily habit completion history keyed by yyyy-MM-dd
+  static Future<Map<String, Map<String, dynamic>>> loadHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_historyKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = json.decode(raw) as Map<String, dynamic>;
+        return decoded.map(
+          (k, v) => MapEntry(k, Map<String, dynamic>.from(v as Map)),
+        );
+      }
+    } catch (_) {}
+    return {};
+  }
+}
+
+class FocusStats {
+  final int minutes;
+  final int sessions;
+  const FocusStats({required this.minutes, required this.sessions});
+}
+
+class FocusStorage {
+  static const String _minsKey = 'pm_focus_mins_today';
+  static const String _sessionsKey = 'pm_focus_sessions_today';
+  static const String _dateKey = 'pm_focus_date';
+  static const String _focusHistoryKey = 'pm_focus_history';
+
+  static String _todayString() => DateTime.now().toIso8601String().substring(0, 10);
+
+  static Future<FocusStats> loadToday() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final today = _todayString();
+      if (prefs.getString(_dateKey) != today) {
+        await prefs.setString(_dateKey, today);
+        await prefs.setInt(_minsKey, 0);
+        await prefs.setInt(_sessionsKey, 0);
+        return const FocusStats(minutes: 0, sessions: 0);
+      }
+      return FocusStats(
+        minutes: prefs.getInt(_minsKey) ?? 0,
+        sessions: prefs.getInt(_sessionsKey) ?? 0,
+      );
+    } catch (_) {
+      return const FocusStats(minutes: 0, sessions: 0);
+    }
+  }
+
+  static Future<FocusStats> addSession(int minutes) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final today = _todayString();
+      int curMins = prefs.getInt(_minsKey) ?? 0;
+      int curSessions = prefs.getInt(_sessionsKey) ?? 0;
+      if (prefs.getString(_dateKey) != today) {
+        curMins = 0;
+        curSessions = 0;
+      }
+      final nextMins = curMins + minutes;
+      final nextSessions = curSessions + 1;
+
+      await prefs.setString(_dateKey, today);
+      await prefs.setInt(_minsKey, nextMins);
+      await prefs.setInt(_sessionsKey, nextSessions);
+
+      final rawHist = prefs.getString(_focusHistoryKey);
+      final Map<String, dynamic> hist =
+          rawHist != null && rawHist.isNotEmpty ? Map<String, dynamic>.from(json.decode(rawHist)) : {};
+      hist[today] = nextMins;
+      await prefs.setString(_focusHistoryKey, json.encode(hist));
+
+      return FocusStats(minutes: nextMins, sessions: nextSessions);
+    } catch (_) {
+      return FocusStats(minutes: minutes, sessions: 1);
+    }
+  }
+
+  static Future<int> loadWeekMinutes() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final todayStats = await loadToday();
+      final rawHist = prefs.getString(_focusHistoryKey);
+      final Map<String, dynamic> hist =
+          rawHist != null && rawHist.isNotEmpty ? Map<String, dynamic>.from(json.decode(rawHist)) : {};
+
+      final now = DateTime.now();
+      final todayStr = _todayString();
+      int total = 0;
+      for (int i = 0; i < 7; i++) {
+        final d = now.subtract(Duration(days: i)).toIso8601String().substring(0, 10);
+        if (d == todayStr) {
+          total += todayStats.minutes;
+        } else {
+          total += (hist[d] as num?)?.toInt() ?? 0;
+        }
+      }
+      return total;
+    } catch (_) {
+      return 0;
+    }
+  }
+}
+
+class WeeklyDayStat {
+  final String shortLabel;
+  final String singleLabel;
+  final double completion; // 0.0..1.0
+  const WeeklyDayStat({
+    required this.shortLabel,
+    required this.singleLabel,
+    required this.completion,
+  });
+}
+
+class WeeklyStats {
+  final String dateRangeLabel;
+  final String weekCacheKey;
+  final int streak;
+  final int avgCompletionPct;
+  final int completedTargets;
+  final int totalTargets;
+  final int focusMinutes;
+  final int blockedAttempts;
+  final int minutesSaved;
+  final List<WeeklyDayStat> days;
+  final List<Habit> topHabits;
+  final bool hasData;
+
+  const WeeklyStats({
+    required this.dateRangeLabel,
+    required this.weekCacheKey,
+    required this.streak,
+    required this.avgCompletionPct,
+    required this.completedTargets,
+    required this.totalTargets,
+    required this.focusMinutes,
+    required this.blockedAttempts,
+    required this.minutesSaved,
+    required this.days,
+    required this.topHabits,
+    required this.hasData,
+  });
+
+  static const _months = [
+    'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
+    'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
+  ];
+  static const _dayShort = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+  static const _daySingle = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+  static Future<WeeklyStats> load({
+    required int blockedAttempts,
+    required int minutesSaved,
+  }) async {
+    final now = DateTime.now();
+    final start = now.subtract(const Duration(days: 6));
+    final dateRangeLabel =
+        '${_months[start.month - 1]} ${start.day} — ${_months[now.month - 1]} ${now.day}, ${now.year}';
+    final weekCacheKey =
+        '${start.toIso8601String().substring(0, 10)}_${now.toIso8601String().substring(0, 10)}';
+
+    final habits = await HabitStorageService.loadHabits();
+    final streak = await HabitStorageService.loadStreak();
+    final history = await HabitStorageService.loadHistory();
+    final focusMins = await FocusStorage.loadWeekMinutes();
+
+    final todayStr = now.toIso8601String().substring(0, 10);
+    final todayDone = habits.where((h) => h.done).length;
+    final todayTotal = habits.length;
+
+    final List<WeeklyDayStat> days = [];
+    int sumPct = 0;
+    int countedDays = 0;
+    int completedTargets = 0;
+    int totalTargets = 0;
+
+    for (int i = 6; i >= 0; i--) {
+      final d = now.subtract(Duration(days: i));
+      final key = d.toIso8601String().substring(0, 10);
+      double frac = 0.0;
+      if (key == todayStr) {
+        if (todayTotal > 0) {
+          frac = todayDone / todayTotal;
+          completedTargets += todayDone;
+          totalTargets += todayTotal;
+          sumPct += (frac * 100).round();
+          countedDays++;
+        }
+      } else if (history.containsKey(key)) {
+        final h = history[key]!;
+        final done = (h['done'] as num?)?.toInt() ?? 0;
+        final total = (h['total'] as num?)?.toInt() ?? 0;
+        final pct = (h['pct'] as num?)?.toInt() ?? 0;
+        frac = (pct / 100.0).clamp(0.0, 1.0);
+        completedTargets += done;
+        totalTargets += total;
+        sumPct += pct;
+        countedDays++;
+      }
+
+      days.add(WeeklyDayStat(
+        shortLabel: _dayShort[d.weekday - 1],
+        singleLabel: _daySingle[d.weekday - 1],
+        completion: frac,
+      ));
+    }
+
+    final avgPct = countedDays > 0 ? (sumPct / countedDays).round() : 0;
+    final hasAnyHistory = history.isNotEmpty || todayDone > 0 || focusMins > 0 || blockedAttempts > 0;
+
+    final sortedHabits = List<Habit>.from(habits)
+      ..sort((a, b) => b.completionPercentage.compareTo(a.completionPercentage));
+
+    return WeeklyStats(
+      dateRangeLabel: dateRangeLabel,
+      weekCacheKey: weekCacheKey,
+      streak: streak,
+      avgCompletionPct: avgPct,
+      completedTargets: completedTargets,
+      totalTargets: totalTargets,
+      focusMinutes: focusMins,
+      blockedAttempts: blockedAttempts,
+      minutesSaved: minutesSaved,
+      days: days,
+      topHabits: sortedHabits.take(3).toList(),
+      hasData: hasAnyHistory,
+    );
   }
 }

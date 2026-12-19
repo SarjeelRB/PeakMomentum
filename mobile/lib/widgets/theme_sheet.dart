@@ -119,18 +119,8 @@ class _ThemeSheetState extends State<ThemeSheet> {
                         decoration: BoxDecoration(
                           gradient: gradient,
                           shape: BoxShape.circle,
-                          border: Border.all(
-                            color: isSelected ? t.primary : (t.id == 'light' ? Colors.grey.shade400 : theme.border),
-                            width: isSelected ? 3 : 1.5,
-                          ),
-                          boxShadow: isSelected
-                              ? [
-                                  BoxShadow(
-                                    color: t.primary.withOpacity(0.5),
-                                    blurRadius: 14,
-                                    spreadRadius: 2,
-                                  ),
-                                ]
+                          border: isSelected
+                              ? Border.all(color: t.accent, width: 2.5)
                               : null,
                         ),
                         alignment: Alignment.center,

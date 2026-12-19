@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../models/shield_app.dart';
@@ -6,6 +7,7 @@ import '../services/theme_service.dart';
 import '../widgets/breathing_shield_modal.dart';
 import '../widgets/pause_shield_warning_modal.dart';
 import 'focus_blocked_screen.dart';
+import 'shield_permissions_screen.dart';
 
 class ShieldScreen extends StatefulWidget {
   const ShieldScreen({super.key});
@@ -14,7 +16,75 @@ class ShieldScreen extends StatefulWidget {
   State<ShieldScreen> createState() => _ShieldScreenState();
 }
 
-class _ShieldScreenState extends State<ShieldScreen> {
+class _ShieldScreenState extends State<ShieldScreen> with WidgetsBindingObserver {
+  bool _hasPermissions = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshState();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshState();
+    }
+  }
+
+  Future<void> _refreshState() async {
+    final shield = ShieldService.instance;
+    if (!shield.isSupported) return;
+    await shield.refreshUsageToday();
+    final ok = await shield.hasAllRequiredPermissions();
+    if (mounted) {
+      setState(() => _hasPermissions = ok);
+    }
+  }
+
+  Future<void> _handleMasterToggle(bool val) async {
+    final shield = ShieldService.instance;
+    if (!shield.isSupported) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Not supported on this platform')),
+      );
+      return;
+    }
+
+    if (val) {
+      final ok = await shield.hasAllRequiredPermissions();
+      if (!ok && mounted) {
+        final granted = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(builder: (_) => const ShieldPermissionsScreen()),
+        );
+        await _refreshState();
+        if (granted != true && !(await shield.hasAllRequiredPermissions())) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Grant required permissions to activate Shield')),
+            );
+          }
+          return;
+        }
+      }
+    }
+
+    await shield.toggleShield(val);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(val ? '🛡️ Shield Protection Activated' : '⏸️ Shield Paused'),
+        duration: const Duration(seconds: 1),
+      ),
+    );
+  }
   @override
   Widget build(BuildContext context) {
     final theme = ThemeService.instance.current;
@@ -43,6 +113,20 @@ class _ShieldScreenState extends State<ShieldScreen> {
               ),
             ),
             actions: [
+              if (shield.isSupported)
+                IconButton(
+                  icon: Icon(
+                    _hasPermissions ? Icons.verified_user_outlined : Icons.gpp_maybe_outlined,
+                    color: _hasPermissions ? theme.textSub : const Color(0xFFFF4D4D),
+                  ),
+                  tooltip: 'Shield Permissions',
+                  onPressed: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const ShieldPermissionsScreen()),
+                    );
+                    await _refreshState();
+                  },
+                ),
               // Shield Status Switch
               Padding(
                 padding: const EdgeInsets.only(right: 16),
@@ -50,49 +134,82 @@ class _ShieldScreenState extends State<ShieldScreen> {
                   child: Switch.adaptive(
                     value: shield.isShieldActive,
                     activeColor: theme.primary,
-                    onChanged: (val) {
-                      shield.toggleShield(val);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(val ? '🛡️ Shield Protection Activated' : '⏸️ Shield Paused'),
-                          duration: const Duration(seconds: 1),
-                        ),
-                      );
-                    },
+                    onChanged: _handleMasterToggle,
                   ),
                 ),
               ),
             ],
           ),
-          body: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            children: [
+          body: RefreshIndicator(
+            onRefresh: _refreshState,
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              children: [
+                if (!shield.isSupported)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 14),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: theme.surfaceVariant,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: theme.border),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.info_outline, color: theme.primary, size: 20),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Not supported on this device',
+                            style: GoogleFonts.manrope(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: theme.textSub,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (!_hasPermissions)
+                  GestureDetector(
+                    onTap: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const ShieldPermissionsScreen()),
+                      );
+                      await _refreshState();
+                    },
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFF4D4D).withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFFF4D4D).withOpacity(0.4)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.warning_amber_rounded, color: Color(0xFFFF4D4D), size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Permissions required for app blocking. Tap to complete setup.',
+                              style: GoogleFonts.manrope(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: theme.text,
+                              ),
+                            ),
+                          ),
+                          Icon(Icons.chevron_right, color: theme.textSub),
+                        ],
+                      ),
+                    ),
+                  ),
               // Shield Status Hero Banner
               Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      theme.cardBg,
-                      theme.cardHighBg,
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: shield.isShieldActive ? theme.primary.withOpacity(0.35) : theme.border,
-                  ),
-                  boxShadow: shield.isShieldActive
-                      ? [
-                          BoxShadow(
-                            color: theme.primary.withOpacity(0.12),
-                            blurRadius: 18,
-                            spreadRadius: 2,
-                          ),
-                        ]
-                      : null,
-                ),
+                padding: const EdgeInsets.all(AppSpacing.cardPadding),
+                decoration: theme.cardDecoration,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -345,6 +462,7 @@ class _ShieldScreenState extends State<ShieldScreen> {
               ),
               const SizedBox(height: 24),
             ],
+            ),
           ),
         );
       },
@@ -368,7 +486,7 @@ class _ShieldScreenState extends State<ShieldScreen> {
         children: [
           Row(
             children: [
-              Text(app.icon, style: const TextStyle(fontSize: 26)),
+              _buildAppIcon(app),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -698,10 +816,28 @@ class _ShieldScreenState extends State<ShieldScreen> {
     );
   }
 
+  Widget _buildAppIcon(ShieldApp app) {
+    if (app.iconBase64.isNotEmpty) {
+      try {
+        final bytes = base64Decode(app.iconBase64);
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Image.memory(bytes, width: 34, height: 34, fit: BoxFit.cover),
+        );
+      } catch (_) {}
+    }
+    return Text(app.icon, style: const TextStyle(fontSize: 26));
+  }
+
   void _showAddAppDialog(BuildContext context) {
+    if (ShieldService.instance.isSupported) {
+      _showInstalledAppsPicker(context);
+      return;
+    }
+
     final theme = ThemeService.instance.current;
     final nameController = TextEditingController();
-    String icon = '📱';
+    const String icon = '📱';
 
     showDialog(
       context: context,
@@ -755,6 +891,192 @@ class _ShieldScreenState extends State<ShieldScreen> {
             child: const Text('Add App'),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _showInstalledAppsPicker(BuildContext context) async {
+    final theme = ThemeService.instance.current;
+    final shield = ShieldService.instance;
+    if (!shield.isSupported) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Not supported on this device')),
+      );
+      return;
+    }
+    final selectedPackages = shield.apps.map((a) => a.id).toSet();
+    final appsFuture = shield.getInstalledApps();
+    String query = '';
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          return Container(
+            height: MediaQuery.of(ctx).size.height * 0.78,
+            decoration: BoxDecoration(
+              color: theme.cardBg,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+              border: Border(top: BorderSide(color: theme.border)),
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+            child: FutureBuilder<List<InstalledAppInfo>>(
+              future: appsFuture,
+              builder: (ctx, snap) {
+                final allApps = snap.data ?? [];
+                final filtered = query.isEmpty
+                    ? allApps
+                    : allApps
+                        .where((a) =>
+                            a.name.toLowerCase().contains(query) ||
+                            a.package.toLowerCase().contains(query))
+                        .toList();
+
+                return Column(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.textSub.withOpacity(0.3),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Select Apps to Block',
+                          style: GoogleFonts.epilogue(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                            color: theme.text,
+                          ),
+                        ),
+                        Text(
+                          '${selectedPackages.length} selected',
+                          style: GoogleFonts.manrope(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: theme.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      onChanged: (v) => setModalState(() => query = v.trim().toLowerCase()),
+                      style: TextStyle(color: theme.text, fontSize: 13),
+                      decoration: InputDecoration(
+                        hintText: 'Search installed apps...',
+                        hintStyle: TextStyle(color: theme.textSub),
+                        prefixIcon: Icon(Icons.search, color: theme.textSub, size: 18),
+                        filled: true,
+                        fillColor: theme.surfaceVariant,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: snap.connectionState == ConnectionState.waiting
+                          ? const Center(child: CircularProgressIndicator())
+                          : filtered.isEmpty
+                              ? Center(
+                                  child: Text(
+                                    'No matching apps found',
+                                    style: GoogleFonts.manrope(color: theme.textSub),
+                                  ),
+                                )
+                              : ListView.builder(
+                                  itemCount: filtered.length,
+                                  itemBuilder: (_, idx) {
+                                    final info = filtered[idx];
+                                    final checked = selectedPackages.contains(info.package);
+                                    return CheckboxListTile(
+                                      value: checked,
+                                      activeColor: theme.primary,
+                                      onChanged: (val) {
+                                        setModalState(() {
+                                          if (val == true) {
+                                            selectedPackages.add(info.package);
+                                          } else {
+                                            selectedPackages.remove(info.package);
+                                          }
+                                        });
+                                      },
+                                      secondary: () {
+                                        final bytes = info.iconBytes ??
+                                            shield.decodeIcon(info.iconBase64,
+                                                packageKey: info.package);
+                                        return bytes != null && bytes.isNotEmpty
+                                            ? ClipRRect(
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                                child: Image.memory(
+                                                  bytes,
+                                                  width: 32,
+                                                  height: 32,
+                                                  fit: BoxFit.cover,
+                                                  gaplessPlayback: true,
+                                                ),
+                                              )
+                                            : const Icon(Icons.apps);
+                                      }(),
+                                      title: Text(
+                                        info.name,
+                                        style: GoogleFonts.manrope(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13.5,
+                                          color: theme.text,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        info.package,
+                                        style: GoogleFonts.manrope(
+                                          fontSize: 10.5,
+                                          color: theme.textSub,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: theme.primary,
+                          foregroundColor: theme.primaryDark,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        onPressed: () async {
+                          final chosen = allApps
+                              .where((a) => selectedPackages.contains(a.package))
+                              .toList();
+                          await shield.setProtectedApps(chosen);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                        child: Text(
+                          'SAVE CONTROLLED APPS',
+                          style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 13),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          );
+        },
       ),
     );
   }

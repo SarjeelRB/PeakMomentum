@@ -1,32 +1,14 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../services/theme_service.dart';
+import '../services/habit_storage_service.dart';
+import '../services/shield_service.dart';
+import '../widgets/app_states.dart';
 import '../widgets/brand_header.dart';
 import '../widgets/breathing_shield_modal.dart';
 import '../models/shield_app.dart';
 import 'settings_screen.dart';
 import 'breathing_screen.dart';
-
-class ControlledApp {
-  String name;
-  String icon;
-  IconData materialIcon;
-  Color iconColor;
-  int usageMins;
-  int limitMins;
-  bool isOverLimit;
-
-  ControlledApp({
-    required this.name,
-    required this.icon,
-    required this.materialIcon,
-    required this.iconColor,
-    required this.usageMins,
-    required this.limitMins,
-    this.isOverLimit = false,
-  });
-}
 
 class FocusScreen extends StatefulWidget {
   const FocusScreen({super.key});
@@ -41,44 +23,33 @@ class _FocusScreenState extends State<FocusScreen> {
   bool _isRunning = false;
   Timer? _timer;
 
-  int _todaySessions = 2;
-  int _todayMinutes = 50;
-  final int _weekSessions = 7;
+  int _todaySessions = 0;
+  int _todayMinutes = 0;
+  int _weekMinutes = 0;
+  bool _isLoading = true;
 
   final List<int> _durations = [25, 45, 60, 90];
-
-  final List<ControlledApp> _controlledApps = [
-    ControlledApp(
-      name: 'Instagram',
-      icon: '📸',
-      materialIcon: Icons.camera_alt_outlined,
-      iconColor: const Color(0xFFF472B6),
-      usageMins: 32,
-      limitMins: 45,
-    ),
-    ControlledApp(
-      name: 'YouTube',
-      icon: '▶️',
-      materialIcon: Icons.play_circle_outline,
-      iconColor: const Color(0xFFF87171),
-      usageMins: 54,
-      limitMins: 60,
-    ),
-    ControlledApp(
-      name: 'TikTok',
-      icon: '🎵',
-      materialIcon: Icons.music_note_outlined,
-      iconColor: const Color(0xFFFF004F),
-      usageMins: 36,
-      limitMins: 20,
-      isOverLimit: true,
-    ),
-  ];
 
   @override
   void initState() {
     super.initState();
     _remainingSeconds = _selectedMinutes * 60;
+    _loadFocusStats();
+  }
+
+  Future<void> _loadFocusStats() async {
+    final stats = await FocusStorage.loadToday();
+    final weekMins = await FocusStorage.loadWeekMinutes();
+    if (ShieldService.instance.isSupported) {
+      await ShieldService.instance.refreshUsageToday();
+    }
+    if (!mounted) return;
+    setState(() {
+      _todaySessions = stats.sessions;
+      _todayMinutes = stats.minutes;
+      _weekMinutes = weekMins;
+      _isLoading = false;
+    });
   }
 
   @override
@@ -110,11 +81,19 @@ class _FocusScreenState extends State<FocusScreen> {
           });
         } else {
           _timer?.cancel();
+          final completedMins = _selectedMinutes;
           setState(() {
             _isRunning = false;
             _todaySessions++;
-            _todayMinutes += _selectedMinutes;
+            _todayMinutes += completedMins;
             _remainingSeconds = _selectedMinutes * 60;
+          });
+          FocusStorage.addSession(completedMins).then((stats) {
+            if (!mounted) return;
+            setState(() {
+              _todaySessions = stats.sessions;
+              _todayMinutes = stats.minutes;
+            });
           });
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -146,110 +125,193 @@ class _FocusScreenState extends State<FocusScreen> {
     return 1.0 - (_remainingSeconds / total);
   }
 
-  void _showAddAppSheet() {
-    final nameCtrl = TextEditingController();
-    final limitCtrl = TextEditingController(text: '30');
+  Future<void> _showInstalledAppsPicker() async {
     final theme = ThemeService.instance.current;
+    final shield = ShieldService.instance;
+    if (!shield.isSupported) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Not supported on this device')),
+      );
+      return;
+    }
 
-    showModalBottomSheet(
+    final selectedPackages = shield.apps.map((a) => a.id).toSet();
+    final appsFuture = shield.getInstalledApps();
+    String query = '';
+
+    await showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 20,
-          bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-        ),
-        child: Container(
-          decoration: BoxDecoration(
-            color: theme.cardBg,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: theme.border.withOpacity(0.4)),
-          ),
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.shield, color: theme.primary, size: 22),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Add Controlled App',
-                    style: GoogleFonts.epilogue(fontWeight: FontWeight.w900, fontSize: 18, color: theme.text),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: nameCtrl,
-                style: TextStyle(color: theme.text),
-                decoration: InputDecoration(
-                  hintText: 'App Name (e.g. Reddit, X, Netflix)',
-                  hintStyle: TextStyle(color: theme.textSub.withOpacity(0.5)),
-                  filled: true,
-                  fillColor: theme.surfaceVariant,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: limitCtrl,
-                keyboardType: TextInputType.number,
-                style: TextStyle(color: theme.text),
-                decoration: InputDecoration(
-                  hintText: 'Daily Limit (minutes)',
-                  hintStyle: TextStyle(color: theme.textSub.withOpacity(0.5)),
-                  filled: true,
-                  fillColor: theme.surfaceVariant,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: theme.primary,
-                    foregroundColor: theme.primaryDark,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
-                  onPressed: () {
-                    final name = nameCtrl.text.trim();
-                    final limit = int.tryParse(limitCtrl.text.trim()) ?? 30;
-                    if (name.isNotEmpty) {
-                      setState(() {
-                        _controlledApps.add(
-                          ControlledApp(
-                            name: name,
-                            icon: '📱',
-                            materialIcon: Icons.apps,
-                            iconColor: theme.tertiary,
-                            usageMins: 0,
-                            limitMins: limit,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          return Container(
+            height: MediaQuery.of(ctx).size.height * 0.78,
+            decoration: BoxDecoration(
+              color: theme.surface,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
+              border: Border(top: BorderSide(color: theme.hairline)),
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: FutureBuilder<List<InstalledAppInfo>>(
+              future: appsFuture,
+              builder: (ctx, snap) {
+                final allApps = snap.data ?? [];
+                final filtered = query.isEmpty
+                    ? allApps
+                    : allApps
+                        .where((a) =>
+                            a.name.toLowerCase().contains(query) ||
+                            a.package.toLowerCase().contains(query))
+                        .toList();
+
+                return Column(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.textSecondary.withOpacity(0.3),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Select apps', style: theme.title),
+                        Text(
+                          '${selectedPackages.length} selected',
+                          style: theme.caption.copyWith(
+                            color: theme.accent,
+                            fontWeight: FontWeight.w600,
                           ),
-                        );
-                      });
-                      Navigator.pop(ctx);
-                    }
-                  },
-                  child: Text('PROTECT APP', style: GoogleFonts.manrope(fontWeight: FontWeight.w900, letterSpacing: 1.2)),
-                ),
-              ),
-            ],
-          ),
-        ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      onChanged: (v) =>
+                          setModalState(() => query = v.trim().toLowerCase()),
+                      style: theme.body.copyWith(fontSize: 14),
+                      decoration: InputDecoration(
+                        hintText: 'Search installed apps...',
+                        prefixIcon: Icon(Icons.search,
+                            color: theme.textSecondary, size: 18),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: snap.connectionState == ConnectionState.waiting
+                          ? const Center(child: CircularProgressIndicator())
+                          : filtered.isEmpty
+                              ? Center(
+                                  child: Text(
+                                    'No matching apps found',
+                                    style: theme.caption,
+                                  ),
+                                )
+                              : ListView.builder(
+                                  itemCount: filtered.length,
+                                  itemBuilder: (_, idx) {
+                                    final info = filtered[idx];
+                                    final checked =
+                                        selectedPackages.contains(info.package);
+                                    final iconBytes = info.iconBytes ??
+                                        shield.decodeIcon(info.iconBase64,
+                                            packageKey: info.package);
+                                    return CheckboxListTile(
+                                      value: checked,
+                                      activeColor: theme.accent,
+                                      contentPadding: EdgeInsets.zero,
+                                      onChanged: (val) {
+                                        setModalState(() {
+                                          if (val == true) {
+                                            selectedPackages.add(info.package);
+                                          } else {
+                                            selectedPackages
+                                                .remove(info.package);
+                                          }
+                                        });
+                                      },
+                                      secondary: _buildAppIconWidget(
+                                          iconBytes, theme,
+                                          size: 36),
+                                      title: Text(
+                                        info.name,
+                                        style: theme.bodyStrong
+                                            .copyWith(fontSize: 14),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      subtitle: Text(
+                                        info.package,
+                                        style: theme.caption
+                                            .copyWith(fontSize: 11),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    );
+                                  },
+                                ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () async {
+                          final chosen = allApps
+                              .where(
+                                  (a) => selectedPackages.contains(a.package))
+                              .toList();
+                          await shield.setProtectedApps(chosen);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                        child: const Text('Save controlled apps'),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          );
+        },
       ),
     );
   }
 
-  void _showEditAppSheet(ControlledApp app, int index) {
-    final limitCtrl = TextEditingController(text: '${app.limitMins}');
+  Widget _buildAppIconWidget(dynamic iconBytes, AppTheme theme,
+      {double size = 34}) {
+    if (iconBytes != null && iconBytes.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image.memory(
+          iconBytes,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+        ),
+      );
+    }
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: theme.surface,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      alignment: Alignment.center,
+      child: Icon(Icons.apps_rounded, color: theme.textSecondary, size: 20),
+    );
+  }
+
+  void _showEditAppSheet(ShieldApp app) {
+    final limitCtrl = TextEditingController(text: '${app.dailyLimitMinutes}');
     final theme = ThemeService.instance.current;
+    final iconBytes = ShieldService.instance
+        .decodeIcon(app.iconBase64, packageKey: app.id);
 
     showModalBottomSheet(
       context: context,
@@ -264,9 +326,9 @@ class _FocusScreenState extends State<FocusScreen> {
         ),
         child: Container(
           decoration: BoxDecoration(
-            color: theme.cardBg,
+            color: theme.surface,
             borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: theme.border.withOpacity(0.4)),
+            border: Border.all(color: theme.hairline),
           ),
           padding: const EdgeInsets.all(20),
           child: Column(
@@ -275,90 +337,75 @@ class _FocusScreenState extends State<FocusScreen> {
             children: [
               Row(
                 children: [
-                  Icon(app.materialIcon, color: app.iconColor, size: 24),
+                  _buildAppIconWidget(iconBytes, theme, size: 32),
                   const SizedBox(width: 10),
-                  Text(
-                    '${app.name} Limits',
-                    style: GoogleFonts.epilogue(fontWeight: FontWeight.w900, fontSize: 18, color: theme.text),
+                  Expanded(
+                    child: Text(
+                      app.name,
+                      style: theme.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                  const Spacer(),
                   IconButton(
-                    onPressed: () {
-                      setState(() => _controlledApps.removeAt(index));
-                      Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Removed ${app.name} from shield.'), backgroundColor: theme.secondary),
-                      );
+                    onPressed: () async {
+                      await ShieldService.instance.removeApp(app.id);
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content:
+                                Text('Removed ${app.name} from controlled apps.'),
+                          ),
+                        );
+                      }
                     },
-                    icon: Icon(Icons.delete_outline, color: theme.secondary),
+                    icon: Icon(Icons.delete_outline, color: theme.danger),
+                    tooltip: 'Remove app',
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               Text(
-                'Current usage today: ${app.usageMins} minutes',
-                style: GoogleFonts.manrope(color: theme.textSub, fontSize: 13),
+                'Usage today: ${app.usageMinutes}m · Limit: ${app.dailyLimitMinutes}m',
+                style: theme.caption.copyWith(fontSize: 13),
               ),
               const SizedBox(height: 14),
               TextField(
                 controller: limitCtrl,
                 keyboardType: TextInputType.number,
-                style: TextStyle(color: theme.text),
-                decoration: InputDecoration(
+                style: theme.body,
+                decoration: const InputDecoration(
                   labelText: 'Daily Limit (minutes)',
-                  labelStyle: TextStyle(color: theme.textSub),
-                  filled: true,
-                  fillColor: theme.surfaceVariant,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
-                height: 50,
                 child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: theme.primary,
-                    foregroundColor: theme.primaryDark,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
-                  onPressed: () {
-                    final newLimit = int.tryParse(limitCtrl.text.trim()) ?? app.limitMins;
-                    setState(() {
-                      app.limitMins = newLimit;
-                      app.isOverLimit = app.usageMins > newLimit;
-                    });
-                    Navigator.pop(ctx);
+                  onPressed: () async {
+                    final parsed = int.tryParse(limitCtrl.text.trim());
+                    final newLimit = (parsed != null && parsed > 0)
+                        ? parsed
+                        : app.dailyLimitMinutes;
+                    await ShieldService.instance.updateApp(
+                      app.copyWith(dailyLimitMinutes: newLimit),
+                    );
+                    if (ctx.mounted) Navigator.pop(ctx);
                   },
-                  child: Text('UPDATE LIMIT', style: GoogleFonts.manrope(fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+                  child: const Text('Update limit'),
                 ),
               ),
               const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
-                height: 46,
                 child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: theme.text,
-                    side: BorderSide(color: theme.border),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
                   onPressed: () {
                     Navigator.pop(ctx);
-                    BreathingShieldModal.show(
-                      context,
-                      ShieldApp(
-                        id: app.name.toLowerCase(),
-                        name: app.name,
-                        icon: app.icon,
-                        usageMinutes: app.usageMins,
-                        dailyLimitMinutes: app.limitMins,
-                        delaySeconds: 10,
-                      ),
-                    );
+                    BreathingShieldModal.show(context, app);
                   },
                   icon: const Icon(Icons.shield_outlined, size: 18),
-                  label: Text('TEST ONE-SEC BREATH SHIELD', style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 11)),
+                  label: const Text('Test breath shield'),
                 ),
               ),
             ],
@@ -371,20 +418,20 @@ class _FocusScreenState extends State<FocusScreen> {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: ThemeService.instance,
+      animation: Listenable.merge([ThemeService.instance, ShieldService.instance]),
       builder: (context, _) {
         final theme = ThemeService.instance.current;
+        final shield = ShieldService.instance;
+        final controlledApps = shield.apps;
 
         return Scaffold(
-          backgroundColor: theme.bg,
+          backgroundColor: theme.background,
           appBar: AppBar(
             title: const BrandHeaderTitle(),
-            backgroundColor: Colors.transparent,
-            elevation: 0,
             actions: [
               IconButton(
                 tooltip: 'Breathwork Exercise',
-                icon: Icon(Icons.air_rounded, color: theme.text, size: 22),
+                icon: Icon(Icons.air_outlined, color: theme.text, size: 22),
                 onPressed: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const BreathingScreen()),
@@ -400,455 +447,265 @@ class _FocusScreenState extends State<FocusScreen> {
               ),
             ],
           ),
-          body: ListView(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.lock_clock, size: 16, color: theme.primary),
-                  const SizedBox(width: 6),
-                  Text(
-                    'DEEP WORK MODE',
-                    style: GoogleFonts.manrope(
-                      color: theme.textSub,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.5,
+          body: _isLoading
+              ? const AppLoadingState(label: 'Loading focus timer...')
+              : RefreshIndicator(
+                  color: theme.accent,
+                  backgroundColor: theme.surface,
+                  onRefresh: _loadFocusStats,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.pagePadding,
+                      vertical: 8,
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Enter The',
-                    style: GoogleFonts.epilogue(
-                      fontSize: 44,
-                      fontWeight: FontWeight.w900,
-                      height: 1.05,
-                      letterSpacing: -1.5,
-                      color: theme.text,
-                    ),
-                  ),
-                  Text(
-                    'Flow State.',
-                    style: GoogleFonts.epilogue(
-                      fontSize: 44,
-                      fontWeight: FontWeight.w900,
-                      height: 1.05,
-                      letterSpacing: -1.5,
-                      color: theme.primary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-
-              // Glowing Timer Card
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
-                decoration: BoxDecoration(
-                  color: theme.cardBg,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: _isRunning ? theme.primary.withOpacity(0.4) : theme.border.withOpacity(0.4),
-                  ),
-                  boxShadow: [
-                    if (_isRunning)
-                      BoxShadow(
-                        color: theme.primary.withOpacity(0.12),
-                        blurRadius: 32,
-                        spreadRadius: 4,
+                    children: [
+                      Text('Deep work mode', style: theme.overline),
+                      const SizedBox(height: 6),
+                      GradientHeading(
+                        prefix: 'Focus ',
+                        highlighted: 'Session',
+                        style: theme.display,
+                        baseColor: theme.text,
                       ),
-                  ],
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      'CURRENT SESSION',
-                      style: GoogleFonts.manrope(
-                        color: theme.textSub,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      _formatTime(),
-                      style: GoogleFonts.spaceMono(
-                        fontSize: 68,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -2,
-                        color: theme.text,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'PEAK FOCUS',
-                      style: GoogleFonts.manrope(
-                        color: theme.primary,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 11,
-                        letterSpacing: 2.0,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: LinearProgressIndicator(
-                        value: _progress(),
-                        minHeight: 8,
-                        backgroundColor: theme.surfaceVariant,
-                        valueColor: AlwaysStoppedAnimation<Color>(theme.primary),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+                      const SizedBox(height: 16),
 
-              const SizedBox(height: 16),
-
-              // Action Buttons: Play/Pause and Reset
-              Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 54,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: theme.primary,
-                          foregroundColor: theme.primaryDark,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                          elevation: 0,
-                        ),
-                        onPressed: _toggleTimer,
-                        child: Text(
-                          _isRunning ? 'PAUSE SESSION' : 'START SESSION',
-                          style: GoogleFonts.manrope(fontWeight: FontWeight.w900, letterSpacing: 1.5, fontSize: 13),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    height: 54,
-                    width: 54,
-                    child: IconButton.filled(
-                      style: IconButton.styleFrom(
-                        backgroundColor: theme.surfaceVariant,
-                        foregroundColor: theme.text,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      ),
-                      onPressed: _resetTimer,
-                      icon: const Icon(Icons.replay, size: 24),
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 20),
-
-              // Duration Presets
-              Text(
-                'SESSION LENGTH',
-                style: GoogleFonts.manrope(color: theme.textSub, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1.2),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: _durations.map((d) {
-                  final isSelected = d == _selectedMinutes;
-                  return Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: ChoiceChip(
-                        label: Center(child: Text('$d m')),
-                        selected: isSelected,
-                        selectedColor: theme.primary,
-                        backgroundColor: theme.cardBg,
-                        labelStyle: GoogleFonts.manrope(
-                          color: isSelected ? theme.primaryDark : theme.textSub,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 12,
-                        ),
-                        onSelected: (_) => _selectDuration(d),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-
-              const SizedBox(height: 20),
-
-              // Stats Grid
-              Row(
-                children: [
-                  _buildStatTile('$_todaySessions', 'Today', theme.primary, theme),
-                  const SizedBox(width: 10),
-                  _buildStatTile('${_todayMinutes}m', 'Focused', theme.secondary, theme),
-                  const SizedBox(width: 10),
-                  _buildStatTile('$_weekSessions', 'This Week', theme.tertiary, theme),
-                ],
-              ),
-
-              const SizedBox(height: 36),
-
-              // ── SHIELD PROTECTION SECTION (1:1 Web Match) ──
-              Row(
-                children: [
-                  Icon(Icons.shield, size: 18, color: theme.primary),
-                  const SizedBox(width: 8),
-                  Text(
-                    'SCREEN TIME CONTROL',
-                    style: GoogleFonts.manrope(
-                      color: theme.textSub,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.5,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Shield',
-                    style: GoogleFonts.epilogue(
-                      fontSize: 38,
-                      fontWeight: FontWeight.w900,
-                      height: 1.05,
-                      letterSpacing: -1.0,
-                      color: theme.text,
-                    ),
-                  ),
-                  Text(
-                    'Protection',
-                    style: GoogleFonts.epilogue(
-                      fontSize: 38,
-                      fontWeight: FontWeight.w900,
-                      height: 1.05,
-                      letterSpacing: -1.0,
-                      color: theme.primary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-
-              // Card 1: Total Screen Time Today
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: theme.cardBg,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: theme.border.withOpacity(0.4)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      // Timer Card with animated progress ring
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.cardPadding),
+                        decoration: theme.cardDecoration,
+                        child: Column(
                           children: [
-                            Text(
-                              'TOTAL SCREEN TIME TODAY',
-                              style: GoogleFonts.manrope(
-                                color: theme.textSub,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.2,
+                            Text('Current session', style: theme.caption),
+                            const SizedBox(height: 16),
+                            SizedBox(
+                              width: 176,
+                              height: 176,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                children: [
+                                  SizedBox(
+                                    width: 176,
+                                    height: 176,
+                                    child: TweenAnimationBuilder<double>(
+                                      tween: Tween<double>(
+                                          begin: 0, end: _progress()),
+                                      duration: AppSpacing.animDuration,
+                                      curve: Curves.easeOutCubic,
+                                      builder: (context, value, _) {
+                                        return CircularProgressIndicator(
+                                          value: value,
+                                          strokeWidth: 8,
+                                          backgroundColor: theme.surfaceHigh,
+                                          valueColor:
+                                              AlwaysStoppedAnimation<Color>(
+                                                  theme.accent),
+                                          strokeCap: StrokeCap.round,
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      _formatTime(),
+                                      style: theme.display.copyWith(
+                                        fontSize: 36,
+                                        color: _isRunning
+                                            ? theme.accent
+                                            : theme.text,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 6),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.baseline,
-                              textBaseline: TextBaseline.alphabetic,
-                              children: [
-                                Text(
-                                  '2',
-                                  style: GoogleFonts.epilogue(fontSize: 38, fontWeight: FontWeight.w900, color: theme.text),
-                                ),
-                                Text(
-                                  'h ',
-                                  style: GoogleFonts.epilogue(fontSize: 22, fontWeight: FontWeight.bold, color: theme.textSub),
-                                ),
-                                Text(
-                                  '14',
-                                  style: GoogleFonts.epilogue(fontSize: 38, fontWeight: FontWeight.w900, color: theme.text),
-                                ),
-                                Text(
-                                  'm',
-                                  style: GoogleFonts.epilogue(fontSize: 22, fontWeight: FontWeight.bold, color: theme.textSub),
-                                ),
-                              ],
+                            const SizedBox(height: 14),
+                            Text(
+                              _isRunning ? 'Session in progress' : 'Ready to focus',
+                              style: theme.caption,
                             ),
                           ],
                         ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              '65%',
-                              style: GoogleFonts.epilogue(fontSize: 30, fontWeight: FontWeight.w900, color: theme.primary),
-                            ),
-                            Text(
-                              'of daily goal',
-                              style: GoogleFonts.manrope(fontSize: 10, color: theme.textSub, fontWeight: FontWeight.bold),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
-                      child: LinearProgressIndicator(
-                        value: 0.65,
-                        minHeight: 8,
-                        backgroundColor: theme.surfaceVariant,
-                        valueColor: AlwaysStoppedAnimation<Color>(theme.primary),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Icon(Icons.shield, color: theme.primary, size: 18),
-                        const SizedBox(width: 8),
-                        RichText(
-                          text: TextSpan(
-                            style: GoogleFonts.manrope(fontSize: 13, color: theme.textSub),
-                            children: [
-                              const TextSpan(text: 'Time protected: '),
-                              TextSpan(
-                                text: '45m',
-                                style: TextStyle(color: theme.primary, fontWeight: FontWeight.bold),
-                              ),
-                              const TextSpan(text: ' · Shield active'),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
 
-              const SizedBox(height: 14),
+                      const SizedBox(height: AppSpacing.cardGap),
 
-              // Card 2: Controlled Apps
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: theme.cardBg,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: theme.border.withOpacity(0.4)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Controlled Apps',
-                          style: GoogleFonts.epilogue(fontSize: 17, fontWeight: FontWeight.w900, color: theme.text),
-                        ),
-                        IconButton(
-                          onPressed: _showAddAppSheet,
-                          icon: Icon(Icons.add, color: theme.primary, size: 20),
-                          style: IconButton.styleFrom(
-                            backgroundColor: theme.surfaceVariant,
-                            padding: const EdgeInsets.all(8),
-                            minimumSize: const Size(36, 36),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Column(
-                      children: _controlledApps.asMap().entries.map((entry) {
-                        return _buildAppRow(entry.value, entry.key, theme);
-                      }).toList(),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
-              // Card 3: Momentum Shield AI
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: theme.cardBg,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: theme.primary.withOpacity(0.2)),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.psychology, color: theme.primary, size: 28),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      // Action Buttons: Play/Pause and Reset
+                      Row(
                         children: [
-                          Text(
-                            'Momentum Shield AI',
-                            style: GoogleFonts.epilogue(
-                              color: theme.primary,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w900,
+                          Expanded(
+                            child: SizedBox(
+                              height: 48,
+                              child: ElevatedButton(
+                                onPressed: _toggleTimer,
+                                child: Text(
+                                  _isRunning ? 'Pause session' : 'Start session',
+                                ),
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Neural network predicts impulsive scroll patterns and proactively activates protection.',
-                            style: GoogleFonts.manrope(
-                              color: theme.textSub,
-                              fontSize: 12,
-                              height: 1.45,
+                          const SizedBox(width: AppSpacing.cardGap),
+                          SizedBox(
+                            height: 48,
+                            width: 48,
+                            child: IconButton.filled(
+                              style: IconButton.styleFrom(
+                                backgroundColor: theme.surface,
+                                foregroundColor: theme.text,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: _resetTimer,
+                              icon: const Icon(Icons.replay_outlined, size: 22),
                             ),
                           ),
                         ],
                       ),
-                    ),
-                  ],
-                ),
-              ),
 
-              const SizedBox(height: 40),
-            ],
-          ),
+                      const SizedBox(height: 16),
+
+                      // Duration Presets
+                      Text('Session length', style: theme.bodyStrong),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: _durations.map((d) {
+                          final isSelected = d == _selectedMinutes;
+                          return Expanded(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 4),
+                              child: ChoiceChip(
+                                label: Center(child: Text('${d}m')),
+                                selected: isSelected,
+                                showCheckmark: false,
+                                side: BorderSide.none,
+                                selectedColor:
+                                    theme.accent.withOpacity(0.15),
+                                backgroundColor: theme.surface,
+                                labelStyle: theme.caption.copyWith(
+                                  color: isSelected
+                                      ? theme.accent
+                                      : theme.textSecondary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                onSelected: (_) => _selectDuration(d),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+
+                      const SizedBox(height: 16),
+
+                      // Stats Grid
+                      Row(
+                        children: [
+                          _buildStatTile('$_todaySessions', 'Sessions', theme,
+                              valueColor: AppStatsColors.sky),
+                          const SizedBox(width: AppSpacing.cardGap),
+                          _buildStatTile('${_todayMinutes}m', 'Today', theme,
+                              valueColor: AppStatsColors.focusTime),
+                          const SizedBox(width: AppSpacing.cardGap),
+                          _buildStatTile('${_weekMinutes}m', 'This week', theme,
+                              valueColor: AppStatsColors.focusTime),
+                        ],
+                      ),
+
+                      const SizedBox(height: 20),
+
+                      // Controlled Apps Card
+                      Container(
+                        padding: const EdgeInsets.all(AppSpacing.cardPadding),
+                        decoration: theme.cardDecoration,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                GradientHeading(
+                                  prefix: 'Controlled ',
+                                  highlighted: 'apps',
+                                  style: theme.title,
+                                  baseColor: theme.text,
+                                ),
+                                IconButton(
+                                  onPressed: _showInstalledAppsPicker,
+                                  icon: Icon(Icons.add_outlined,
+                                      color: theme.accent, size: 20),
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: theme.surfaceHigh,
+                                    padding: const EdgeInsets.all(8),
+                                    minimumSize: const Size(36, 36),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            if (!shield.isSupported)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.phonelink_off_outlined,
+                                        color: theme.textSecondary, size: 20),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      'Not supported on this device',
+                                      style: theme.caption.copyWith(
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            else if (controlledApps.isEmpty)
+                              AppEmptyState(
+                                icon: Icons.shield_outlined,
+                                message:
+                                    'No apps added to your focus shield yet.',
+                                actionLabel: 'Add app',
+                                onAction: _showInstalledAppsPicker,
+                              )
+                            else
+                              Column(
+                                children: controlledApps
+                                    .map((app) => _buildAppRow(app, theme))
+                                    .toList(),
+                              ),
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: 32),
+                    ],
+                  ),
+                ),
         );
       },
     );
   }
 
-  Widget _buildAppRow(ControlledApp app, int index, AppTheme theme) {
-    final double pct = (app.usageMins / app.limitMins).clamp(0.0, 1.0);
+  Widget _buildAppRow(ShieldApp app, AppTheme theme) {
+    final double pct = app.usagePercent;
+    final iconBytes = ShieldService.instance
+        .decodeIcon(app.iconBase64, packageKey: app.id);
 
     return GestureDetector(
-      onTap: () => _showEditAppSheet(app, index),
+      onTap: () => _showEditAppSheet(app),
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: theme.surfaceVariant,
-          borderRadius: BorderRadius.circular(16),
-          border: app.isOverLimit ? Border.all(color: const Color(0xFFFF004F).withOpacity(0.5), width: 1.5) : null,
-        ),
+        padding: const EdgeInsets.all(AppSpacing.cardPadding),
+        decoration: theme.highCardDecoration,
         child: Row(
           children: [
-            Icon(app.materialIcon, color: app.iconColor, size: 24),
+            _buildAppIconWidget(iconBytes, theme, size: 36),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -856,33 +713,41 @@ class _FocusScreenState extends State<FocusScreen> {
                 children: [
                   Text(
                     app.name,
-                    style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 14, color: theme.text),
+                    style: theme.bodyStrong,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 2),
                   Text(
                     app.isOverLimit
-                        ? 'Over limit! ${app.usageMins}m / ${app.limitMins}m'
-                        : 'Usage: ${app.usageMins}m · Limit: ${app.limitMins}m',
-                    style: GoogleFonts.manrope(
-                      fontSize: 11,
-                      fontWeight: app.isOverLimit ? FontWeight.w900 : FontWeight.w600,
-                      color: app.isOverLimit ? const Color(0xFFF87171) : theme.textSub,
+                        ? 'Over limit · ${app.usageMinutes}m / ${app.dailyLimitMinutes}m'
+                        : 'Usage ${app.usageMinutes}m · Limit ${app.dailyLimitMinutes}m',
+                    style: theme.caption.copyWith(
+                      color: app.isOverLimit ? theme.danger : theme.textSecondary,
                     ),
                   ),
                 ],
               ),
             ),
+            const SizedBox(width: 10),
             SizedBox(
-              width: 75,
+              width: 72,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: pct,
-                  minHeight: 6,
-                  backgroundColor: theme.cardBg,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    app.isOverLimit ? const Color(0xFFFF004F) : theme.primary,
-                  ),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0, end: pct),
+                  duration: AppSpacing.animDuration,
+                  curve: Curves.easeOutCubic,
+                  builder: (context, value, _) {
+                    return LinearProgressIndicator(
+                      value: value,
+                      minHeight: 6,
+                      backgroundColor: theme.surface,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        app.isOverLimit ? theme.danger : theme.accent,
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -892,20 +757,30 @@ class _FocusScreenState extends State<FocusScreen> {
     );
   }
 
-  Widget _buildStatTile(String val, String label, Color color, AppTheme theme) {
+  Widget _buildStatTile(String val, String label, AppTheme theme,
+      {required Color valueColor}) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(
-          color: theme.cardBg,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: theme.border.withOpacity(0.3)),
-        ),
+        padding: const EdgeInsets.all(AppSpacing.cardPadding),
+        decoration: theme.cardDecoration,
         child: Column(
           children: [
-            Text(val, style: GoogleFonts.epilogue(fontSize: 22, fontWeight: FontWeight.w900, color: color)),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                val,
+                style: theme.title.copyWith(
+                  color: valueColor,
+                ),
+              ),
+            ),
             const SizedBox(height: 4),
-            Text(label.toUpperCase(), style: GoogleFonts.manrope(fontSize: 9, fontWeight: FontWeight.w900, color: theme.textSub, letterSpacing: 1.0)),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.caption,
+            ),
           ],
         ),
       ),

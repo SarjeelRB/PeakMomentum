@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../services/coach_service.dart';
+import '../services/habit_storage_service.dart';
+import '../services/shield_service.dart';
 import '../services/theme_service.dart';
 
-class WeeklyReviewSheet extends StatelessWidget {
+class WeeklyReviewSheet extends StatefulWidget {
   const WeeklyReviewSheet({super.key});
 
   static void show(BuildContext context) {
@@ -15,8 +19,95 @@ class WeeklyReviewSheet extends StatelessWidget {
   }
 
   @override
+  State<WeeklyReviewSheet> createState() => _WeeklyReviewSheetState();
+}
+
+class _WeeklyReviewSheetState extends State<WeeklyReviewSheet> {
+  WeeklyStats? _stats;
+  bool _loadingStats = true;
+  String? _analysis;
+  bool _loadingAnalysis = false;
+  String? _analysisError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    final shield = ShieldService.instance;
+    final stats = await WeeklyStats.load(
+      blockedAttempts: shield.blockedAttempts,
+      minutesSaved: shield.minutesSaved,
+    );
+    if (!mounted) return;
+    setState(() {
+      _stats = stats;
+      _loadingStats = false;
+    });
+
+    if (stats.hasData) {
+      await _loadOrFetchAnalysis(stats);
+    }
+  }
+
+  Future<void> _loadOrFetchAnalysis(WeeklyStats stats, {bool forceRefresh = false}) async {
+    final cacheKey = 'pm_weekly_analysis_${stats.weekCacheKey}';
+    final prefs = await SharedPreferences.getInstance();
+    if (!forceRefresh) {
+      final cached = prefs.getString(cacheKey);
+      if (cached != null && cached.isNotEmpty) {
+        if (mounted) {
+          setState(() {
+            _analysis = cached;
+            _analysisError = null;
+          });
+        }
+        return;
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        _loadingAnalysis = true;
+        _analysisError = null;
+      });
+    }
+
+    try {
+      final ctx = await CoachContext.fromStorage();
+      final prompt =
+          'Give a 3-sentence weekly review for ${stats.dateRangeLabel}. '
+          'Stats: streak=${stats.streak}d, avgCompletion=${stats.avgCompletionPct}%, '
+          'targets=${stats.completedTargets}/${stats.totalTargets}, '
+          'focusMinutes=${stats.focusMinutes}m, blockedAttempts=${stats.blockedAttempts}.';
+      final reply = await CoachService.sendMessage(prompt, const [], ctx);
+      await prefs.setString(cacheKey, reply);
+      if (!mounted) return;
+      setState(() {
+        _analysis = reply;
+        _loadingAnalysis = false;
+      });
+    } on CoachException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingAnalysis = false;
+        _analysisError = e.userMessage;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingAnalysis = false;
+        _analysisError = "Couldn't load weekly analysis.";
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = ThemeService.instance.current;
+    final stats = _stats;
 
     return Container(
       height: MediaQuery.of(context).size.height * 0.85,
@@ -47,7 +138,7 @@ class WeeklyReviewSheet extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'WEEKLY PERFORMANCE',
+                    stats?.dateRangeLabel ?? 'WEEKLY PERFORMANCE',
                     style: GoogleFonts.manrope(
                       fontSize: 10,
                       fontWeight: FontWeight.w900,
@@ -75,102 +166,164 @@ class WeeklyReviewSheet extends StatelessWidget {
           const SizedBox(height: 16),
 
           Expanded(
-            child: ListView(
-              children: [
-                // AI Summary Card
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: theme.surfaceVariant,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: theme.primary.withOpacity(0.3)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+            child: _loadingStats || stats == null
+                ? const Center(child: CircularProgressIndicator())
+                : !stats.hasData
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            'No habit or focus data recorded yet for ${stats.dateRangeLabel}.',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.manrope(color: theme.textSub, fontSize: 13.5),
+                          ),
+                        ),
+                      )
+                    : ListView(
                         children: [
-                          Icon(Icons.psychology, color: theme.primary, size: 22),
-                          const SizedBox(width: 8),
-                          Text(
-                            'GEMINI COACH ANALYSIS',
-                            style: GoogleFonts.manrope(
-                              color: theme.primary,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 1.2,
+                          // AI Summary Card
+                          Container(
+                            padding: const EdgeInsets.all(18),
+                            decoration: BoxDecoration(
+                              color: theme.surfaceVariant,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: theme.primary.withOpacity(0.3)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(Icons.psychology, color: theme.primary, size: 22),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      'GEMINI COACH ANALYSIS',
+                                      style: GoogleFonts.manrope(
+                                        color: theme.primary,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 1.2,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                if (_loadingAnalysis)
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Container(
+                                        height: 12,
+                                        width: double.infinity,
+                                        decoration: BoxDecoration(
+                                          color: theme.cardBg,
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Container(
+                                        height: 12,
+                                        width: 200,
+                                        decoration: BoxDecoration(
+                                          color: theme.cardBg,
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                else if (_analysisError != null)
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        _analysisError!,
+                                        style: GoogleFonts.manrope(
+                                          color: const Color(0xFFFF716C),
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      TextButton.icon(
+                                        onPressed: () =>
+                                            _loadOrFetchAnalysis(stats, forceRefresh: true),
+                                        icon: Icon(Icons.refresh, size: 16, color: theme.primary),
+                                        label: Text(
+                                          'Retry',
+                                          style: GoogleFonts.manrope(
+                                            color: theme.primary,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                else
+                                  Text(
+                                    _analysis ?? '',
+                                    style: GoogleFonts.manrope(
+                                      color: theme.text,
+                                      fontSize: 13,
+                                      height: 1.5,
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
+
+                          const SizedBox(height: 16),
+
+                          // 7-Day Completion Bar Chart
+                          Container(
+                            padding: const EdgeInsets.all(18),
+                            decoration: BoxDecoration(
+                              color: theme.surfaceVariant,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'DAILY COMPLETIONS',
+                                  style: GoogleFonts.manrope(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w900,
+                                    color: theme.textSub,
+                                    letterSpacing: 1.2,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: stats.days
+                                      .map((d) => _buildDayBar(d.singleLabel, d.completion, theme))
+                                      .toList(),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          const SizedBox(height: 16),
+
+                          // Stats breakdown
+                          Row(
+                            children: [
+                              _buildStatBox('${stats.focusMinutes}m', 'Total Focus', theme.primary, theme),
+                              const SizedBox(width: 10),
+                              _buildStatBox(
+                                '${stats.completedTargets}/${stats.totalTargets}',
+                                'Habits Cleared',
+                                theme.secondary,
+                                theme,
+                              ),
+                              const SizedBox(width: 10),
+                              _buildStatBox('${stats.blockedAttempts}', 'Blocked', theme.tertiary, theme),
+                            ],
+                          ),
+
+                          const SizedBox(height: 24),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      Text(
-                        "Outstanding consistency this week! You maintained your 12-day streak and achieved an 84% average completion rate across Deep Work and Fitness. Your digital shield protected 45 minutes of potential doomscrolling. Next week, prioritize evening wind-down to elevate your recovery momentum.",
-                        style: GoogleFonts.manrope(
-                          color: theme.text,
-                          fontSize: 13,
-                          height: 1.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-
-                // 7-Day Completion Bar Chart
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: theme.surfaceVariant,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'DAILY COMPLETIONS',
-                        style: GoogleFonts.manrope(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                          color: theme.textSub,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          _buildDayBar('M', 0.8, theme),
-                          _buildDayBar('T', 1.0, theme),
-                          _buildDayBar('W', 0.6, theme),
-                          _buildDayBar('T', 1.0, theme),
-                          _buildDayBar('F', 0.9, theme),
-                          _buildDayBar('S', 0.7, theme),
-                          _buildDayBar('S', 0.85, theme),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-
-                // Stats breakdown
-                Row(
-                  children: [
-                    _buildStatBox('5.4h', 'Total Focus', theme.primary, theme),
-                    const SizedBox(width: 10),
-                    _buildStatBox('28/35', 'Habits Cleared', theme.secondary, theme),
-                    const SizedBox(width: 10),
-                    _buildStatBox('+12', 'League Pts', theme.tertiary, theme),
-                  ],
-                ),
-
-                const SizedBox(height: 24),
-              ],
-            ),
           ),
 
           SizedBox(
@@ -195,13 +348,14 @@ class WeeklyReviewSheet extends StatelessWidget {
   }
 
   Widget _buildDayBar(String day, double pct, AppTheme theme) {
+    final clamped = pct.clamp(0.0, 1.0);
     return Column(
       children: [
         Container(
           width: 24,
-          height: 90 * pct,
+          height: (90 * clamped).clamp(4.0, 90.0),
           decoration: BoxDecoration(
-            color: pct >= 1.0 ? theme.primary : theme.primary.withOpacity(pct * 0.7 + 0.2),
+            color: clamped >= 1.0 ? theme.primary : theme.primary.withOpacity(clamped * 0.7 + 0.2),
             borderRadius: BorderRadius.circular(6),
           ),
         ),

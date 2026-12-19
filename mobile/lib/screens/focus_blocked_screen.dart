@@ -54,33 +54,19 @@ class FocusBlockedScreen extends StatelessWidget {
               children: [
                 const Spacer(),
                 Container(
-                  width: 96,
-                  height: 96,
+                  width: 88,
+                  height: 88,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: theme.primary.withOpacity(0.14),
-                    border: Border.all(color: theme.primary.withOpacity(0.5), width: 2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: theme.primary.withOpacity(0.22),
-                        blurRadius: 32,
-                        spreadRadius: 4,
-                      ),
-                    ],
+                    color: theme.accent.withOpacity(0.15),
                   ),
-                  child: Icon(Icons.lock_rounded, size: 42, color: theme.primary),
+                  child: Icon(Icons.lock_outlined, size: 38, color: theme.accent),
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 24),
                 Text(
-                  'FOCUS TIME\nACTIVE',
+                  'Focus time active',
                   textAlign: TextAlign.center,
-                  style: GoogleFonts.epilogue(
-                    fontSize: 38,
-                    fontWeight: FontWeight.w900,
-                    height: 1.05,
-                    letterSpacing: -1.0,
-                    color: theme.text,
-                  ),
+                  style: theme.display,
                 ),
                 const SizedBox(height: 14),
                 Text(
