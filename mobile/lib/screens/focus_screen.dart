@@ -660,13 +660,13 @@ class _FocusScreenState extends State<FocusScreen> {
                       Row(
                         children: [
                           _buildStatTile('$_todaySessions', 'Sessions', theme,
-                              valueColor: AppStatsColors.sky),
+                              valueColor: theme.accent),
                           const SizedBox(width: AppSpacing.cardGap),
                           _buildStatTile('${_todayMinutes}m', 'Today', theme,
-                              valueColor: AppStatsColors.focusTime),
+                              valueColor: theme.accent),
                           const SizedBox(width: AppSpacing.cardGap),
                           _buildStatTile('${_weekMinutes}m', 'This week', theme,
-                              valueColor: AppStatsColors.focusTime),
+                              valueColor: theme.accent),
                         ],
                       ),
 

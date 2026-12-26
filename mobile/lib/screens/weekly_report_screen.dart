@@ -153,15 +153,15 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
                         // 3 KPI Cards
                         Row(
                           children: [
-                            _buildKpiCard('${stats.streak}d', 'STREAK', 'Current run', AppStatsColors.streak, theme),
+                            _buildKpiCard('${stats.streak}d', 'STREAK', 'Current run', theme.accent, theme),
                             const SizedBox(width: 10),
-                            _buildKpiCard('${stats.focusMinutes}m', 'FOCUS TIME', 'Last 7 days', AppStatsColors.focusTime, theme),
+                            _buildKpiCard('${stats.focusMinutes}m', 'FOCUS TIME', 'Last 7 days', theme.accent, theme),
                             const SizedBox(width: 10),
                             _buildKpiCard(
                               '${stats.avgCompletionPct}%',
                               'COMPLETION',
                               '${stats.completedTargets}/${stats.totalTargets} targets',
-                              AppStatsColors.completion,
+                              theme.accent,
                               theme,
                             ),
                           ],

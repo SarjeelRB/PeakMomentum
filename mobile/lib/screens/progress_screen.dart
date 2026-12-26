@@ -323,9 +323,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                           const SizedBox(height: 6),
                                           Text(
                                             '$_todayPct%',
-                                            style: theme.display.copyWith(
-                                                color:
-                                                    AppStatsColors.completion),
+                                            style: theme.display
+                                                .copyWith(color: theme.accent),
                                           ),
                                           const SizedBox(height: 4),
                                           Text('Completion',
@@ -347,8 +346,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                           const SizedBox(height: 6),
                                           Text(
                                             '${_streak}d',
-                                            style: theme.display.copyWith(
-                                                color: AppStatsColors.streak),
+                                            style: theme.display
+                                                .copyWith(color: theme.accent),
                                           ),
                                           const SizedBox(height: 4),
                                           Text('Days active',
@@ -407,8 +406,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                       children: [
                                         Text(
                                           '$_consistencyScore',
-                                          style: theme.display.copyWith(
-                                              color: AppStatsColors.completion),
+                                          style: theme.display
+                                              .copyWith(color: theme.accent),
                                         ),
                                         Text(
                                           ' / 100',
@@ -437,8 +436,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                   const SizedBox(height: 6),
                                   Text(
                                     '${focusHours}h ${focusMinsRem}m',
-                                    style: theme.display.copyWith(
-                                        color: AppStatsColors.focusTime),
+                                    style: theme.display
+                                        .copyWith(color: theme.accent),
                                   ),
                                   const SizedBox(height: 16),
                                   if (_weekDays.isNotEmpty)

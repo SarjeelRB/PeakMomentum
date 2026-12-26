@@ -479,13 +479,13 @@ class _HabitsScreenState extends State<HabitsScreen> {
                 Row(
                   children: [
                     _buildStatCard('$_monthlyPct%', 'Monthly', theme,
-                        valueColor: AppStatsColors.completion),
+                        valueColor: theme.accent),
                     const SizedBox(width: AppSpacing.cardGap),
                     _buildStatCard('$_streakDays', 'Streak', theme,
-                        valueColor: AppStatsColors.streak),
+                        valueColor: theme.accent),
                     const SizedBox(width: AppSpacing.cardGap),
                     _buildStatCard('$completedCount/$totalCount', 'Done', theme,
-                        valueColor: AppStatsColors.completion),
+                        valueColor: theme.accent),
                   ],
                 ),
 
