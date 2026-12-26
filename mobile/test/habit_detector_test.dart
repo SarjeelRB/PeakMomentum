@@ -109,6 +109,15 @@ void main() {
       expect(oneStep.unit, 'STEP');
       expect(oneStep.target, 1.0);
     });
+
+    test('auto-suggests v12 emojis for swim, music, vitamins, and gratitude', () {
+      expect(HabitDetector.detect('Morning swim').emoji, '🏊');
+      expect(HabitDetector.detect('Practice guitar 20 mins').emoji, '🎵');
+      expect(HabitDetector.detect('Take vitamins').emoji, '💊');
+      expect(HabitDetector.detect('Daily gratitude').emoji, '🌟');
+      expect(HabitDetector.detect('Healthy meal').emoji, '🥗');
+      expect(HabitDetector.detect('Budget review').emoji, '💰');
+    });
   });
 
   group('HabitDetector.formatNumber', () {

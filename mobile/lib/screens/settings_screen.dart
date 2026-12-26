@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../models/habit.dart';
+import '../l10n/app_localizations.dart';
 import '../services/auth_service.dart';
+import '../services/locale_service.dart';
 import '../services/theme_service.dart';
 import '../services/habit_storage_service.dart';
 import '../services/notification_service.dart';
 import '../services/rivals_service.dart';
 import '../services/sync_service.dart';
 import '../services/coach_service.dart';
+import '../services/export_service.dart';
 import '../widgets/rivals_sheets.dart';
 import '../widgets/theme_sheet.dart';
 import 'shield_screen.dart';
@@ -27,7 +29,6 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen>
     with WidgetsBindingObserver {
   String _profileName = 'PeakMomentum User';
-  String _language = 'English';
   bool _startSunday = false;
   bool _use24HrClock = true;
   bool _remindersEnabled = true;
@@ -211,7 +212,14 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   void _showLanguagePicker() {
     final theme = ThemeService.instance.current;
-    final languages = ['English', 'Spanish', 'French', 'German', 'Hindi', 'Japanese'];
+    final l10n = AppLocalizations.of(context);
+    final currentCode = LocaleService.instance.locale.languageCode;
+    final languages = AppLocalizations.supportedLocales
+        .map((loc) => (
+              code: loc.languageCode,
+              label: AppLocalizations.languageNames[loc.languageCode] ?? loc.languageCode,
+            ))
+        .toList();
 
     showModalBottomSheet(
       context: context,
@@ -241,27 +249,33 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
               const SizedBox(height: 16),
               Text(
-                'Select Language',
+                l10n.selectLanguage,
                 style: GoogleFonts.epilogue(fontSize: 20, fontWeight: FontWeight.w900, color: theme.text),
               ),
               const SizedBox(height: 16),
               ...languages.map((lang) {
-                final isSelected = lang == _language;
+                final isSelected = lang.code == currentCode;
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(
-                    lang,
+                    lang.label,
                     style: GoogleFonts.manrope(
                       fontWeight: isSelected ? FontWeight.w900 : FontWeight.bold,
                       color: isSelected ? theme.primary : theme.text,
                     ),
                   ),
                   trailing: isSelected ? Icon(Icons.check, color: theme.primary) : null,
-                  onTap: () {
-                    setState(() => _language = lang);
-                    Navigator.pop(ctx);
+                  onTap: () async {
+                    await LocaleService.instance.setLocale(Locale(lang.code));
+                    if (!mounted) return;
+                    if (ctx.mounted) Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Language set to $lang'), backgroundColor: theme.primary),
+                      SnackBar(
+                        content: Text(
+                          AppLocalizations(Locale(lang.code)).languageUpdated(lang.label),
+                        ),
+                        backgroundColor: theme.primary,
+                      ),
                     );
                   },
                 );
@@ -383,15 +397,23 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   void _exportData() async {
     final theme = ThemeService.instance.current;
-    final habits = await HabitStorageService.loadHabits();
-    final jsonStr = habits.map((h) => h.toMap()).toList().toString();
-    await Clipboard.setData(ClipboardData(text: jsonStr));
-
-    if (mounted) {
+    try {
+      final result = await ExportService.exportHabitsAndHistory();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('📋 Habit data copied to clipboard! You can paste into Web backup.'),
-          backgroundColor: theme.primary,
+          content: Text(
+            'Exported ${result.fileName} (${result.habitsCount} habits, ${result.historyDays} history days)',
+          ),
+          backgroundColor: theme.accent,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Could not export JSON backup.'),
+          backgroundColor: theme.danger,
         ),
       );
     }
@@ -540,14 +562,19 @@ class _SettingsScreenState extends State<SettingsScreen>
 
                 // ── GENERAL SETTINGS ──
                 _buildSectionCard(
-                  title: 'GENERAL',
+                  title: AppLocalizations.of(context).general,
                   theme: theme,
                   children: [
                     _buildToggleRow('Start week from Sunday', _startSunday, (v) => setState(() => _startSunday = v), theme),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
                     _buildToggleRow('Use 24hr clock', _use24HrClock, (v) => setState(() => _use24HrClock = v), theme),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
-                    _buildNavigationRow('Language', _language, _showLanguagePicker, theme),
+                    _buildNavigationRow(
+                      AppLocalizations.of(context).language,
+                      LocaleService.instance.currentLanguageName,
+                      _showLanguagePicker,
+                      theme,
+                    ),
                   ],
                 ),
 
@@ -906,47 +933,13 @@ class _SettingsScreenState extends State<SettingsScreen>
 
                 // ── DATA & ARCHIVE ──
                 _buildSectionCard(
-                  title: 'DATA & ARCHIVE',
+                  title: AppLocalizations.of(context).dataArchive,
                   theme: theme,
                   children: [
                     _buildNavigationRow(
-                      'Export Momentum Archive',
+                      AppLocalizations.of(context).exportArchive,
                       'JSON',
-                      () async {
-                        final habits = await HabitStorageService.loadHabits();
-                        final archive = habits.map((h) => h.toMap()).toList().toString();
-                        bool copied = false;
-                        try {
-                          await Clipboard.setData(ClipboardData(text: archive));
-                          copied = true;
-                        } catch (_) {}
-                        if (!context.mounted) return;
-                        if (copied) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Momentum archive copied (${habits.length} habits)'),
-                              backgroundColor: theme.primary,
-                            ),
-                          );
-                        } else {
-                          showDialog(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              backgroundColor: theme.cardBg,
-                              title: Text('Momentum Archive', style: GoogleFonts.epilogue(color: theme.text, fontWeight: FontWeight.w900)),
-                              content: SingleChildScrollView(
-                                child: SelectableText(archive, style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(ctx),
-                                  child: Text('CLOSE', style: TextStyle(color: theme.primary, fontWeight: FontWeight.bold)),
-                                ),
-                              ],
-                            ),
-                          );
-                        }
-                      },
+                      _exportData,
                       theme,
                     ),
                   ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../l10n/app_localizations.dart';
 import '../models/habit.dart';
 import '../widgets/habit_card.dart';
 import '../widgets/nav_visibility.dart';
@@ -8,6 +9,7 @@ import '../widgets/add_habit_sheet.dart';
 import '../widgets/app_states.dart';
 import '../widgets/brand_header.dart';
 import '../widgets/confetti_celebration.dart';
+import '../widgets/voice_command_handler.dart';
 import '../services/coach_service.dart';
 import '../services/family_service.dart';
 import '../services/habit_detector.dart';
@@ -24,7 +26,8 @@ class HabitsScreen extends StatefulWidget {
   State<HabitsScreen> createState() => _HabitsScreenState();
 }
 
-class _HabitsScreenState extends State<HabitsScreen> {
+class _HabitsScreenState extends State<HabitsScreen>
+    with WidgetsBindingObserver {
   static const _dayNames = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
   static const _monthNames = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   static const _fullDayNames = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
@@ -44,6 +47,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final now = DateTime.now();
     _selectedDayIndex = now.weekday - 1;
     _dateLabel = '${_fullDayNames[now.weekday - 1]}, ${_monthNames[now.month - 1]} ${now.day}';
@@ -60,8 +64,48 @@ class _HabitsScreenState extends State<HabitsScreen> {
     _loadData();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshOnResume();
+    }
+  }
+
+  Future<void> _refreshOnResume() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+    } catch (_) {}
+    if (!mounted) return;
+    await _loadData();
+  }
+
   Future<void> _loadData() async {
-    final loadedHabits = await SyncService.pullHabits() ?? await HabitStorageService.loadHabits();
+    bool nativeDirty = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      nativeDirty = prefs.getBool('pm_habits_dirty_from_native') == true;
+      if (nativeDirty) {
+        await prefs.remove('pm_habits_dirty_from_native');
+      }
+    } catch (_) {}
+
+    final List<Habit> loadedHabits;
+    if (nativeDirty) {
+      loadedHabits = await HabitStorageService.loadHabits();
+      await SyncService.pushHabits(loadedHabits);
+      FamilyService.instance.syncTodayForActiveLinks();
+    } else {
+      loadedHabits =
+          await SyncService.pullHabits() ?? await HabitStorageService.loadHabits();
+    }
     final resetHabits = await HabitStorageService.checkDailyReset(loadedHabits);
     final migration = await HabitStorageService.migrateUnitsIfNeeded(resetHabits);
     final refreshedHabits = migration.habits;
@@ -366,7 +410,15 @@ class _HabitsScreenState extends State<HabitsScreen> {
             title: const BrandHeaderTitle(),
             actions: [
               IconButton(
-                tooltip: 'Habit Journal',
+                tooltip: AppLocalizations.of(context).voiceCommand,
+                icon: Icon(Icons.mic_none_rounded, color: theme.accent, size: 22),
+                onPressed: () => triggerVoiceCommandFlow(
+                  context,
+                  onHabitsUpdated: _loadData,
+                ),
+              ),
+              IconButton(
+                tooltip: AppLocalizations.of(context).habitJournal,
                 icon: Icon(Icons.menu_book_outlined, color: theme.text, size: 22),
                 onPressed: () {
                   Navigator.of(context).push(

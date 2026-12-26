@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../l10n/app_localizations.dart';
 import '../config/badges_config.dart';
 import '../services/habit_storage_service.dart';
 import '../services/rivals_service.dart';
@@ -61,6 +62,51 @@ class AchievementsScreen extends StatefulWidget {
   State<AchievementsScreen> createState() => _AchievementsScreenState();
 }
 
+class ForgeLevel {
+  final int level;
+  final String name;
+  final int streak;
+
+  const ForgeLevel({
+    required this.level,
+    required this.name,
+    required this.streak,
+  });
+}
+
+const List<ForgeLevel> forgeLevels = [
+  ForgeLevel(level: 1, name: 'Fast Start', streak: 0),
+  ForgeLevel(level: 2, name: 'Momentum', streak: 7),
+  ForgeLevel(level: 3, name: 'Locked In', streak: 21),
+  ForgeLevel(level: 4, name: 'Elite', streak: 30),
+  ForgeLevel(level: 5, name: 'Legendary', streak: 45),
+];
+
+({ForgeLevel current, ForgeLevel? next}) forgeLevelForStreak(int streak) {
+  ForgeLevel current = forgeLevels.first;
+  ForgeLevel? next;
+  for (final lvl in forgeLevels) {
+    if (streak >= lvl.streak) {
+      current = lvl;
+    } else {
+      next = lvl;
+      break;
+    }
+  }
+  return (current: current, next: next);
+}
+
+String nextLevelMotivation(int streak) {
+  final info = forgeLevelForStreak(streak);
+  final next = info.next;
+  if (next == null) {
+    return 'Legendary status achieved. You are at the top.';
+  }
+  final daysLeft = (next.streak - streak).clamp(1, next.streak);
+  final dayWord = daysLeft == 1 ? 'day' : 'days';
+  return '$daysLeft more streak $dayWord to reach ${next.name}. Keep pushing.';
+}
+
 class _AchievementsScreenState extends State<AchievementsScreen> {
   bool _isLoading = true;
   int _streak = 0;
@@ -73,6 +119,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   int _blockedAttempts = 0;
   int _todayDone = 0;
   ArenaSnapshot? _arena;
+  GlobalLegendsResult? _legends;
 
   @override
   void initState() {
@@ -89,7 +136,10 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final totalHabitsDone = await HabitStorageService.loadTotalHabitsDone();
     final perfectDays = await HabitStorageService.loadPerfectDaysCount();
     final blockedAttempts = ShieldService.instance.blockedAttempts;
-    final arena = await RivalsService.instance.loadArenaSnapshot();
+    final arenaFuture = RivalsService.instance.loadArenaSnapshot();
+    final legendsFuture = RivalsService.instance.loadGlobalLegends(limit: 10);
+    final arena = await arenaFuture;
+    final legends = await legendsFuture;
 
     final now = DateTime.now();
     final todayStr = now.toIso8601String().substring(0, 10);
@@ -138,6 +188,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       _blockedAttempts = blockedAttempts;
       _todayDone = todayDone;
       _arena = arena;
+      _legends = legends;
       _isLoading = false;
     });
   }
@@ -152,14 +203,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     if (added && mounted) {
       await _loadStats();
     }
-  }
-
-  ({int level, int nextThreshold, int prevThreshold}) _levelInfo(int streak) {
-    if (streak < 7) return (level: 1, nextThreshold: 7, prevThreshold: 0);
-    if (streak < 14) return (level: 2, nextThreshold: 14, prevThreshold: 7);
-    if (streak < 30) return (level: 3, nextThreshold: 30, prevThreshold: 14);
-    if (streak < 60) return (level: 4, nextThreshold: 60, prevThreshold: 30);
-    return (level: 5, nextThreshold: 90, prevThreshold: 60);
   }
 
   String _tierLabel(int score) {
@@ -434,10 +477,11 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               const Spacer(),
               if (b.isUnlocked)
                 Text(
-                  'Unlocked',
+                  '✦ Forged',
                   style: theme.caption.copyWith(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.6,
                     color: b.color,
                   ),
                 )
@@ -501,13 +545,18 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final unlockedBadges = badges.where((b) => b.isUnlocked).toList();
     final lockedBadges = badges.where((b) => !b.isUnlocked).toList();
     final unlockedCount = unlockedBadges.length;
-    final levelInfo = _levelInfo(_streak);
-    final levelSpan =
-        (levelInfo.nextThreshold - levelInfo.prevThreshold).clamp(1, 90);
-    final levelProgress =
-        ((_streak - levelInfo.prevThreshold) / levelSpan).clamp(0.0, 1.0);
-    final daysToNext =
-        (levelInfo.nextThreshold - _streak).clamp(0, levelInfo.nextThreshold);
+    final levelInfo = forgeLevelForStreak(_streak);
+    final currentLevel = levelInfo.current;
+    final nextLevel = levelInfo.next;
+    final levelSpan = nextLevel == null
+        ? 1
+        : (nextLevel.streak - currentLevel.streak).clamp(1, 90);
+    final levelProgress = nextLevel == null
+        ? 1.0
+        : ((_streak - currentLevel.streak) / levelSpan).clamp(0.0, 1.0);
+    final daysToNext = nextLevel == null
+        ? 0
+        : (nextLevel.streak - _streak).clamp(0, nextLevel.streak);
 
     return AnimatedBuilder(
       animation: Listenable.merge([ThemeService.instance, RivalsService.instance]),
@@ -544,7 +593,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                       104,
                     ),
                     children: [
-                      Text('Momentum identity', style: theme.overline),
+                      Text(AppLocalizations.of(context).momentumIdentity,
+                          style: theme.overline),
                       const SizedBox(height: 6),
                       GradientHeading(
                         prefix: 'Your ',
@@ -560,13 +610,14 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                         decoration: theme.cardDecoration,
                         child: Column(
                           children: [
-                            Text('Momentum score', style: theme.caption),
+                            Text(AppLocalizations.of(context).momentumScore,
+                                style: theme.caption),
                             const SizedBox(height: 8),
                             Text(
                               '$_momentumScore',
                               style: theme.display.copyWith(
                                 fontSize: 44,
-                                color: AppStatsColors.level,
+                                color: theme.accent,
                               ),
                             ),
                             const SizedBox(height: 4),
@@ -618,21 +669,21 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                         children: [
                           _buildMiniCard(
                             '${_streak}d',
-                            'Streak',
+                            AppLocalizations.of(context).streak,
                             theme,
                             valueColor: theme.accent,
                           ),
                           const SizedBox(width: AppSpacing.cardGap),
                           _buildMiniCard(
                             '$unlockedCount/${badges.length}',
-                            'Badges',
+                            AppLocalizations.of(context).badges,
                             theme,
                             valueColor: theme.accent,
                           ),
                           const SizedBox(width: AppSpacing.cardGap),
                           _buildMiniCard(
-                            'L${levelInfo.level}',
-                            'Level',
+                            'L${currentLevel.level}',
+                            AppLocalizations.of(context).level,
                             theme,
                             valueColor: theme.accent,
                           ),
@@ -640,7 +691,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                       ),
                       const SizedBox(height: AppSpacing.cardGap),
 
-                      // Level Forge
+                      // Level Forge (matching HTML 5-level grid)
                       Container(
                         padding: const EdgeInsets.all(AppSpacing.cardPadding),
                         decoration: theme.cardDecoration,
@@ -649,32 +700,110 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                           children: [
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Current level', style: theme.caption),
-                                    const SizedBox(height: 2),
-                                    Text('Level ${levelInfo.level}',
-                                        style: theme.title),
-                                  ],
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text('⚒ LEVEL FORGE',
+                                          style: theme.overline),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Level ${currentLevel.level} — ${currentLevel.name}',
+                                        style: theme.title
+                                            .copyWith(color: theme.accent),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
-                                    Text('Next', style: theme.caption),
-                                    const SizedBox(height: 2),
+                                    Text('NEXT', style: theme.overline),
+                                    const SizedBox(height: 4),
                                     Text(
-                                      levelInfo.level < 5
-                                          ? 'Level ${levelInfo.level + 1}'
-                                          : 'Max level',
+                                      nextLevel != null
+                                          ? 'Level ${nextLevel.level}'
+                                          : 'MAX!',
                                       style: theme.title,
                                     ),
                                   ],
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 14),
+                            Row(
+                              children: forgeLevels.map((lvl) {
+                                final isCurrent =
+                                    lvl.level == currentLevel.level;
+                                final isUnlocked = _streak >= lvl.streak;
+                                return Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 2.5),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 9, horizontal: 2),
+                                      decoration: BoxDecoration(
+                                        color: isCurrent
+                                            ? theme.accent.withOpacity(0.14)
+                                            : isUnlocked
+                                                ? theme.accent.withOpacity(0.06)
+                                                : theme.surfaceHigh
+                                                    .withOpacity(0.65),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: isCurrent
+                                            ? Border.all(
+                                                color: theme.accent, width: 1.5)
+                                            : null,
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Text(
+                                            'L${lvl.level}',
+                                            style: theme.overline.copyWith(
+                                              fontSize: 9.5,
+                                              color: isCurrent
+                                                  ? theme.accent
+                                                  : theme.textSecondary,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            child: Text(
+                                              lvl.name,
+                                              style: theme.caption.copyWith(
+                                                fontSize: 9.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: isCurrent
+                                                    ? theme.accent
+                                                    : isUnlocked
+                                                        ? theme.text
+                                                        : theme.textSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            lvl.streak == 0
+                                                ? 'Start'
+                                                : '${lvl.streak}d',
+                                            style: theme.caption.copyWith(
+                                              fontSize: 9.5,
+                                              color: theme.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                            const SizedBox(height: 14),
                             ClipRRect(
                               borderRadius: BorderRadius.circular(4),
                               child: TweenAnimationBuilder<double>(
@@ -698,11 +827,18 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                  '$_streak / ${levelInfo.nextThreshold} streak days',
-                                  style: theme.caption,
+                                  nextLevel != null
+                                      ? '$_streak / ${nextLevel.streak} streak days'
+                                      : '$_streak streak days',
+                                  style: theme.caption.copyWith(
+                                    color: theme.accent,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                                 Text(
-                                  '$daysToNext days left',
+                                  nextLevel != null
+                                      ? '$daysToNext to next level'
+                                      : 'MAX LEVEL!',
                                   style: theme.caption,
                                 ),
                               ],
@@ -712,28 +848,31 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                       ),
                       const SizedBox(height: 20),
 
-                      // Your Rival
-                      if (_arena != null) ...[
-                        _buildYourRivalCard(_arena!, theme),
-                        const SizedBox(height: AppSpacing.cardGap),
-                        _buildMomentumArenaCard(_arena!, theme),
-                        const SizedBox(height: 20),
-                      ],
-
-                      // Badges Vault (Unlocked & Locked sections)
+                      // Forged & Unforged Badges (matching HTML Forge layout)
                       GradientHeading(
-                        prefix: 'Badge ',
-                        highlighted: 'vault',
+                        prefix: 'Forge ',
+                        highlighted: 'badges',
                         style: theme.title,
                         baseColor: theme.text,
                       ),
                       const SizedBox(height: AppSpacing.cardGap),
-                      if (unlockedBadges.isNotEmpty) ...[
-                        Text(
-                          'Unlocked (${unlockedBadges.length})',
-                          style: theme.bodyStrong.copyWith(color: theme.text),
-                        ),
-                        const SizedBox(height: 10),
+                      Text(
+                        '⚒ ${AppLocalizations.of(context).forgedBadges} (${unlockedBadges.length})',
+                        style: theme.overline,
+                      ),
+                      const SizedBox(height: 10),
+                      if (unlockedBadges.isEmpty)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(20),
+                          decoration: theme.cardDecoration,
+                          child: Text(
+                            'Complete habits to forge your first badge!',
+                            textAlign: TextAlign.center,
+                            style: theme.caption.copyWith(fontSize: 13),
+                          ),
+                        )
+                      else
                         GridView.builder(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
@@ -748,13 +887,11 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                           itemBuilder: (context, i) =>
                               _buildBadgeCard(unlockedBadges[i], theme),
                         ),
-                        const SizedBox(height: 18),
-                      ],
+                      const SizedBox(height: 16),
                       if (lockedBadges.isNotEmpty) ...[
                         Text(
-                          'Locked (${lockedBadges.length})',
-                          style: theme.bodyStrong
-                              .copyWith(color: theme.textSecondary),
+                          '${AppLocalizations.of(context).unforged} (${lockedBadges.length})',
+                          style: theme.overline,
                         ),
                         const SizedBox(height: 10),
                         GridView.builder(
@@ -771,8 +908,20 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                           itemBuilder: (context, i) =>
                               _buildBadgeCard(lockedBadges[i], theme),
                         ),
+                      ],
+                      const SizedBox(height: 20),
+
+                      // Your Rival & Momentum Arena
+                      if (_arena != null) ...[
+                        _buildYourRivalCard(_arena!, theme),
+                        const SizedBox(height: AppSpacing.cardGap),
+                        _buildMomentumArenaCard(_arena!, theme),
                         const SizedBox(height: AppSpacing.cardGap),
                       ],
+
+                      // Global Legends (real opted-in users from publicProfiles)
+                      _buildGlobalLegendsCard(theme),
+                      const SizedBox(height: AppSpacing.cardGap),
 
                       // Guidance Card
                       Container(
@@ -781,13 +930,11 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                         child: Row(
                           children: [
                             Icon(Icons.auto_awesome_outlined,
-                                color: theme.textSecondary, size: 22),
+                                color: theme.accent, size: 22),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Text(
-                                _weeklyPoints == 0
-                                    ? 'Complete your first habit today to start building your Momentum Score.'
-                                    : 'You logged $_weeklyPoints habit wins in the last 7 days.',
+                                nextLevelMotivation(_streak),
                                 style: theme.body.copyWith(
                                   color: theme.textSecondary,
                                   fontSize: 13.5,
@@ -798,9 +945,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                         ),
                       ),
                       QuoteFooter(
-                        dataLine: levelInfo.level < 5 && daysToNext > 0
-                            ? '$daysToNext more streak days to reach Level ${levelInfo.level + 1}.'
-                            : 'Top level reached.',
+                        dataLine: _weeklyPoints == 0
+                            ? 'Complete your first habit today to start building your Momentum Score.'
+                            : 'You logged $_weeklyPoints habit wins in the last 7 days.',
                         bottomPadding: 16,
                       ),
                     ],
@@ -1081,6 +1228,145 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 );
               }).toList(),
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGlobalLegendsCard(AppTheme theme) {
+    final legends = _legends;
+
+    Widget body;
+    if (legends == null || !legends.signedIn) {
+      body = Text(
+        'Sign in to view opted-in Global Legends.',
+        style: theme.caption.copyWith(fontSize: 13),
+      );
+    } else if (legends.hasError) {
+      body = Text(
+        'Global Legends could not load right now. Try again once leaderboard rules are live.',
+        style: theme.caption.copyWith(fontSize: 13),
+      );
+    } else if (legends.profiles.isEmpty) {
+      body = Text(
+        'No opted-in legends yet. Join the leaderboard from Momentum Arena to appear first.',
+        style: theme.caption.copyWith(fontSize: 13),
+      );
+    } else {
+      body = Column(
+        children: legends.profiles.asMap().entries.map((entry) {
+          final rank = entry.key + 1;
+          final profile = entry.value;
+          final isMe =
+              legends.currentUid != null && profile.uid == legends.currentUid;
+          final initials = profile.username.length >= 2
+              ? profile.username.substring(0, 2).toUpperCase()
+              : (profile.username.isNotEmpty
+                  ? profile.username[0].toUpperCase()
+                  : '?');
+          final rankColor = rank == 1
+              ? theme.warning
+              : rank == 2
+                  ? theme.text
+                  : theme.textSecondary;
+
+          return Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: isMe ? theme.accent.withOpacity(0.12) : theme.surfaceHigh,
+              borderRadius: BorderRadius.circular(12),
+              border: isMe
+                  ? Border.all(color: theme.accent.withOpacity(0.45))
+                  : null,
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 26,
+                  child: Text(
+                    '#$rank',
+                    style: theme.bodyStrong.copyWith(
+                      fontSize: 13,
+                      color: isMe ? theme.accent : rankColor,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                CircleAvatar(
+                  radius: 17,
+                  backgroundColor: isMe
+                      ? theme.accent.withOpacity(0.2)
+                      : theme.surface,
+                  child: Text(
+                    initials,
+                    style: theme.caption.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: isMe ? theme.accent : theme.textSecondary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    isMe ? '@${profile.username} (You)' : '@${profile.username}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.bodyStrong.copyWith(
+                      fontSize: 13.5,
+                      color: isMe ? theme.accent : theme.text,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  '🔥 ${profile.streak}d',
+                  style: theme.caption.copyWith(
+                    color: theme.text,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: theme.accent.withOpacity(0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'Level ${profile.level}',
+                    style: theme.caption.copyWith(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: theme.accent,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }).toList(),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.cardPadding),
+      decoration: theme.cardDecoration,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('GLOBAL', style: theme.overline),
+          const SizedBox(height: 4),
+          GradientHeading(
+            prefix: 'Global ',
+            highlighted: 'Legends',
+            style: theme.title,
+            baseColor: theme.text,
+          ),
+          const SizedBox(height: 12),
+          body,
         ],
       ),
     );

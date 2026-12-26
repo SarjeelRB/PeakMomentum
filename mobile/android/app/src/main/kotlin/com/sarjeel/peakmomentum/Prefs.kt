@@ -26,6 +26,14 @@ object Prefs {
     private const val KEY_BLOCKED_ATTEMPTS = "blocked_attempts"
     private const val KEY_PARENT_SOURCES = "parent_limit_sources"
     private const val KEY_STUDY_SCHEDULES = "parent_study_schedules"
+    private const val KEY_TASK_UNLOCKS_COUNT = "task_unlocks_today"
+    private const val KEY_REWARDED_HABIT_IDS = "rewarded_habit_ids_today"
+    private const val FLUTTER_PREFS_NAME = "FlutterSharedPreferences"
+    private const val FLUTTER_HABITS_KEY = "flutter.pm_habits"
+    private const val FLUTTER_HABITS_DIRTY_KEY = "flutter.pm_habits_dirty_from_native"
+
+    const val MAX_TASK_UNLOCKS_PER_DAY = 3
+    const val TASK_UNLOCK_MS = 10 * 60 * 1000L
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -44,6 +52,8 @@ object Prefs {
                 .putString(KEY_OPEN_COUNTS, "{}")
                 .putString(KEY_TEMP_ALLOW, "{}")
                 .putInt(KEY_BLOCKED_ATTEMPTS, 0)
+                .putInt(KEY_TASK_UNLOCKS_COUNT, 0)
+                .putString(KEY_REWARDED_HABIT_IDS, "[]")
                 .apply()
         }
     }
@@ -290,5 +300,120 @@ object Prefs {
         val h = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 18
         val m = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
         return h * 60 + m
+    }
+
+    data class PendingHabitItem(
+        val id: String,
+        val name: String,
+        val emoji: String
+    )
+
+    fun canBypassWithTask(context: Context, pkg: String): Boolean {
+        if (pkg.isEmpty()) return false
+        if (getBlockedApps(context).contains(pkg)) return false
+        if (getParentSource(context, pkg) != null) return false
+        if (getActiveStudyParentForPackage(context, pkg) != null) return false
+        return true
+    }
+
+    @Synchronized
+    fun getTaskUnlocksUsedToday(context: Context): Int {
+        ensureToday(context)
+        return prefs(context).getInt(KEY_TASK_UNLOCKS_COUNT, 0)
+    }
+
+    @Synchronized
+    fun getRewardedHabitIdsToday(context: Context): Set<String> {
+        ensureToday(context)
+        val raw = prefs(context).getString(KEY_REWARDED_HABIT_IDS, "[]") ?: "[]"
+        return try {
+            val arr = JSONArray(raw)
+            val set = mutableSetOf<String>()
+            for (i in 0 until arr.length()) {
+                val id = arr.optString(i)
+                if (id.isNotEmpty()) set.add(id)
+            }
+            set
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    @Synchronized
+    fun getEligiblePendingHabits(context: Context): List<PendingHabitItem> {
+        ensureToday(context)
+        val rewarded = getRewardedHabitIdsToday(context)
+        val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = flutterPrefs.getString(FLUTTER_HABITS_KEY, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            val out = mutableListOf<PendingHabitItem>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                if (obj.optBoolean("done", false)) continue
+                val id = obj.opt("id")?.toString() ?: continue
+                if (id.isEmpty() || rewarded.contains(id)) continue
+                val name = obj.optString("name", "").trim()
+                if (name.isEmpty()) continue
+                val emoji = obj.optString("emoji", "⚡").ifEmpty { "⚡" }
+                out.add(PendingHabitItem(id = id, name = name, emoji = emoji))
+            }
+            out
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    @Synchronized
+    fun completePendingHabitAndUnlock(
+        context: Context,
+        pkg: String,
+        habitId: String
+    ): Boolean {
+        ensureToday(context)
+        if (!canBypassWithTask(context, pkg)) return false
+        val used = getTaskUnlocksUsedToday(context)
+        if (used >= MAX_TASK_UNLOCKS_PER_DAY) return false
+        val rewarded = getRewardedHabitIdsToday(context)
+        if (habitId.isEmpty() || rewarded.contains(habitId)) return false
+
+        val flutterPrefs = context.getSharedPreferences(FLUTTER_PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = flutterPrefs.getString(FLUTTER_HABITS_KEY, null) ?: return false
+        val arr = try {
+            JSONArray(raw)
+        } catch (_: Exception) {
+            return false
+        }
+
+        var updated = false
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val id = obj.opt("id")?.toString() ?: continue
+            if (id != habitId) continue
+            if (obj.optBoolean("done", false)) return false
+            obj.put("done", true)
+            val target = obj.optDouble("target", 1.0)
+            obj.put("progress", if (target > 0.0) target else 1.0)
+            updated = true
+            break
+        }
+        if (!updated) return false
+
+        flutterPrefs.edit()
+            .putString(FLUTTER_HABITS_KEY, arr.toString())
+            .putBoolean(FLUTTER_HABITS_DIRTY_KEY, true)
+            .apply()
+
+        val nextRewarded = JSONArray()
+        rewarded.forEach { nextRewarded.put(it) }
+        nextRewarded.put(habitId)
+
+        prefs(context).edit()
+            .putInt(KEY_TASK_UNLOCKS_COUNT, used + 1)
+            .putString(KEY_REWARDED_HABIT_IDS, nextRewarded.toString())
+            .apply()
+
+        setTempAllow(context, pkg, TASK_UNLOCK_MS)
+        return true
     }
 }

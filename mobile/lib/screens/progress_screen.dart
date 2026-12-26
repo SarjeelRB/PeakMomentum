@@ -1,12 +1,35 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../l10n/app_localizations.dart';
 import '../models/habit.dart';
+import '../services/coach_service.dart';
 import '../services/habit_storage_service.dart';
+import '../services/shield_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/app_states.dart';
 import '../widgets/brand_header.dart';
 import '../widgets/nav_visibility.dart';
+import '../widgets/usage_widgets.dart';
 import 'settings_screen.dart';
 import 'weekly_report_screen.dart';
+
+class _DensityDay {
+  final DateTime date;
+  final int completionPct;
+  final int done;
+  final int total;
+  final bool hasRecord;
+
+  const _DensityDay({
+    required this.date,
+    required this.completionPct,
+    required this.done,
+    required this.total,
+    required this.hasRecord,
+  });
+
+  double get fraction => (completionPct / 100.0).clamp(0.0, 1.0);
+}
 
 class ProgressScreen extends StatefulWidget {
   const ProgressScreen({super.key});
@@ -24,9 +47,16 @@ class _ProgressScreenState extends State<ProgressScreen> {
   int _todayPct = 0;
   int _weekFocusMinutes = 0;
   int _consistencyScore = 0;
-  List<double> _density30 = List.filled(30, 0.0);
-  List<WeeklyDayStat> _weekDays = const [];
+  List<_DensityDay> _density35 = const [];
+  int? _selectedDensityIndex;
+  List<({DateTime date, String singleLabel, int minutes})> _weekFocusDays =
+      const [];
   Map<String, double> _categoryBreakdown = {};
+
+  WeeklyStats? _weeklyStats;
+  String? _aiReport;
+  bool _aiLoading = false;
+  String? _aiError;
 
   @override
   void initState() {
@@ -38,24 +68,52 @@ class _ProgressScreenState extends State<ProgressScreen> {
     final habits = await HabitStorageService.loadHabits();
     final streak = await HabitStorageService.loadStreak();
     final history = await HabitStorageService.loadHistory();
-    final weekly = await WeeklyStats.load(blockedAttempts: 0, minutesSaved: 0);
+    final shield = ShieldService.instance;
+    final weekly = await WeeklyStats.load(
+      blockedAttempts: shield.blockedAttempts,
+      minutesSaved: shield.minutesSaved,
+    );
+    final weekFocusDays = await FocusStorage.loadLast7DaysMinutes();
 
     final now = DateTime.now();
-    final todayStr = now.toIso8601String().substring(0, 10);
+    final todayDate = DateTime(now.year, now.month, now.day);
+    final todayStr = todayDate.toIso8601String().substring(0, 10);
     final todayDone = habits.where((h) => h.done).length;
     final todayPct =
         habits.isEmpty ? 0 : ((todayDone / habits.length) * 100).round();
 
-    final List<double> density = [];
-    for (int i = 29; i >= 0; i--) {
-      final d = now.subtract(Duration(days: i)).toIso8601String().substring(0, 10);
-      if (d == todayStr) {
-        density.add(habits.isEmpty ? 0.0 : todayDone / habits.length);
-      } else if (history.containsKey(d)) {
-        final pct = (history[d]!['pct'] as num?)?.toInt() ?? 0;
-        density.add((pct / 100.0).clamp(0.0, 1.0));
+    final List<_DensityDay> density = [];
+    for (int i = 34; i >= 0; i--) {
+      final date = todayDate.subtract(Duration(days: i));
+      final key = date.toIso8601String().substring(0, 10);
+      if (key == todayStr) {
+        density.add(_DensityDay(
+          date: date,
+          completionPct: todayPct,
+          done: todayDone,
+          total: habits.length,
+          hasRecord: habits.isNotEmpty,
+        ));
+      } else if (history.containsKey(key)) {
+        final entry = history[key]!;
+        final pct = ((entry['pct'] as num?)?.toInt() ?? 0).clamp(0, 100);
+        final done = (entry['done'] as num?)?.toInt() ?? 0;
+        final total = (entry['total'] as num?)?.toInt() ?? 0;
+        density.add(_DensityDay(
+          date: date,
+          completionPct: pct,
+          done: done,
+          total: total,
+          hasRecord: true,
+        ));
       } else {
-        density.add(0.0);
+        density.add(_DensityDay(
+          date: date,
+          completionPct: 0,
+          done: 0,
+          total: 0,
+          hasRecord: false,
+        ));
       }
     }
 
@@ -74,11 +132,73 @@ class _ProgressScreenState extends State<ProgressScreen> {
       _todayPct = todayPct;
       _weekFocusMinutes = weekly.focusMinutes;
       _consistencyScore = weekly.avgCompletionPct;
-      _density30 = density;
-      _weekDays = weekly.days;
+      _density35 = density;
+      _selectedDensityIndex =
+          _selectedDensityIndex != null && _selectedDensityIndex! < density.length
+              ? _selectedDensityIndex
+              : density.length - 1;
+      _weekFocusDays = weekFocusDays;
       _categoryBreakdown = breakdown;
+      _weeklyStats = weekly;
       _isLoading = false;
     });
+
+    if (weekly.hasData) {
+      await _loadOrFetchAiReport(weekly);
+    }
+  }
+
+  Future<void> _loadOrFetchAiReport(WeeklyStats stats,
+      {bool forceRefresh = false}) async {
+    final cacheKey = 'pm_weekly_analysis_${stats.weekCacheKey}';
+    final prefs = await SharedPreferences.getInstance();
+    if (!forceRefresh) {
+      final cached = prefs.getString(cacheKey);
+      if (cached != null && cached.isNotEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _aiReport = cached;
+          _aiError = null;
+          _aiLoading = false;
+        });
+        return;
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        _aiLoading = true;
+        _aiError = null;
+      });
+    }
+
+    try {
+      final ctx = await CoachContext.fromStorage();
+      final prompt =
+          'Give a 3-sentence weekly review for ${stats.dateRangeLabel}. '
+          'Stats: streak=${stats.streak}d, avgCompletion=${stats.avgCompletionPct}%, '
+          'targets=${stats.completedTargets}/${stats.totalTargets}, '
+          'focusMinutes=${stats.focusMinutes}m, blockedAttempts=${stats.blockedAttempts}.';
+      final reply = await CoachService.sendMessage(prompt, const [], ctx);
+      await prefs.setString(cacheKey, reply);
+      if (!mounted) return;
+      setState(() {
+        _aiReport = reply;
+        _aiLoading = false;
+      });
+    } on CoachException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _aiLoading = false;
+        _aiError = e.userMessage;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _aiLoading = false;
+        _aiError = "Couldn't load weekly AI report.";
+      });
+    }
   }
 
   @override
@@ -133,7 +253,10 @@ class _ProgressScreenState extends State<ProgressScreen> {
                             104,
                           ),
                           children: [
-                            Text('Progress overview', style: theme.overline),
+                            Text(
+                              AppLocalizations.of(context).progressOverview,
+                              style: theme.overline,
+                            ),
                             const SizedBox(height: 6),
                             GradientHeading(
                               prefix: 'Your ',
@@ -147,7 +270,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                             Row(
                               children: [
                                 _buildTabChip(
-                                  label: 'Heatmap',
+                                  label: AppLocalizations.of(context).heatmap,
                                   selected: _isHeatmapTab,
                                   onTap: () =>
                                       setState(() => _isHeatmapTab = true),
@@ -155,7 +278,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 _buildTabChip(
-                                  label: 'Stats',
+                                  label: AppLocalizations.of(context).stats,
                                   selected: !_isHeatmapTab,
                                   onTap: () =>
                                       setState(() => _isHeatmapTab = false),
@@ -228,85 +351,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
                             const SizedBox(height: AppSpacing.cardGap),
 
                             if (_isHeatmapTab) ...[
-                              // 30-Day Activity Heatmap Card
-                              Container(
-                                padding: const EdgeInsets.all(
-                                    AppSpacing.cardPadding),
-                                decoration: theme.cardDecoration,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text('Activity density',
-                                                style: theme.title),
-                                            const SizedBox(height: 2),
-                                            Text('Last 30 days',
-                                                style: theme.caption),
-                                          ],
-                                        ),
-                                        Row(
-                                          children: [
-                                            Text('Less ', style: theme.caption),
-                                            _heatmapLegendBox(0.0, theme),
-                                            _heatmapLegendBox(0.35, theme),
-                                            _heatmapLegendBox(0.7, theme),
-                                            _heatmapLegendBox(1.0, theme),
-                                            Text(' More', style: theme.caption),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 16),
-                                    GridView.builder(
-                                      shrinkWrap: true,
-                                      physics:
-                                          const NeverScrollableScrollPhysics(),
-                                      gridDelegate:
-                                          const SliverGridDelegateWithFixedCrossAxisCount(
-                                        crossAxisCount: 6,
-                                        crossAxisSpacing: 8,
-                                        mainAxisSpacing: 8,
-                                        childAspectRatio: 1.15,
-                                      ),
-                                      itemCount: _density30.length,
-                                      itemBuilder: (context, index) {
-                                        final val = _density30[index];
-                                        Color cellColor;
-                                        if (val <= 0.05) {
-                                          cellColor = theme.surfaceHigh;
-                                        } else if (val <= 0.4) {
-                                          cellColor =
-                                              theme.accent.withOpacity(0.3);
-                                        } else if (val <= 0.75) {
-                                          cellColor =
-                                              theme.accent.withOpacity(0.65);
-                                        } else {
-                                          cellColor = theme.accent;
-                                        }
-
-                                        return Tooltip(
-                                          message:
-                                              'Day ${index + 1}: ${(val * 100).toInt()}% completed',
-                                          child: Container(
-                                            decoration: BoxDecoration(
-                                              color: cellColor,
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ),
+                              // 35-Day Activity Density Card
+                              _buildActivityDensityCard(theme),
                               const SizedBox(height: AppSpacing.cardGap),
 
                               // Today Completion & Streak
@@ -421,9 +467,18 @@ class _ProgressScreenState extends State<ProgressScreen> {
                               ),
                             ],
 
-                            const SizedBox(height: AppSpacing.cardGap),
+                            const SizedBox(height: 20),
 
-                            // Weekly Focus Snapshot
+                            // Progress Snapshot — Weekly Focus Time + 7-day bar chart
+                            Text('THIS WEEK', style: theme.overline),
+                            const SizedBox(height: 4),
+                            GradientHeading(
+                              prefix: 'Progress ',
+                              highlighted: 'Snapshot',
+                              style: theme.title.copyWith(fontSize: 22),
+                              baseColor: theme.text,
+                            ),
+                            const SizedBox(height: 10),
                             Container(
                               padding:
                                   const EdgeInsets.all(AppSpacing.cardPadding),
@@ -431,8 +486,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('Focus time this week',
-                                      style: theme.caption),
+                                  Text('TOTAL FOCUS TIME THIS WEEK',
+                                      style: theme.overline),
                                   const SizedBox(height: 6),
                                   Text(
                                     '${focusHours}h ${focusMinsRem}m',
@@ -440,24 +495,17 @@ class _ProgressScreenState extends State<ProgressScreen> {
                                         .copyWith(color: theme.accent),
                                   ),
                                   const SizedBox(height: 16),
-                                  if (_weekDays.isNotEmpty)
-                                    SizedBox(
-                                      height: 76,
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.end,
-                                        children: _weekDays
-                                            .map((d) => _buildWeekBar(
-                                                d.singleLabel,
-                                                d.completion,
-                                                theme))
-                                            .toList(),
-                                      ),
-                                    ),
+                                  if (_weekFocusDays.isNotEmpty)
+                                    _buildFocusWeekChart(theme),
                                 ],
                               ),
                             ),
-                            const SizedBox(height: 32),
+
+                            const SizedBox(height: AppSpacing.cardGap),
+
+                            // Weekly AI Report · Peak AI (last section on Progress page)
+                            _buildWeeklyAiReportCard(theme),
+                            const SizedBox(height: 24),
                           ],
                         ),
                 ),
@@ -531,14 +579,180 @@ class _ProgressScreenState extends State<ProgressScreen> {
     );
   }
 
-  Widget _buildWeekBar(String day, double heightFactor, AppTheme theme) {
+  Widget _buildActivityDensityCard(AppTheme theme) {
+    const weekdayHeaders = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+    final headers = _density35.length >= 7
+        ? List.generate(
+            7, (i) => weekdayHeaders[_density35[i].date.weekday - 1])
+        : weekdayHeaders;
+    final selectedIdx = _selectedDensityIndex;
+    final selectedDay =
+        selectedIdx != null && selectedIdx >= 0 && selectedIdx < _density35.length
+            ? _density35[selectedIdx]
+            : null;
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.cardPadding),
+      decoration: theme.cardDecoration,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(AppLocalizations.of(context).activityDensity,
+                      style: theme.title),
+                  const SizedBox(height: 2),
+                  Text(AppLocalizations.of(context).last35Days,
+                      style: theme.caption),
+                ],
+              ),
+              Row(
+                children: [
+                  Text('Less ', style: theme.caption.copyWith(fontSize: 10)),
+                  _heatmapLegendBox(0.0, theme),
+                  _heatmapLegendBox(0.35, theme),
+                  _heatmapLegendBox(0.7, theme),
+                  _heatmapLegendBox(1.0, theme),
+                  Text(' More', style: theme.caption.copyWith(fontSize: 10)),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: headers
+                .map(
+                  (label) => Expanded(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: theme.overline.copyWith(fontSize: 9),
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+          const SizedBox(height: 8),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 7,
+              crossAxisSpacing: 6,
+              mainAxisSpacing: 6,
+              childAspectRatio: 1.0,
+            ),
+            itemCount: _density35.length,
+            itemBuilder: (context, index) {
+              final day = _density35[index];
+              final val = day.fraction;
+              final isSelected = index == selectedIdx;
+              Color cellColor;
+              if (!day.hasRecord || val <= 0.0) {
+                cellColor = theme.surfaceHigh;
+              } else if (val <= 0.4) {
+                cellColor = theme.accent.withOpacity(0.3);
+              } else if (val <= 0.75) {
+                cellColor = theme.accent.withOpacity(0.65);
+              } else {
+                cellColor = theme.accent;
+              }
+
+              return InkWell(
+                key: ValueKey('density_cell_${formatUsageDateKey(day.date)}'),
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => setState(() => _selectedDensityIndex = index),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: cellColor,
+                    borderRadius: BorderRadius.circular(6),
+                    border: isSelected
+                        ? Border.all(color: theme.text, width: 1.8)
+                        : null,
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: theme.highCardDecoration,
+            child: selectedDay == null
+                ? Text('Tap a day box to inspect completion.',
+                    style: theme.caption)
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        formatUsageDayLabel(selectedDay.date),
+                        style: theme.bodyStrong.copyWith(fontSize: 13),
+                      ),
+                      Text(
+                        selectedDay.hasRecord
+                            ? (selectedDay.total > 0
+                                ? '${selectedDay.completionPct}% (${selectedDay.done}/${selectedDay.total})'
+                                : '${selectedDay.completionPct}% completed')
+                            : '0% · No data',
+                        style: theme.caption.copyWith(
+                          color: selectedDay.hasRecord &&
+                                  selectedDay.completionPct > 0
+                              ? theme.accent
+                              : theme.textSecondary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFocusWeekChart(AppTheme theme) {
+    final maxMins = _weekFocusDays
+        .map((d) => d.minutes)
+        .fold<int>(0, (prev, m) => m > prev ? m : prev)
+        .clamp(1, 1440);
+    return SizedBox(
+      height: 88,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: _weekFocusDays
+            .map((d) => _buildWeekBar(
+                  d.singleLabel,
+                  d.minutes / maxMins,
+                  d.minutes,
+                  theme,
+                ))
+            .toList(),
+      ),
+    );
+  }
+
+  Widget _buildWeekBar(
+      String day, double heightFactor, int minutes, AppTheme theme) {
     final clamped = heightFactor.clamp(0.0, 1.0);
     return Expanded(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              minutes > 0 ? formatScreenTimeMinutes(minutes) : '',
+              style: theme.caption.copyWith(fontSize: 9.5),
+            ),
+          ),
+          const SizedBox(height: 4),
           TweenAnimationBuilder<double>(
-            tween: Tween<double>(begin: 0, end: 4 + (44 * clamped)),
+            tween: Tween<double>(begin: 0, end: minutes > 0 ? 6 + (42 * clamped) : 6),
             duration: AppSpacing.animDuration,
             curve: Curves.easeOutCubic,
             builder: (context, h, _) {
@@ -546,7 +760,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                 width: 18,
                 height: h,
                 decoration: BoxDecoration(
-                  color: clamped > 0
+                  color: minutes > 0
                       ? theme.accent.withOpacity(0.35 + (0.65 * clamped))
                       : theme.surfaceHigh,
                   borderRadius:
@@ -557,6 +771,87 @@ class _ProgressScreenState extends State<ProgressScreen> {
           ),
           const SizedBox(height: 6),
           Text(day, style: theme.caption),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWeeklyAiReportCard(AppTheme theme) {
+    final stats = _weeklyStats;
+    final canRefresh = stats != null && stats.hasData && !_aiLoading;
+
+    String bodyText;
+    Color bodyColor = theme.textSecondary;
+    if (stats == null || !stats.hasData) {
+      bodyText =
+          'Complete habits or focus sessions this week to generate your Peak AI review.';
+    } else if (_aiLoading) {
+      bodyText = 'Analyzing your week...';
+    } else if (_aiError != null) {
+      bodyText = _aiError!;
+      bodyColor = theme.danger;
+    } else if (_aiReport != null && _aiReport!.isNotEmpty) {
+      bodyText = _aiReport!;
+      bodyColor = theme.text;
+    } else {
+      bodyText = 'Tap refresh to generate your Peak AI weekly report.';
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.cardPadding),
+      decoration: BoxDecoration(
+        color: theme.surface,
+        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        border: Border.all(color: theme.accent.withOpacity(0.22)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.psychology_rounded, color: theme.accent, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  AppLocalizations.of(context).weeklyAiReport,
+                  style: theme.overline,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Refresh report',
+                onPressed: canRefresh
+                    ? () => _loadOrFetchAiReport(stats, forceRefresh: true)
+                    : null,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                icon: _aiLoading
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: theme.accent,
+                        ),
+                      )
+                    : Icon(
+                        Icons.refresh_rounded,
+                        size: 18,
+                        color: canRefresh
+                            ? theme.textSecondary
+                            : theme.textSecondary.withOpacity(0.4),
+                      ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            bodyText,
+            style: theme.body.copyWith(
+              color: bodyColor,
+              fontSize: 13.5,
+              height: 1.5,
+            ),
+          ),
         ],
       ),
     );

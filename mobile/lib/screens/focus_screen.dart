@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import '../l10n/app_localizations.dart';
 import '../services/theme_service.dart';
 import '../services/habit_storage_service.dart';
 import '../services/shield_service.dart';
@@ -8,10 +10,12 @@ import '../widgets/brand_header.dart';
 import '../widgets/breathing_shield_modal.dart';
 import '../widgets/nav_visibility.dart';
 import '../widgets/quote_footer.dart';
+import '../widgets/usage_widgets.dart';
 import '../models/shield_app.dart';
 import 'settings_screen.dart';
 import 'breathing_screen.dart';
 import 'shield_permissions_screen.dart';
+import 'screen_time_screen.dart';
 
 class FocusScreen extends StatefulWidget {
   const FocusScreen({super.key});
@@ -20,7 +24,7 @@ class FocusScreen extends StatefulWidget {
   State<FocusScreen> createState() => _FocusScreenState();
 }
 
-class _FocusScreenState extends State<FocusScreen> {
+class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
   int _selectedMinutes = 25;
   late int _remainingSeconds;
   bool _isRunning = false;
@@ -31,13 +35,29 @@ class _FocusScreenState extends State<FocusScreen> {
   int _weekMinutes = 0;
   bool _isLoading = true;
 
+  bool _usageLoading = true;
+  bool _hasUsageAccess = false;
+  LocalUsageSummary? _todayUsageSummary;
+  Map<String, Uint8List?> _appIconsByPackage = {};
+
   final List<int> _durations = [25, 45, 60, 90];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _remainingSeconds = _selectedMinutes * 60;
     _loadFocusStats();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (ShieldService.instance.isSupported) {
+        ShieldService.instance.refreshUsageToday();
+      }
+      _loadScreenTime();
+    }
   }
 
   Future<void> _loadFocusStats() async {
@@ -53,10 +73,65 @@ class _FocusScreenState extends State<FocusScreen> {
       _weekMinutes = weekMins;
       _isLoading = false;
     });
+    await _loadScreenTime();
+  }
+
+  Future<void> _loadScreenTime() async {
+    final shield = ShieldService.instance;
+    if (!shield.isSupported) {
+      if (!mounted) return;
+      setState(() {
+        _usageLoading = false;
+        _hasUsageAccess = false;
+        _todayUsageSummary = null;
+      });
+      return;
+    }
+
+    final granted = await shield.hasUsageAccess();
+    if (!mounted) return;
+    if (!granted) {
+      setState(() {
+        _hasUsageAccess = false;
+        _todayUsageSummary = null;
+        _usageLoading = false;
+      });
+      return;
+    }
+
+    final now = DateTime.now();
+    final dateKey = formatUsageDateKey(now);
+    final summaryFuture = shield.getUsageSummary(now);
+    final appsFuture = shield.getInstalledApps();
+    final rawSummary = await summaryFuture;
+    final installedApps = await appsFuture;
+    if (!mounted) return;
+
+    final icons = <String, Uint8List?>{};
+    for (final info in installedApps) {
+      icons[info.package] = info.iconBytes ??
+          shield.decodeIcon(info.iconBase64, packageKey: info.package);
+    }
+
+    setState(() {
+      _hasUsageAccess = true;
+      _todayUsageSummary = LocalUsageSummary.fromMap(rawSummary, dateKey: dateKey);
+      _appIconsByPackage = icons;
+      _usageLoading = false;
+    });
+  }
+
+  void _openScreenTime() {
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const ScreenTimeScreen()))
+        .then((_) {
+      if (mounted) _loadScreenTime();
+    });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }
@@ -517,7 +592,8 @@ class _FocusScreenState extends State<FocusScreen> {
                       104,
                     ),
                     children: [
-                      Text('Deep work mode', style: theme.overline),
+                      Text(AppLocalizations.of(context).deepWorkMode,
+                          style: theme.overline),
                       const SizedBox(height: 6),
                       GradientHeading(
                         prefix: 'Focus ',
@@ -597,7 +673,9 @@ class _FocusScreenState extends State<FocusScreen> {
                               child: ElevatedButton(
                                 onPressed: _toggleTimer,
                                 child: Text(
-                                  _isRunning ? 'Pause session' : 'Start session',
+                                  _isRunning
+                                      ? AppLocalizations.of(context).pauseSession
+                                      : AppLocalizations.of(context).startSession,
                                 ),
                               ),
                             ),
@@ -624,7 +702,8 @@ class _FocusScreenState extends State<FocusScreen> {
                       const SizedBox(height: 16),
 
                       // Duration Presets
-                      Text('Session length', style: theme.bodyStrong),
+                      Text(AppLocalizations.of(context).sessionLength,
+                          style: theme.bodyStrong),
                       const SizedBox(height: 8),
                       Row(
                         children: _durations.map((d) {
@@ -659,18 +738,65 @@ class _FocusScreenState extends State<FocusScreen> {
                       // Stats Grid
                       Row(
                         children: [
-                          _buildStatTile('$_todaySessions', 'Sessions', theme,
+                          _buildStatTile(
+                              '$_todaySessions',
+                              AppLocalizations.of(context).sessions,
+                              theme,
                               valueColor: theme.accent),
                           const SizedBox(width: AppSpacing.cardGap),
-                          _buildStatTile('${_todayMinutes}m', 'Today', theme,
+                          _buildStatTile(
+                              '${_todayMinutes}m',
+                              AppLocalizations.of(context).today,
+                              theme,
                               valueColor: theme.accent),
                           const SizedBox(width: AppSpacing.cardGap),
-                          _buildStatTile('${_weekMinutes}m', 'This week', theme,
+                          _buildStatTile(
+                              '${_weekMinutes}m',
+                              AppLocalizations.of(context).thisWeek,
+                              theme,
                               valueColor: theme.accent),
                         ],
                       ),
 
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 24),
+
+                      // Shield Protection heading (matching HTML reference)
+                      Row(
+                        children: [
+                          Icon(Icons.security_rounded,
+                              color: theme.accent, size: 18),
+                          const SizedBox(width: 6),
+                          Text(
+                            AppLocalizations.of(context).screenTimeControl,
+                            style: theme.overline,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      GradientHeading(
+                        prefix: 'Shield ',
+                        highlighted: 'Protection',
+                        style: theme.title.copyWith(fontSize: 22),
+                        baseColor: theme.text,
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Screen Time Summary Card (on-device)
+                      ScreenTimeSectionCard(
+                        theme: theme,
+                        isSupported: shield.isSupported,
+                        isLoading: _usageLoading,
+                        hasUsageAccess: _hasUsageAccess,
+                        todaySummary: _todayUsageSummary,
+                        appIconsByPackage: _appIconsByPackage,
+                        onShowAll: _openScreenTime,
+                        onGrantAccess: () => shield.openUsageSettings(),
+                        isShieldActive: shield.isShieldActive,
+                        blockedAttempts: shield.blockedAttempts,
+                        minutesSaved: shield.minutesSaved,
+                      ),
+
+                      const SizedBox(height: AppSpacing.cardGap),
 
                       // Controlled Apps Card
                       Container(
@@ -760,6 +886,17 @@ class _FocusScreenState extends State<FocusScreen> {
                             : 'Every scroll you skip is a minute back.',
                         bottomPadding: 16,
                       ),
+
+                      // Momentum Shield AI card (last on Focus page, based on real usage patterns)
+                      MomentumShieldAiCard(
+                        theme: theme,
+                        insight: buildMomentumShieldInsight(
+                          isSupported: shield.isSupported,
+                          hasUsageAccess: _hasUsageAccess,
+                          summary: _todayUsageSummary,
+                          blockedAttempts: shield.blockedAttempts,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -773,6 +910,8 @@ class _FocusScreenState extends State<FocusScreen> {
     final double pct = app.usagePercent;
     final iconBytes = ShieldService.instance
         .decodeIcon(app.iconBase64, packageKey: app.id);
+    final usedMinutes =
+        _todayUsageSummary?.minutesByPackage[app.id] ?? app.usageMinutes;
 
     return GestureDetector(
       onTap: () => _showEditAppSheet(app),
@@ -797,8 +936,8 @@ class _FocusScreenState extends State<FocusScreen> {
                   const SizedBox(height: 2),
                   Text(
                     app.isOverLimit
-                        ? 'Over limit · ${app.usageMinutes}m / ${app.dailyLimitMinutes}m'
-                        : 'Usage ${app.usageMinutes}m · Limit ${app.dailyLimitMinutes}m',
+                        ? 'Over limit · ${formatScreenTimeMinutes(usedMinutes)} / ${formatScreenTimeMinutes(app.dailyLimitMinutes)}'
+                        : 'Today: ${formatScreenTimeMinutes(usedMinutes)} · Limit ${formatScreenTimeMinutes(app.dailyLimitMinutes)}',
                     style: theme.caption.copyWith(
                       color: app.isOverLimit ? theme.danger : theme.textSecondary,
                     ),

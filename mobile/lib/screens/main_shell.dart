@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/app_localizations.dart';
 import '../services/family_service.dart';
 import '../services/notification_service.dart';
 import '../services/theme_service.dart';
@@ -12,6 +13,12 @@ import 'family_screen.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
+
+  static final ValueNotifier<int?> requestedTab = ValueNotifier<int?>(null);
+
+  static void switchToTab(int index) {
+    requestedTab.value = index;
+  }
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -28,10 +35,19 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     CoachScreen(),
   ];
 
+  void _onRequestedTab() {
+    final target = MainShell.requestedTab.value;
+    if (target != null && target >= 0 && target < _screens.length) {
+      MainShell.requestedTab.value = null;
+      _selectTab(target);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    MainShell.requestedTab.addListener(_onRequestedTab);
     FamilyService.instance.syncTodayForActiveLinks();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -42,6 +58,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    MainShell.requestedTab.removeListener(_onRequestedTab);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -178,36 +195,38 @@ class _BottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final narrow = MediaQuery.sizeOf(context).width < 360;
-    final achievementsLabel =
-        (textScale >= 1.25 && narrow) ? 'Achieve' : 'Achievements';
+    final achievementsLabel = (textScale >= 1.25 && narrow)
+        ? l10n.navAchievementsShort
+        : l10n.navAchievements;
 
-    const items = [
+    final items = [
       (
         icon: Icons.calendar_today_outlined,
         selectedIcon: Icons.calendar_today,
-        label: 'Habits',
+        label: l10n.navHabits,
       ),
       (
         icon: Icons.bar_chart_outlined,
         selectedIcon: Icons.bar_chart_rounded,
-        label: 'Progress',
+        label: l10n.navProgress,
       ),
       (
         icon: Icons.timer_outlined,
         selectedIcon: Icons.timer,
-        label: 'Focus',
+        label: l10n.navFocus,
       ),
       (
         icon: Icons.emoji_events_outlined,
         selectedIcon: Icons.emoji_events,
-        label: '__ACHIEVEMENTS__',
+        label: achievementsLabel,
       ),
       (
         icon: Icons.psychology_outlined,
         selectedIcon: Icons.psychology,
-        label: 'Coach',
+        label: l10n.navCoach,
       ),
     ];
 

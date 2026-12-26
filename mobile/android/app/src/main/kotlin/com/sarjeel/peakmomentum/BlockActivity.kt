@@ -47,8 +47,17 @@ class BlockActivity : Activity() {
     private fun renderUi(pkg: String) {
         val appName = resolveAppName(pkg)
         val limit = Prefs.getLimit(this, pkg)
+        val isHardLocked = Prefs.getBlockedApps(this).contains(pkg)
         val parentSource = Prefs.getParentSource(this, pkg)
             ?: Prefs.getActiveStudyParentForPackage(this, pkg)
+        val canUseTaskUnlock = Prefs.canBypassWithTask(this, pkg)
+        val taskUnlocksUsed = Prefs.getTaskUnlocksUsedToday(this)
+        val taskUnlocksLeft = (Prefs.MAX_TASK_UNLOCKS_PER_DAY - taskUnlocksUsed).coerceAtLeast(0)
+        val eligibleHabits = if (canUseTaskUnlock && taskUnlocksLeft > 0) {
+            Prefs.getEligiblePendingHabits(this)
+        } else {
+            emptyList()
+        }
         val breathingEnabled = limit?.breathingEnabled ?: true
         val delaySeconds = (limit?.delaySeconds ?: 10).coerceAtLeast(1)
 
@@ -82,11 +91,11 @@ class BlockActivity : Activity() {
             setTextColor(Color.parseColor("#B0B0B0"))
             textSize = 15f
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, if (parentSource != null) 12 else 40)
+            setPadding(0, 0, 0, if (parentSource != null || isHardLocked) 12 else 40)
         }
 
-        val parentLine = if (parentSource != null) {
-            TextView(this).apply {
+        val restrictionLine = when {
+            parentSource != null -> TextView(this).apply {
                 text = "Set by $parentSource"
                 setTextColor(Color.parseColor("#5EE6A8"))
                 textSize = 13f
@@ -94,7 +103,16 @@ class BlockActivity : Activity() {
                 gravity = Gravity.CENTER
                 setPadding(0, 0, 0, 36)
             }
-        } else null
+            isHardLocked -> TextView(this).apply {
+                text = "Hard locked · cannot be unlocked here"
+                setTextColor(Color.parseColor("#F87171"))
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, 36)
+            }
+            else -> null
+        }
 
         val homeBtn = Button(this).apply {
             text = "Go Home"
@@ -109,6 +127,31 @@ class BlockActivity : Activity() {
             setOnClickListener { goHome() }
         }
 
+        val completeTaskBtn = if (canUseTaskUnlock) {
+            Button(this).apply {
+                val hasUnlocks = taskUnlocksLeft > 0
+                val hasHabits = eligibleHabits.isNotEmpty()
+                isEnabled = hasUnlocks && hasHabits
+                text = when {
+                    !hasUnlocks -> "Daily habit unlocks used (${Prefs.MAX_TASK_UNLOCKS_PER_DAY}/${Prefs.MAX_TASK_UNLOCKS_PER_DAY})"
+                    !hasHabits -> "No pending habits to unlock with"
+                    else -> "Complete a habit (+10 min · $taskUnlocksLeft left)"
+                }
+                setTextColor(if (isEnabled) Color.parseColor("#FF906A") else Color.parseColor("#7A7A82"))
+                textSize = 13.5f
+                typeface = Typeface.DEFAULT_BOLD
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#17171A"))
+                    setStroke(2, if (isEnabled) Color.parseColor("#FF906A") else Color.parseColor("#2A2A2F"))
+                    cornerRadius = 32f
+                }
+                setPadding(48, 28, 48, 28)
+                setOnClickListener {
+                    showHabitUnlockPicker(pkg, eligibleHabits)
+                }
+            }
+        } else null
+
         val unblockBtn = Button(this).apply {
             text = if (breathingEnabled) "Breathe... (${delaySeconds}s)" else "Unblock for 5 min"
             isEnabled = !breathingEnabled
@@ -121,16 +164,12 @@ class BlockActivity : Activity() {
             }
             setPadding(48, 28, 48, 28)
             setOnClickListener {
-                if (pkg.isNotEmpty()) {
+                if (pkg.isNotEmpty() && Prefs.canBypassWithTask(this@BlockActivity, pkg)) {
                     Prefs.setTempAllow(this@BlockActivity, pkg, TEMP_ALLOW_MS)
                     packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) }
                 }
                 finish()
             }
-        }
-
-        val spacer = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(1, 24)
         }
 
         val btnParams = LinearLayout.LayoutParams(
@@ -141,18 +180,22 @@ class BlockActivity : Activity() {
         root.addView(badge)
         root.addView(title)
         root.addView(subtitle)
-        if (parentLine != null) {
-            root.addView(parentLine)
+        if (restrictionLine != null) {
+            root.addView(restrictionLine)
         }
         root.addView(homeBtn, btnParams)
-        if (parentSource == null) {
-            root.addView(spacer)
+        if (completeTaskBtn != null) {
+            root.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 24) })
+            root.addView(completeTaskBtn, btnParams)
+        }
+        if (canUseTaskUnlock) {
+            root.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 24) })
             root.addView(unblockBtn, btnParams)
         }
 
         setContentView(root)
 
-        if (parentSource == null && breathingEnabled) {
+        if (canUseTaskUnlock && breathingEnabled) {
             timer = object : CountDownTimer(delaySeconds * 1000L, 1000L) {
                 override fun onTick(millisUntilFinished: Long) {
                     val secs = (millisUntilFinished / 1000L) + 1
@@ -165,6 +208,35 @@ class BlockActivity : Activity() {
                 }
             }.start()
         }
+    }
+
+    private fun showHabitUnlockPicker(pkg: String, habits: List<Prefs.PendingHabitItem>) {
+        if (habits.isEmpty()) return
+        val labels = habits.map { "${it.emoji}  ${it.name}" }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Complete a habit for +10 min")
+            .setItems(labels) { _, which ->
+                val chosen = habits.getOrNull(which) ?: return@setItems
+                val ok = Prefs.completePendingHabitAndUnlock(this, pkg, chosen.id)
+                if (ok) {
+                    android.widget.Toast.makeText(
+                        this,
+                        "${chosen.name} completed! 10 min unlocked.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) }
+                    finish()
+                } else {
+                    android.widget.Toast.makeText(
+                        this,
+                        "Could not unlock. Check daily limit or restrictions.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    renderUi(pkg)
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun resolveAppName(pkg: String): String {

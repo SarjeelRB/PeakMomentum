@@ -22,6 +22,7 @@ service cloud.firestore {
     //   - weeklyPoints: int (required, 0..1000000)
     //   - weekId: string (required, 6..16 chars)
     //   - tier: string (required, 'Bronze' | 'Silver' | 'Gold' | 'Platinum')
+    //   - showOnLeaderboards: bool (required, must be true to appear in list queries)
     //   - updatedAt: timestamp (required)
     //
     // Collection: usernames/{name}
@@ -164,7 +165,7 @@ service cloud.firestore {
     }
 
     function isValidPublicProfile(data) {
-      let allowedKeys = ['username', 'level', 'streak', 'weeklyPoints', 'weekId', 'tier', 'updatedAt'];
+      let allowedKeys = ['username', 'level', 'streak', 'weeklyPoints', 'weekId', 'tier', 'showOnLeaderboards', 'updatedAt'];
       return data.keys().hasOnly(allowedKeys) &&
         data.keys().hasAll(allowedKeys) &&
         data.username is string &&
@@ -183,6 +184,7 @@ service cloud.firestore {
         data.weekId.size() <= 16 &&
         data.tier is string &&
         data.tier in ['Bronze', 'Silver', 'Gold', 'Platinum'] &&
+        data.showOnLeaderboards is bool &&
         data.updatedAt is timestamp;
     }
 
@@ -291,7 +293,9 @@ service cloud.firestore {
 
     match /publicProfiles/{uid} {
       allow get: if isSignedIn();
-      allow list: if false;
+      allow list: if isSignedIn() &&
+        resource.data.showOnLeaderboards == true &&
+        request.query.limit <= 20;
       allow create, update: if isSignedIn() &&
         request.auth.uid == uid &&
         isValidPublicProfile(request.resource.data);

@@ -50,6 +50,7 @@ class PublicProfile {
   final int weeklyPoints;
   final String weekId;
   final String tier;
+  final bool showOnLeaderboards;
   final DateTime? updatedAt;
 
   const PublicProfile({
@@ -60,6 +61,7 @@ class PublicProfile {
     required this.weeklyPoints,
     required this.weekId,
     required this.tier,
+    this.showOnLeaderboards = false,
     this.updatedAt,
   });
 
@@ -73,6 +75,7 @@ class PublicProfile {
       weeklyPoints: (map['weeklyPoints'] as num?)?.toInt() ?? 0,
       weekId: map['weekId']?.toString() ?? '',
       tier: map['tier']?.toString() ?? 'Bronze',
+      showOnLeaderboards: map['showOnLeaderboards'] == true,
       updatedAt: ts is Timestamp ? ts.toDate() : null,
     );
   }
@@ -194,9 +197,9 @@ class RivalsService extends ChangeNotifier {
 
   static int levelForStreak(int streak) {
     if (streak < 7) return 1;
-    if (streak < 14) return 2;
+    if (streak < 21) return 2;
     if (streak < 30) return 3;
-    if (streak < 60) return 4;
+    if (streak < 45) return 4;
     return 5;
   }
 
@@ -444,6 +447,7 @@ class RivalsService extends ChangeNotifier {
         'weeklyPoints': stats.points,
         'weekId': stats.weekId,
         'tier': stats.tier,
+        'showOnLeaderboards': true,
         'updatedAt': FieldValue.serverTimestamp(),
       });
     } catch (_) {
@@ -652,4 +656,58 @@ class RivalsService extends ChangeNotifier {
       delta: me.weeklyPoints - rival.weeklyPoints, // >= 0 -> ahead
     );
   }
+
+  /// Queries top opted-in users from `publicProfiles` (requires sign-in and
+  /// respects the small Firestore list limit). Never returns fake profiles.
+  Future<GlobalLegendsResult> loadGlobalLegends({int limit = 10}) async {
+    final user = AuthService.instance.currentUser;
+    if (user == null) {
+      return const GlobalLegendsResult(
+        profiles: [],
+        signedIn: false,
+        hasError: false,
+      );
+    }
+
+    final safeLimit = limit.clamp(1, 20);
+    try {
+      final snap = await _db
+          .collection('publicProfiles')
+          .where('showOnLeaderboards', isEqualTo: true)
+          .orderBy('streak', descending: true)
+          .limit(safeLimit)
+          .get();
+      final profiles = snap.docs
+          .map((d) => PublicProfile.fromMap(d.id, d.data()))
+          .where((p) => p.username.isNotEmpty)
+          .toList();
+      return GlobalLegendsResult(
+        profiles: profiles,
+        signedIn: true,
+        hasError: false,
+        currentUid: user.uid,
+      );
+    } catch (_) {
+      return GlobalLegendsResult(
+        profiles: const [],
+        signedIn: true,
+        hasError: true,
+        currentUid: user.uid,
+      );
+    }
+  }
+}
+
+class GlobalLegendsResult {
+  final List<PublicProfile> profiles;
+  final bool signedIn;
+  final bool hasError;
+  final String? currentUid;
+
+  const GlobalLegendsResult({
+    required this.profiles,
+    required this.signedIn,
+    required this.hasError,
+    this.currentUid,
+  });
 }

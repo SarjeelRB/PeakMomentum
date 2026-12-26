@@ -2,10 +2,13 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
+import 'l10n/app_localizations.dart';
 import 'services/auth_service.dart';
+import 'services/locale_service.dart';
 import 'services/theme_service.dart';
 import 'services/shield_service.dart';
 import 'services/family_service.dart';
@@ -25,6 +28,7 @@ void main() async {
   await prefs.remove('pm-gemini-key');
   await prefs.remove('pm_gemini_key');
   await ThemeService.instance.init();
+  await LocaleService.instance.init();
   await SyncService.init();
   await ShieldService.instance.init();
   await FamilyService.instance.init();
@@ -41,13 +45,25 @@ class PeakMomentumApp extends StatelessWidget {
     return ChangeNotifierProvider<AuthService>.value(
       value: AuthService.instance,
       child: AnimatedBuilder(
-        animation: ThemeService.instance,
+        animation: Listenable.merge([
+          ThemeService.instance,
+          LocaleService.instance,
+        ]),
         builder: (context, _) {
           final t = ThemeService.instance.current;
+          final locale = LocaleService.instance.locale;
 
           return MaterialApp(
             title: 'PeakMomentum',
             theme: t.toThemeData(),
+            locale: locale,
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
             builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
               value: t.systemOverlayStyle,
               child: child ?? const SizedBox.shrink(),

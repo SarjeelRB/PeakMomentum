@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import android.util.Base64
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
@@ -35,7 +36,13 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         private const val CHANNEL = "peakmomentum/shield"
+        private const val VOICE_CHANNEL = "peakmomentum/voice"
+        private const val REQ_RECORD_AUDIO = 4201
+        private const val REQ_SPEECH_RECOGNITION = 4202
     }
+
+    private var pendingVoiceResult: MethodChannel.Result? = null
+    private var pendingVoiceLocale: String = "en-IN"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -130,6 +137,81 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, VOICE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "listen") {
+                    if (pendingVoiceResult != null) {
+                        result.error("busy", "Voice listener is already active.", null)
+                        return@setMethodCallHandler
+                    }
+                    val locale = call.argument<String>("locale")?.takeIf { it.isNotBlank() } ?: "en-IN"
+                    pendingVoiceLocale = locale
+                    pendingVoiceResult = result
+                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED
+                    ) {
+                        launchSpeechRecognizer()
+                    } else {
+                        ActivityCompat.requestPermissions(
+                            this,
+                            arrayOf(Manifest.permission.RECORD_AUDIO),
+                            REQ_RECORD_AUDIO
+                        )
+                    }
+                } else {
+                    result.notImplemented()
+                }
+            }
+    }
+
+    private fun launchSpeechRecognizer() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, pendingVoiceLocale)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a command...")
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_SPEECH_RECOGNITION)
+        } catch (_: Exception) {
+            val res = pendingVoiceResult
+            pendingVoiceResult = null
+            res?.error("unavailable", "Speech recognition is not available on this device.", null)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_RECORD_AUDIO) {
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                launchSpeechRecognizer()
+            } else {
+                val res = pendingVoiceResult
+                pendingVoiceResult = null
+                res?.error("permission_denied", "Microphone permission denied.", null)
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_SPEECH_RECOGNITION) {
+            val res = pendingVoiceResult
+            pendingVoiceResult = null
+            if (resultCode == RESULT_OK && data != null) {
+                val matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                res?.success(matches?.firstOrNull() ?: "")
+            } else {
+                res?.error("cancelled", "Voice input cancelled.", null)
+            }
+        }
     }
 
     private fun hasUsageAccess(): Boolean {

@@ -406,6 +406,44 @@ class FocusStorage {
       return 0;
     }
   }
+
+  /// Returns the last 7 days of focus minutes chronologically (oldest first).
+  static Future<List<({DateTime date, String singleLabel, int minutes})>>
+      loadLast7DaysMinutes() async {
+    const daySingle = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    final now = DateTime.now();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final todayStats = await loadToday();
+      final rawHist = prefs.getString(_focusHistoryKey);
+      final Map<String, dynamic> hist = rawHist != null && rawHist.isNotEmpty
+          ? Map<String, dynamic>.from(json.decode(rawHist))
+          : {};
+      final todayStr = _todayString();
+
+      return List.generate(7, (idx) {
+        final d = now.subtract(Duration(days: 6 - idx));
+        final key = d.toIso8601String().substring(0, 10);
+        final mins = key == todayStr
+            ? todayStats.minutes
+            : (hist[key] as num?)?.toInt() ?? 0;
+        return (
+          date: DateTime(d.year, d.month, d.day),
+          singleLabel: daySingle[d.weekday - 1],
+          minutes: mins < 0 ? 0 : mins,
+        );
+      });
+    } catch (_) {
+      return List.generate(7, (idx) {
+        final d = now.subtract(Duration(days: 6 - idx));
+        return (
+          date: DateTime(d.year, d.month, d.day),
+          singleLabel: daySingle[d.weekday - 1],
+          minutes: 0,
+        );
+      });
+    }
+  }
 }
 
 class WeeklyDayStat {
