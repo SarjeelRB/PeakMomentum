@@ -1,0 +1,649 @@
+import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'auth_service.dart';
+import 'habit_storage_service.dart';
+import '../theme/app_theme.dart';
+
+class ArenaTierConfig {
+  final String name;
+  final int minPoints;
+  final Color color;
+
+  const ArenaTierConfig({
+    required this.name,
+    required this.minPoints,
+    required this.color,
+  });
+
+  static const List<ArenaTierConfig> tiers = [
+    ArenaTierConfig(name: 'Bronze', minPoints: 0, color: AppStatsColors.coral),
+    ArenaTierConfig(name: 'Silver', minPoints: 150, color: Color(0xFFC0C7D4)),
+    ArenaTierConfig(name: 'Gold', minPoints: 400, color: AppStatsColors.yellow),
+    ArenaTierConfig(name: 'Platinum', minPoints: 800, color: AppStatsColors.sky),
+  ];
+
+  static ArenaTierConfig forPoints(int points) {
+    ArenaTierConfig current = tiers.first;
+    for (final t in tiers) {
+      if (points >= t.minPoints) {
+        current = t;
+      }
+    }
+    return current;
+  }
+
+  static ArenaTierConfig? nextTierForPoints(int points) {
+    for (final t in tiers) {
+      if (points < t.minPoints) return t;
+    }
+    return null;
+  }
+}
+
+class PublicProfile {
+  final String uid;
+  final String username;
+  final int level;
+  final int streak;
+  final int weeklyPoints;
+  final String weekId;
+  final String tier;
+  final DateTime? updatedAt;
+
+  const PublicProfile({
+    required this.uid,
+    required this.username,
+    required this.level,
+    required this.streak,
+    required this.weeklyPoints,
+    required this.weekId,
+    required this.tier,
+    this.updatedAt,
+  });
+
+  factory PublicProfile.fromMap(String uid, Map<String, dynamic> map) {
+    final ts = map['updatedAt'];
+    return PublicProfile(
+      uid: uid,
+      username: map['username']?.toString() ?? '',
+      level: (map['level'] as num?)?.toInt() ?? 1,
+      streak: (map['streak'] as num?)?.toInt() ?? 0,
+      weeklyPoints: (map['weeklyPoints'] as num?)?.toInt() ?? 0,
+      weekId: map['weekId']?.toString() ?? '',
+      tier: map['tier']?.toString() ?? 'Bronze',
+      updatedAt: ts is Timestamp ? ts.toDate() : null,
+    );
+  }
+}
+
+class FriendEntry {
+  final String uid;
+  final String username;
+  final PublicProfile? profile;
+
+  const FriendEntry({
+    required this.uid,
+    required this.username,
+    this.profile,
+  });
+}
+
+class ArenaEntry {
+  final String uid;
+  final String username;
+  final int level;
+  final int streak;
+  final int weeklyPoints;
+  final String tier;
+  final bool isMe;
+  final bool isHidden;
+
+  const ArenaEntry({
+    required this.uid,
+    required this.username,
+    required this.level,
+    required this.streak,
+    required this.weeklyPoints,
+    required this.tier,
+    required this.isMe,
+    this.isHidden = false,
+  });
+}
+
+class RivalMatchup {
+  final ArenaEntry rival;
+  final int delta; // positive => user is ahead by delta; negative => behind by -delta
+
+  const RivalMatchup({required this.rival, required this.delta});
+
+  bool get isAhead => delta >= 0;
+
+  String get deltaLabel {
+    if (delta > 0) return '+$delta ahead';
+    if (delta < 0) return '${-delta} behind';
+    return 'Tied';
+  }
+}
+
+class ArenaSnapshot {
+  final ArenaEntry me;
+  final List<FriendEntry> friends;
+  final List<ArenaEntry> leaderboard;
+  final int myRank;
+  final RivalMatchup? rivalMatchup;
+  final String weekId;
+
+  const ArenaSnapshot({
+    required this.me,
+    required this.friends,
+    required this.leaderboard,
+    required this.myRank,
+    required this.rivalMatchup,
+    required this.weekId,
+  });
+}
+
+class RivalsException implements Exception {
+  final String message;
+  const RivalsException(this.message);
+
+  @override
+  String toString() => message;
+}
+
+class RivalsService extends ChangeNotifier {
+  RivalsService._();
+  static final RivalsService instance = RivalsService._();
+
+  static const String _optInKey = 'pm_rivals_opted_in';
+  static const String _showKey = 'pm_rivals_show_on_leaderboards';
+  static const String _usernameKey = 'pm_rivals_username';
+  static final RegExp _usernameRegex = RegExp(r'^[a-z0-9_]{3,20}$');
+
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  Timer? _debounceTimer;
+
+  bool _hasOptedIn = false;
+  bool _showOnLeaderboards = false;
+  String? _username;
+  List<FriendEntry> _friends = [];
+
+  bool get hasOptedIn => _hasOptedIn;
+  bool get showOnLeaderboards => _showOnLeaderboards;
+  String? get username => _username;
+  List<FriendEntry> get friends => List.unmodifiable(_friends);
+  bool get isSignedIn => AuthService.instance.currentUser != null;
+
+  static bool isValidUsername(String raw) =>
+      _usernameRegex.hasMatch(raw.trim().toLowerCase());
+
+  static String normalizeUsername(String raw) => raw.trim().toLowerCase();
+
+  /// Returns the Monday date (`YYYY-MM-DD`) of the week containing [now].
+  /// All weekly points reset on Monday when `weekId` changes.
+  static String currentWeekId([DateTime? now]) {
+    final dt = now ?? DateTime.now();
+    final monday = DateTime(dt.year, dt.month, dt.day)
+        .subtract(Duration(days: dt.weekday - 1));
+    return '${monday.year.toString().padLeft(4, '0')}-'
+        '${monday.month.toString().padLeft(2, '0')}-'
+        '${monday.day.toString().padLeft(2, '0')}';
+  }
+
+  static int levelForStreak(int streak) {
+    if (streak < 7) return 1;
+    if (streak < 14) return 2;
+    if (streak < 30) return 3;
+    if (streak < 60) return 4;
+    return 5;
+  }
+
+  /// Computes weekly points from Monday of the current week through today:
+  /// - 10 pts per habit completed
+  /// - +20 pts for a full day (all habits completed)
+  /// - +1 pt per 5 focus minutes
+  /// - +streak bonus (streak * 5, capped at 100)
+  ///
+  /// NOTE: Client-side points can be cheated and should later be verified
+  /// by a Cloud Function.
+  static Future<({int points, int streak, int level, String weekId, String tier})>
+      computeWeeklyStats() async {
+    final now = DateTime.now();
+    final weekId = currentWeekId(now);
+    final todayStr = now.toIso8601String().substring(0, 10);
+    final monday = DateTime(now.year, now.month, now.day)
+        .subtract(Duration(days: now.weekday - 1));
+
+    final habits = await HabitStorageService.loadHabits();
+    final streak = await HabitStorageService.loadStreak();
+    final history = await HabitStorageService.loadHistory();
+    final focusMinsSinceMonday = await FocusStorage.loadMinutesSinceMonday();
+
+    final todayDone = habits.where((h) => h.done).length;
+    final todayTotal = habits.length;
+
+    int habitPoints = 0;
+    final daysInWeek = now.weekday; // 1 (Mon) .. 7 (Sun)
+    for (int i = 0; i < daysInWeek; i++) {
+      final key = monday.add(Duration(days: i)).toIso8601String().substring(0, 10);
+      int done = 0;
+      int total = 0;
+      if (key == todayStr) {
+        done = todayDone;
+        total = todayTotal;
+      } else if (history.containsKey(key)) {
+        done = (history[key]!['done'] as num?)?.toInt() ?? 0;
+        total = (history[key]!['total'] as num?)?.toInt() ?? 0;
+      }
+      habitPoints += done * 10;
+      if (total > 0 && done >= total) {
+        habitPoints += 20;
+      }
+    }
+
+    final focusPoints = focusMinsSinceMonday ~/ 5;
+    final streakBonus = (streak * 5).clamp(0, 100);
+    final totalPoints = (habitPoints + focusPoints + streakBonus).clamp(0, 1000000);
+    final level = levelForStreak(streak);
+    final tier = ArenaTierConfig.forPoints(totalPoints).name;
+
+    return (
+      points: totalPoints,
+      streak: streak,
+      level: level,
+      weekId: weekId,
+      tier: tier,
+    );
+  }
+
+  Future<void> init() async {
+    final prefs = await SharedPreferences.getInstance();
+    _hasOptedIn = prefs.getBool(_optInKey) ?? false;
+    _showOnLeaderboards = prefs.getBool(_showKey) ?? false;
+    _username = prefs.getString(_usernameKey);
+
+    final user = AuthService.instance.currentUser;
+    if (user != null) {
+      await _hydrateFromFirestore(user.uid);
+    }
+    notifyListeners();
+  }
+
+  Future<void> _hydrateFromFirestore(String uid) async {
+    try {
+      final profileSnap =
+          await _db.collection('publicProfiles').doc(uid).get();
+      if (profileSnap.exists) {
+        final data = profileSnap.data();
+        final uname = data?['username']?.toString();
+        if (uname != null && uname.isNotEmpty) {
+          _username = uname;
+          _hasOptedIn = true;
+          _showOnLeaderboards = true;
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool(_optInKey, true);
+          await prefs.setBool(_showKey, true);
+          await prefs.setString(_usernameKey, uname);
+        }
+      }
+    } catch (_) {
+      // Non-fatal offline fallback
+    }
+  }
+
+  Future<void> _saveLocalPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_optInKey, _hasOptedIn);
+    await prefs.setBool(_showKey, _showOnLeaderboards);
+    if (_username != null && _username!.isNotEmpty) {
+      await prefs.setString(_usernameKey, _username!);
+    } else {
+      await prefs.remove(_usernameKey);
+    }
+  }
+
+  /// Claims [rawUsername] atomically in `usernames/{username}` and sets
+  /// leaderboard visibility.
+  Future<void> claimUsernameAndSetVisibility({
+    required String rawUsername,
+    required bool showOnLeaderboards,
+  }) async {
+    final user = AuthService.instance.currentUser;
+    if (user == null) {
+      throw const RivalsException('Please sign in first to join Rivals.');
+    }
+
+    final normalized = normalizeUsername(rawUsername);
+    if (!isValidUsername(normalized)) {
+      throw const RivalsException(
+        'Username must be 3–20 characters using only a–z, 0–9, or _.',
+      );
+    }
+
+    final oldUsername = _username;
+    final uid = user.uid;
+
+    try {
+      await _db.runTransaction((tx) async {
+        final newRef = _db.collection('usernames').doc(normalized);
+        final newSnap = await tx.get(newRef);
+        if (newSnap.exists) {
+          final existingUid = newSnap.data()?['uid']?.toString();
+          if (existingUid != uid) {
+            throw const RivalsException('That username is already taken.');
+          }
+        } else {
+          tx.set(newRef, {'uid': uid});
+        }
+
+        if (oldUsername != null &&
+            oldUsername.isNotEmpty &&
+            oldUsername != normalized) {
+          final oldRef = _db.collection('usernames').doc(oldUsername);
+          final oldSnap = await tx.get(oldRef);
+          if (oldSnap.exists && oldSnap.data()?['uid']?.toString() == uid) {
+            tx.delete(oldRef);
+          }
+        }
+      });
+    } on RivalsException {
+      rethrow;
+    } catch (e) {
+      throw RivalsException('Could not save username: $e');
+    }
+
+    _username = normalized;
+    _hasOptedIn = true;
+    _showOnLeaderboards = showOnLeaderboards;
+    await _saveLocalPrefs();
+
+    if (showOnLeaderboards) {
+      await syncPublicProfileNow();
+    } else {
+      await _deletePublicProfileDoc(uid);
+    }
+    notifyListeners();
+  }
+
+  Future<void> setShowOnLeaderboards(bool show) async {
+    final user = AuthService.instance.currentUser;
+    if (user == null) {
+      throw const RivalsException('Please sign in first.');
+    }
+    if (show && (_username == null || _username!.isEmpty)) {
+      throw const RivalsException('Choose a username first.');
+    }
+
+    _showOnLeaderboards = show;
+    _hasOptedIn = true;
+    await _saveLocalPrefs();
+
+    if (show) {
+      await syncPublicProfileNow();
+    } else {
+      await _deletePublicProfileDoc(user.uid);
+    }
+    notifyListeners();
+  }
+
+  /// Removes `publicProfiles/{uid}` and releases `usernames/{username}`.
+  Future<void> deletePublicProfile() async {
+    final user = AuthService.instance.currentUser;
+    if (user != null) {
+      await _deletePublicProfileDoc(user.uid);
+      if (_username != null && _username!.isNotEmpty) {
+        try {
+          await _db.collection('usernames').doc(_username!).delete();
+        } catch (_) {}
+      }
+    }
+    _username = null;
+    _showOnLeaderboards = false;
+    _hasOptedIn = false;
+    await _saveLocalPrefs();
+    notifyListeners();
+  }
+
+  Future<void> _deletePublicProfileDoc(String uid) async {
+    try {
+      await _db.collection('publicProfiles').doc(uid).delete();
+    } catch (_) {}
+  }
+
+  void scheduleProfileSync() {
+    if (!_showOnLeaderboards || _username == null || _username!.isEmpty) return;
+    if (AuthService.instance.currentUser == null) return;
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(const Duration(seconds: 2), () {
+      syncPublicProfileNow();
+    });
+  }
+
+  Future<void> syncPublicProfileNow() async {
+    final user = AuthService.instance.currentUser;
+    final uname = _username;
+    if (user == null || uname == null || uname.isEmpty || !_showOnLeaderboards) {
+      return;
+    }
+    final stats = await computeWeeklyStats();
+    try {
+      // NOTE: Client-side points can be cheated and should later be verified
+      // by a Cloud Function.
+      await _db.collection('publicProfiles').doc(user.uid).set({
+        'username': uname,
+        'level': stats.level,
+        'streak': stats.streak,
+        'weeklyPoints': stats.points,
+        'weekId': stats.weekId,
+        'tier': stats.tier,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {
+      // Ignore transient network errors during background sync
+    }
+  }
+
+  Future<void> addFriendByUsername(String rawUsername) async {
+    final user = AuthService.instance.currentUser;
+    if (user == null) {
+      throw const RivalsException('Please sign in to add friends.');
+    }
+
+    final normalized = normalizeUsername(rawUsername);
+    if (!isValidUsername(normalized)) {
+      throw const RivalsException(
+        'Enter a valid username (3–20 chars: a–z, 0–9, _).',
+      );
+    }
+
+    final unameSnap = await _db.collection('usernames').doc(normalized).get();
+    if (!unameSnap.exists) {
+      throw RivalsException('User "$normalized" not found.');
+    }
+
+    final friendUid = unameSnap.data()?['uid']?.toString() ?? '';
+    if (friendUid.isEmpty) {
+      throw RivalsException('User "$normalized" not found.');
+    }
+    if (friendUid == user.uid) {
+      throw const RivalsException("You can't add yourself as a friend.");
+    }
+
+    await _db
+        .collection('users')
+        .doc(user.uid)
+        .collection('friends')
+        .doc(friendUid)
+        .set({
+      'username': normalized,
+      'addedAt': FieldValue.serverTimestamp(),
+    });
+
+    await refreshFriends();
+  }
+
+  Future<void> removeFriend(String friendUid) async {
+    final user = AuthService.instance.currentUser;
+    if (user == null) return;
+    await _db
+        .collection('users')
+        .doc(user.uid)
+        .collection('friends')
+        .doc(friendUid)
+        .delete();
+    _friends = _friends.where((f) => f.uid != friendUid).toList();
+    notifyListeners();
+  }
+
+  Future<List<FriendEntry>> refreshFriends() async {
+    final user = AuthService.instance.currentUser;
+    if (user == null) {
+      _friends = [];
+      return [];
+    }
+
+    final snap = await _db
+        .collection('users')
+        .doc(user.uid)
+        .collection('friends')
+        .orderBy('addedAt', descending: false)
+        .get();
+
+    final entries = <FriendEntry>[];
+    for (final doc in snap.docs) {
+      final friendUid = doc.id;
+      final storedName = doc.data()['username']?.toString() ?? 'friend';
+      PublicProfile? profile;
+      try {
+        final profSnap =
+            await _db.collection('publicProfiles').doc(friendUid).get();
+        if (profSnap.exists && profSnap.data() != null) {
+          profile = PublicProfile.fromMap(friendUid, profSnap.data()!);
+        }
+      } catch (_) {}
+      entries.add(FriendEntry(
+        uid: friendUid,
+        username: profile?.username.isNotEmpty == true
+            ? profile!.username
+            : storedName,
+        profile: profile,
+      ));
+    }
+
+    _friends = entries;
+    notifyListeners();
+    return entries;
+  }
+
+  Future<ArenaSnapshot> loadArenaSnapshot() async {
+    final user = AuthService.instance.currentUser;
+    final myStats = await computeWeeklyStats();
+    final meEntry = ArenaEntry(
+      uid: user?.uid ?? 'local',
+      username: (_username != null && _username!.isNotEmpty)
+          ? _username!
+          : 'you',
+      level: myStats.level,
+      streak: myStats.streak,
+      weeklyPoints: myStats.points,
+      tier: myStats.tier,
+      isMe: true,
+    );
+
+    if (user == null) {
+      return ArenaSnapshot(
+        me: meEntry,
+        friends: const [],
+        leaderboard: [meEntry],
+        myRank: 1,
+        rivalMatchup: null,
+        weekId: myStats.weekId,
+      );
+    }
+
+    if (_showOnLeaderboards && _username != null && _username!.isNotEmpty) {
+      await syncPublicProfileNow();
+    }
+
+    final friendsList = await refreshFriends();
+    final entries = <ArenaEntry>[meEntry];
+
+    for (final f in friendsList) {
+      final p = f.profile;
+      if (p == null) {
+        entries.add(ArenaEntry(
+          uid: f.uid,
+          username: f.username,
+          level: 1,
+          streak: 0,
+          weeklyPoints: 0,
+          tier: 'Bronze',
+          isMe: false,
+          isHidden: true,
+        ));
+      } else {
+        final isCurrentWeek = p.weekId == myStats.weekId;
+        final pts = isCurrentWeek ? p.weeklyPoints : 0;
+        entries.add(ArenaEntry(
+          uid: f.uid,
+          username: p.username.isNotEmpty ? p.username : f.username,
+          level: p.level,
+          streak: p.streak,
+          weeklyPoints: pts,
+          tier: ArenaTierConfig.forPoints(pts).name,
+          isMe: false,
+        ));
+      }
+    }
+
+    entries.sort((a, b) {
+      final cmp = b.weeklyPoints.compareTo(a.weeklyPoints);
+      if (cmp != 0) return cmp;
+      if (a.isMe != b.isMe) return a.isMe ? -1 : 1;
+      return a.username.compareTo(b.username);
+    });
+
+    final myRank = entries.indexWhere((e) => e.isMe) + 1;
+    final rivalMatchup = _computeRivalMatchup(meEntry, entries);
+
+    return ArenaSnapshot(
+      me: meEntry,
+      friends: friendsList,
+      leaderboard: entries,
+      myRank: myRank,
+      rivalMatchup: rivalMatchup,
+      weekId: myStats.weekId,
+    );
+  }
+
+  RivalMatchup? _computeRivalMatchup(
+    ArenaEntry me,
+    List<ArenaEntry> sortedLeaderboard,
+  ) {
+    final others = sortedLeaderboard.where((e) => !e.isMe).toList();
+    if (others.isEmpty) return null;
+
+    // Closest friend above me in weeklyPoints
+    final above = others
+        .where((e) => e.weeklyPoints > me.weeklyPoints)
+        .toList()
+      ..sort((a, b) => a.weeklyPoints.compareTo(b.weeklyPoints));
+    if (above.isNotEmpty) {
+      final rival = above.first;
+      return RivalMatchup(
+        rival: rival,
+        delta: me.weeklyPoints - rival.weeklyPoints, // negative -> behind
+      );
+    }
+
+    // Closest friend below (or tied) if user is first
+    others.sort((a, b) => b.weeklyPoints.compareTo(a.weeklyPoints));
+    final rival = others.first;
+    return RivalMatchup(
+      rival: rival,
+      delta: me.weeklyPoints - rival.weeklyPoints, // >= 0 -> ahead
+    );
+  }
+}

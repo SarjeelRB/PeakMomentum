@@ -89,7 +89,11 @@ class ShieldService extends ChangeNotifier {
     _minutesSaved = prefs.getInt('pm_shield_saved') ?? 0;
 
     if (isSupported) {
+      await syncNativeConfig();
       await refreshUsageToday();
+      if (_isShieldActive && await hasAllRequiredPermissions()) {
+        await startShield();
+      }
     }
     notifyListeners();
   }
@@ -223,6 +227,51 @@ class ShieldService extends ChangeNotifier {
     try {
       await _channel.invokeMethod('setLimits', limits);
     } catch (_) {}
+  }
+
+  Future<void> setParentLimitSources(Map<String, String> sources) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('setParentLimitSources', sources);
+    } catch (_) {}
+  }
+
+  Future<void> setStudySchedules(List<Map<String, dynamic>> schedules) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('setStudySchedules', schedules);
+    } catch (_) {}
+  }
+
+  Future<Map<String, dynamic>> getUsageSummary([DateTime? date]) async {
+    if (!isSupported) return const {};
+    try {
+      final millis = (date ?? DateTime.now()).millisecondsSinceEpoch;
+      final raw = await _channel.invokeMethod<dynamic>('getUsageSummary', millis);
+      if (raw is Map) {
+        return _deepConvertMap(raw);
+      }
+      return const {};
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  static Map<String, dynamic> _deepConvertMap(Map<dynamic, dynamic> raw) {
+    final out = <String, dynamic>{};
+    raw.forEach((k, v) {
+      final key = k.toString();
+      if (v is Map) {
+        out[key] = _deepConvertMap(v);
+      } else if (v is List) {
+        out[key] = v
+            .map((e) => e is Map ? _deepConvertMap(e) : e)
+            .toList();
+      } else {
+        out[key] = v;
+      }
+    });
+    return out;
   }
 
   Future<void> startShield() async {

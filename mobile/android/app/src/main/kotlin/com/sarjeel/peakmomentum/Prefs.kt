@@ -24,6 +24,8 @@ object Prefs {
     private const val KEY_OPEN_COUNTS = "open_counts"
     private const val KEY_TEMP_ALLOW = "temp_allow_until"
     private const val KEY_BLOCKED_ATTEMPTS = "blocked_attempts"
+    private const val KEY_PARENT_SOURCES = "parent_limit_sources"
+    private const val KEY_STUDY_SCHEDULES = "parent_study_schedules"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -203,5 +205,90 @@ object Prefs {
         }
         val until = obj.optLong(pkg, 0L)
         return until > System.currentTimeMillis()
+    }
+
+    fun setParentSources(context: Context, sources: Map<String, String>) {
+        val obj = JSONObject()
+        for ((pkg, parentName) in sources) {
+            if (pkg.isNotEmpty() && parentName.isNotEmpty()) {
+                obj.put(pkg, parentName)
+            }
+        }
+        prefs(context).edit().putString(KEY_PARENT_SOURCES, obj.toString()).apply()
+    }
+
+    fun getParentSource(context: Context, pkg: String): String? {
+        val raw = prefs(context).getString(KEY_PARENT_SOURCES, "{}") ?: "{}"
+        return try {
+            val obj = JSONObject(raw)
+            val v = obj.optString(pkg, "")
+            if (v.isEmpty()) null else v
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun setStudySchedules(context: Context, schedules: List<Map<String, Any?>>) {
+        val arr = JSONArray()
+        for (s in schedules) {
+            val obj = JSONObject()
+            obj.put("parentName", s["parentName"]?.toString() ?: "")
+            obj.put("enabled", s["enabled"] == true)
+            obj.put("start", s["start"]?.toString() ?: "18:00")
+            obj.put("end", s["end"]?.toString() ?: "21:00")
+            val pkgs = JSONArray()
+            val rawPkgs = s["blockedPackages"] as? List<*> ?: emptyList<Any>()
+            for (p in rawPkgs) {
+                val ps = p?.toString() ?: ""
+                if (ps.isNotEmpty()) pkgs.put(ps)
+            }
+            obj.put("blockedPackages", pkgs)
+            arr.put(obj)
+        }
+        prefs(context).edit().putString(KEY_STUDY_SCHEDULES, arr.toString()).apply()
+    }
+
+    fun getActiveStudyParentForPackage(context: Context, pkg: String): String? {
+        val raw = prefs(context).getString(KEY_STUDY_SCHEDULES, "[]") ?: "[]"
+        return try {
+            val arr = JSONArray(raw)
+            val cal = java.util.Calendar.getInstance()
+            val nowMins = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 +
+                cal.get(java.util.Calendar.MINUTE)
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                if (!obj.optBoolean("enabled", false)) continue
+                val pkgs = obj.optJSONArray("blockedPackages") ?: continue
+                var contains = false
+                for (j in 0 until pkgs.length()) {
+                    if (pkgs.optString(j) == pkg) {
+                        contains = true
+                        break
+                    }
+                }
+                if (!contains) continue
+                val startMins = parseHHmm(obj.optString("start", "18:00"))
+                val endMins = parseHHmm(obj.optString("end", "21:00"))
+                val inWindow = if (startMins <= endMins) {
+                    nowMins in startMins until endMins
+                } else {
+                    nowMins >= startMins || nowMins < endMins
+                }
+                if (inWindow) {
+                    val parentName = obj.optString("parentName", "")
+                    return if (parentName.isNotEmpty()) parentName else "Parent"
+                }
+            }
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun parseHHmm(hhmm: String): Int {
+        val parts = hhmm.split(":")
+        val h = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 18
+        val m = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+        return h * 60 + m
     }
 }

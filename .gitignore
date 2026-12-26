@@ -2,6 +2,8 @@ __pycache__/
 *.pyc
 scratch/
 mobile/build/
+mobile/android/build/
+mobile/android/.gradle/
 mobile/.dart_tool/
 .vscode/
 .DS_Store

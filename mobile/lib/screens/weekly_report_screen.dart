@@ -5,6 +5,7 @@ import '../services/coach_service.dart';
 import '../services/habit_storage_service.dart';
 import '../services/shield_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/quote_footer.dart';
 
 class WeeklyReportScreen extends StatefulWidget {
   const WeeklyReportScreen({super.key});
@@ -293,7 +294,12 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
                             ),
                           ),
 
-                        const SizedBox(height: 40),
+                        QuoteFooter(
+                          dataLine: stats.streak > 0
+                              ? '${stats.streak}-day streak. Keep it going.'
+                              : 'Start today. First habit, first win.',
+                          bottomPadding: 28,
+                        ),
                       ],
                     ),
         );

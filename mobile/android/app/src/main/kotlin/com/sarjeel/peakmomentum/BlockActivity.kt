@@ -39,9 +39,16 @@ class BlockActivity : Activity() {
         super.onDestroy()
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        goHome()
+    }
+
     private fun renderUi(pkg: String) {
         val appName = resolveAppName(pkg)
         val limit = Prefs.getLimit(this, pkg)
+        val parentSource = Prefs.getParentSource(this, pkg)
+            ?: Prefs.getActiveStudyParentForPackage(this, pkg)
         val breathingEnabled = limit?.breathingEnabled ?: true
         val delaySeconds = (limit?.delaySeconds ?: 10).coerceAtLeast(1)
 
@@ -75,8 +82,19 @@ class BlockActivity : Activity() {
             setTextColor(Color.parseColor("#B0B0B0"))
             textSize = 15f
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 40)
+            setPadding(0, 0, 0, if (parentSource != null) 12 else 40)
         }
+
+        val parentLine = if (parentSource != null) {
+            TextView(this).apply {
+                text = "Set by $parentSource"
+                setTextColor(Color.parseColor("#5EE6A8"))
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, 36)
+            }
+        } else null
 
         val homeBtn = Button(this).apply {
             text = "Go Home"
@@ -123,13 +141,18 @@ class BlockActivity : Activity() {
         root.addView(badge)
         root.addView(title)
         root.addView(subtitle)
+        if (parentLine != null) {
+            root.addView(parentLine)
+        }
         root.addView(homeBtn, btnParams)
-        root.addView(spacer)
-        root.addView(unblockBtn, btnParams)
+        if (parentSource == null) {
+            root.addView(spacer)
+            root.addView(unblockBtn, btnParams)
+        }
 
         setContentView(root)
 
-        if (breathingEnabled) {
+        if (parentSource == null && breathingEnabled) {
             timer = object : CountDownTimer(delaySeconds * 1000L, 1000L) {
                 override fun onTick(millisUntilFinished: Long) {
                     val secs = (millisUntilFinished / 1000L) + 1

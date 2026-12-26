@@ -34,6 +34,12 @@ class NotificationService {
 
   static const int dailyReminderId = 1001;
   static const int streakReminderId = 1002;
+  static const int familySharingNotificationId = 1003;
+
+  static const String _familyChannelId = 'pm_family_sharing';
+  static const String _familyChannelName = 'Family Link Sharing';
+  static const String _familyChannelDesc =
+      'Persistent indicator while Family Link is actively sharing with a parent.';
 
   static const String _dailyChannelId = 'pm_daily_reminders';
   static const String _dailyChannelName = 'Daily Habit Reminders';
@@ -417,6 +423,48 @@ class NotificationService {
       scheduled = scheduled.add(const Duration(days: 1));
     }
     return scheduled;
+  }
+
+  Future<void> showFamilySharingNotification(List<String> parentNames) async {
+    if (!isSupported) return;
+    if (!_initialized) await init();
+    if (parentNames.isEmpty) {
+      await cancelFamilySharingNotification();
+      return;
+    }
+    final label = parentNames.length == 1
+        ? parentNames.first
+        : parentNames.join(', ');
+    const androidDetails = AndroidNotificationDetails(
+      _familyChannelId,
+      _familyChannelName,
+      channelDescription: _familyChannelDesc,
+      importance: Importance.low,
+      priority: Priority.low,
+      ongoing: true,
+      autoCancel: false,
+      showWhen: false,
+    );
+    const darwinDetails = DarwinNotificationDetails();
+    const details = NotificationDetails(
+      android: androidDetails,
+      iOS: darwinDetails,
+    );
+    try {
+      await _plugin.show(
+        id: familySharingNotificationId,
+        title: 'Family Link',
+        body: 'Family Link is sharing with $label',
+        notificationDetails: details,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> cancelFamilySharingNotification() async {
+    if (!isSupported) return;
+    try {
+      await _plugin.cancel(id: familySharingNotificationId);
+    } catch (_) {}
   }
 
   /// Fetch the current FCM token and save it to `users/{uid}/devices/{token}`.

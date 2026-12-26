@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/habit.dart';
+import 'habit_detector.dart';
 import 'notification_service.dart';
+import 'rivals_service.dart';
 
 class HabitStorageService {
   static const String _habitsKey = 'pm_habits';
@@ -9,6 +11,39 @@ class HabitStorageService {
   static const String _freezesKey = 'pm_streak_freezes';
   static const String _lastResetKey = 'pm_last_reset';
   static const String _historyKey = 'pm_history';
+  static const String _unitMigrationKey = 'pm_habit_unit_migrated_v1';
+
+  /// One-time migration: if unit == 'STEP' and goal contains a recognised
+  /// number + unit, update unit & target from it.
+  static Future<({List<Habit> habits, bool changed})> migrateUnitsIfNeeded(
+      List<Habit> habits) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_unitMigrationKey) == true) {
+        return (habits: habits, changed: false);
+      }
+
+      bool changed = false;
+      final migrated = habits.map((h) {
+        if (h.unit.trim().toUpperCase() == 'STEP' || h.unit.trim().isEmpty) {
+          final parsed = HabitDetector.parseNumberAndUnit(h.goal);
+          if (parsed != null) {
+            changed = true;
+            return h.copyWith(unit: parsed.unit, target: parsed.target);
+          }
+        }
+        return h;
+      }).toList();
+
+      await prefs.setBool(_unitMigrationKey, true);
+      if (changed) {
+        await saveHabits(migrated);
+      }
+      return (habits: migrated, changed: changed);
+    } catch (_) {
+      return (habits: habits, changed: false);
+    }
+  }
 
   /// Load all habits from storage or return default habits
   static Future<List<Habit>> loadHabits() async {
@@ -36,6 +71,7 @@ class HabitStorageService {
       await NotificationService.instance.refreshStreakReminder(
         habitsOverride: habits,
       );
+      RivalsService.instance.scheduleProfileSync();
     } catch (_) {}
   }
 
@@ -54,6 +90,7 @@ class HabitStorageService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_streakKey, streak);
+      RivalsService.instance.scheduleProfileSync();
     } catch (_) {}
   }
 
@@ -73,6 +110,72 @@ class HabitStorageService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_freezesKey, count);
     } catch (_) {}
+  }
+
+  /// Recalculate current streak from completion history and today's habits,
+  /// persist it, and update best streak if exceeded.
+  static Future<int> recalculateStreak() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final habits = await loadHabits();
+      final history = await loadHistory();
+      final storedStreak = prefs.getInt(_streakKey) ?? 0;
+
+      final now = DateTime.now();
+      final todayDone = habits.any((h) => h.done);
+      int streak = 0;
+
+      if (history.isNotEmpty) {
+        // Count consecutive days backwards starting from today (if any habit done)
+        // or yesterday (if today hasn't been completed yet).
+        var cursor = DateTime(now.year, now.month, now.day);
+        if (todayDone) {
+          streak = 1;
+          cursor = cursor.subtract(const Duration(days: 1));
+        } else {
+          cursor = cursor.subtract(const Duration(days: 1));
+        }
+        for (int i = 0; i < 365; i++) {
+          final key = cursor.toIso8601String().substring(0, 10);
+          final entry = history[key];
+          if (entry == null) break;
+          final done = (entry['done'] as num?)?.toInt() ?? 0;
+          final pct = (entry['pct'] as num?)?.toInt() ?? 0;
+          if (done > 0 || pct > 0) {
+            streak++;
+            cursor = cursor.subtract(const Duration(days: 1));
+          } else {
+            break;
+          }
+        }
+        if (streak == 0 && storedStreak > 0 && todayDone) {
+          streak = storedStreak;
+        }
+      } else {
+        streak = storedStreak > 0 ? storedStreak : (todayDone ? 1 : 0);
+      }
+
+      await prefs.setInt(_streakKey, streak);
+      final savedBest = prefs.getInt('pm_best_streak') ?? 0;
+      if (streak > savedBest) {
+        await prefs.setInt('pm_best_streak', streak);
+      }
+      return streak;
+    } catch (_) {
+      return await loadStreak();
+    }
+  }
+
+  /// Load best streak recorded on this device.
+  static Future<int> loadBestStreak() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final current = prefs.getInt(_streakKey) ?? 0;
+      final best = prefs.getInt('pm_best_streak') ?? current;
+      return best > current ? best : current;
+    } catch (_) {
+      return 0;
+    }
   }
 
   /// Check if the date has rolled over and reset daily progress if needed
@@ -123,6 +226,48 @@ class HabitStorageService {
       }
     } catch (_) {}
     return {};
+  }
+
+  /// Total habits completed across all recorded history plus today.
+  static Future<int> loadTotalHabitsDone() async {
+    try {
+      final habits = await loadHabits();
+      final history = await loadHistory();
+      final todayStr = DateTime.now().toIso8601String().substring(0, 10);
+      int total = habits.where((h) => h.done).length;
+      for (final entry in history.entries) {
+        if (entry.key == todayStr) continue;
+        total += (entry.value['done'] as num?)?.toInt() ?? 0;
+      }
+      return total;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// Number of perfect days (all habits completed) across history plus today.
+  static Future<int> loadPerfectDaysCount() async {
+    try {
+      final habits = await loadHabits();
+      final history = await loadHistory();
+      final todayStr = DateTime.now().toIso8601String().substring(0, 10);
+      int perfect = 0;
+      if (habits.isNotEmpty && habits.every((h) => h.done)) {
+        perfect++;
+      }
+      for (final entry in history.entries) {
+        if (entry.key == todayStr) continue;
+        final done = (entry.value['done'] as num?)?.toInt() ?? 0;
+        final total = (entry.value['total'] as num?)?.toInt() ?? 0;
+        final pct = (entry.value['pct'] as num?)?.toInt() ?? 0;
+        if ((total > 0 && done >= total) || pct >= 100) {
+          perfect++;
+        }
+      }
+      return perfect;
+    } catch (_) {
+      return 0;
+    }
   }
 }
 
@@ -181,6 +326,7 @@ class FocusStorage {
           rawHist != null && rawHist.isNotEmpty ? Map<String, dynamic>.from(json.decode(rawHist)) : {};
       hist[today] = nextMins;
       await prefs.setString(_focusHistoryKey, json.encode(hist));
+      RivalsService.instance.scheduleProfileSync();
 
       return FocusStats(minutes: nextMins, sessions: nextSessions);
     } catch (_) {
@@ -201,6 +347,54 @@ class FocusStorage {
       int total = 0;
       for (int i = 0; i < 7; i++) {
         final d = now.subtract(Duration(days: i)).toIso8601String().substring(0, 10);
+        if (d == todayStr) {
+          total += todayStats.minutes;
+        } else {
+          total += (hist[d] as num?)?.toInt() ?? 0;
+        }
+      }
+      return total;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  static Future<int> loadTotalMinutes() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final todayStats = await loadToday();
+      final rawHist = prefs.getString(_focusHistoryKey);
+      final Map<String, dynamic> hist = rawHist != null && rawHist.isNotEmpty
+          ? Map<String, dynamic>.from(json.decode(rawHist))
+          : {};
+      final todayStr = _todayString();
+      int total = todayStats.minutes;
+      for (final entry in hist.entries) {
+        if (entry.key == todayStr) continue;
+        total += (entry.value as num?)?.toInt() ?? 0;
+      }
+      return total;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  static Future<int> loadMinutesSinceMonday() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final todayStats = await loadToday();
+      final rawHist = prefs.getString(_focusHistoryKey);
+      final Map<String, dynamic> hist = rawHist != null && rawHist.isNotEmpty
+          ? Map<String, dynamic>.from(json.decode(rawHist))
+          : {};
+
+      final now = DateTime.now();
+      final monday = DateTime(now.year, now.month, now.day)
+          .subtract(Duration(days: now.weekday - 1));
+      final todayStr = _todayString();
+      int total = 0;
+      for (int i = 0; i < now.weekday; i++) {
+        final d = monday.add(Duration(days: i)).toIso8601String().substring(0, 10);
         if (d == todayStr) {
           total += todayStats.minutes;
         } else {

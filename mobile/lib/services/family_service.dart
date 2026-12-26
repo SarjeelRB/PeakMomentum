@@ -1,242 +1,438 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:workmanager/workmanager.dart';
+
+import '../firebase_options.dart';
 import 'habit_storage_service.dart';
+import 'notification_service.dart';
 import 'shield_service.dart';
 
-class FamilyPermissions {
-  final bool allowTracking;
-  final bool allowRemoteLimits;
+const String _familySyncTaskName = 'pm_family_link_periodic_sync';
+const String _familySyncUniqueName = 'pm_family_link_sync_15m';
 
-  const FamilyPermissions({
-    this.allowTracking = false,
-    this.allowRemoteLimits = false,
+@pragma('vm:entry-point')
+void familyLinkWorkmanagerDispatcher() {
+  Workmanager().executeTask((task, inputData) async {
+    try {
+      WidgetsFlutterBinding.ensureInitialized();
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+      }
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) return true;
+
+      final db = FirebaseFirestore.instance;
+      final snap = await db
+          .collection('links')
+          .where('childUid', isEqualTo: uid)
+          .where('status', isEqualTo: 'active')
+          .get();
+
+      if (snap.docs.isEmpty) return true;
+
+      await FamilyService.uploadTodaySnapshotForLinks(
+        db: db,
+        linkIds: snap.docs.map((d) => d.id).toList(),
+      );
+      return true;
+    } catch (_) {
+      return true;
+    }
+  });
+}
+
+enum FamilyLinkStatus {
+  pending,
+  active,
+  paused,
+  declined,
+  ended;
+
+  static FamilyLinkStatus fromString(String? raw) {
+    switch (raw) {
+      case 'active':
+        return FamilyLinkStatus.active;
+      case 'paused':
+        return FamilyLinkStatus.paused;
+      case 'declined':
+        return FamilyLinkStatus.declined;
+      case 'ended':
+        return FamilyLinkStatus.ended;
+      case 'pending':
+      default:
+        return FamilyLinkStatus.pending;
+    }
+  }
+
+  String get value => name;
+}
+
+class FamilyLink {
+  final String id;
+  final String parentUid;
+  final String parentName;
+  final String? childUid;
+  final String childName;
+  final FamilyLinkStatus status;
+  final String inviteCode;
+  final DateTime? expiresAt;
+  final DateTime? acceptedAt;
+  final DateTime? createdAt;
+
+  const FamilyLink({
+    required this.id,
+    required this.parentUid,
+    required this.parentName,
+    this.childUid,
+    required this.childName,
+    required this.status,
+    required this.inviteCode,
+    this.expiresAt,
+    this.acceptedAt,
+    this.createdAt,
   });
 
-  factory FamilyPermissions.fromMap(Map<String, dynamic>? map) {
-    if (map == null) return const FamilyPermissions();
-    return FamilyPermissions(
-      allowTracking: map['allowTracking'] == true,
-      allowRemoteLimits: map['allowRemoteLimits'] == true,
+  bool get isExpired =>
+      status == FamilyLinkStatus.pending &&
+      expiresAt != null &&
+      DateTime.now().isAfter(expiresAt!);
+
+  String get formattedCode => FamilyService.formatInviteCode(inviteCode);
+
+  factory FamilyLink.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final data = doc.data() ?? const <String, dynamic>{};
+    return FamilyLink(
+      id: doc.id,
+      parentUid: data['parentUid'] as String? ?? '',
+      parentName: data['parentName'] as String? ?? 'Parent',
+      childUid: data['childUid'] as String?,
+      childName: data['childName'] as String? ?? 'Child',
+      status: FamilyLinkStatus.fromString(data['status'] as String?),
+      inviteCode: data['inviteCode'] as String? ?? '',
+      expiresAt: (data['expiresAt'] as Timestamp?)?.toDate(),
+      acceptedAt: (data['acceptedAt'] as Timestamp?)?.toDate(),
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+    );
+  }
+}
+
+class UsageAppEntry {
+  final String package;
+  final String label;
+  final int minutes;
+  final int opens;
+  final String category;
+
+  const UsageAppEntry({
+    required this.package,
+    required this.label,
+    required this.minutes,
+    required this.opens,
+    required this.category,
+  });
+
+  factory UsageAppEntry.fromMap(Map<String, dynamic> map) {
+    return UsageAppEntry(
+      package: map['package'] as String? ?? '',
+      label: map['label'] as String? ?? map['package'] as String? ?? 'App',
+      minutes: (map['minutes'] as num?)?.toInt() ?? 0,
+      opens: (map['opens'] as num?)?.toInt() ?? 0,
+      category: map['category'] as String? ?? 'other',
     );
   }
 
   Map<String, dynamic> toMap() => {
-        'allowTracking': allowTracking,
-        'allowRemoteLimits': allowRemoteLimits,
+        'package': package,
+        'label': label,
+        'minutes': minutes,
+        'opens': opens,
+        'category': category,
       };
-
-  FamilyPermissions copyWith({
-    bool? allowTracking,
-    bool? allowRemoteLimits,
-  }) {
-    return FamilyPermissions(
-      allowTracking: allowTracking ?? this.allowTracking,
-      allowRemoteLimits: allowRemoteLimits ?? this.allowRemoteLimits,
-    );
-  }
 }
 
-class FamilyMember {
-  final String uid;
-  final String role; // 'parent' | 'child'
-  final String displayName;
-  final DateTime? joinedAt;
-  final String? inviteCode;
-  final FamilyPermissions permissions;
-
-  const FamilyMember({
-    required this.uid,
-    required this.role,
-    required this.displayName,
-    this.joinedAt,
-    this.inviteCode,
-    this.permissions = const FamilyPermissions(),
-  });
-
-  factory FamilyMember.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
-    final data = doc.data() ?? const <String, dynamic>{};
-    final ts = data['joinedAt'];
-    return FamilyMember(
-      uid: doc.id,
-      role: data['role'] as String? ?? 'child',
-      displayName: data['displayName'] as String? ?? 'Member',
-      joinedAt: ts is Timestamp ? ts.toDate() : null,
-      inviteCode: data['inviteCode'] as String?,
-      permissions: FamilyPermissions.fromMap(
-        data['permissions'] is Map
-            ? Map<String, dynamic>.from(data['permissions'] as Map)
-            : null,
-      ),
-    );
-  }
-}
-
-class ChildDailyStats {
+class DailyUsage {
   final String date;
-  final int streak;
-  final int habitsDone;
-  final int habitsTotal;
-  final int focusMins;
-  final int blockedAttempts;
+  final int totalScreenMinutes;
+  final int pickups;
+  final List<int> hourly;
+  final int lateNightMinutes;
+  final Map<String, int> categories;
+  final List<UsageAppEntry> apps;
   final DateTime? updatedAt;
 
-  const ChildDailyStats({
+  const DailyUsage({
     required this.date,
-    this.streak = 0,
-    this.habitsDone = 0,
-    this.habitsTotal = 0,
-    this.focusMins = 0,
-    this.blockedAttempts = 0,
+    this.totalScreenMinutes = 0,
+    this.pickups = 0,
+    this.hourly = const [],
+    this.lateNightMinutes = 0,
+    this.categories = const {},
+    this.apps = const [],
     this.updatedAt,
   });
 
-  factory ChildDailyStats.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+  factory DailyUsage.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? const <String, dynamic>{};
-    final ts = data['updatedAt'];
-    return ChildDailyStats(
+    final rawHourly = data['hourly'] as List<dynamic>? ?? const [];
+    final hourly = List<int>.generate(
+      24,
+      (i) => i < rawHourly.length ? (rawHourly[i] as num?)?.toInt() ?? 0 : 0,
+    );
+    final rawCats = data['categories'] as Map<String, dynamic>? ?? const {};
+    final cats = <String, int>{
+      'social': (rawCats['social'] as num?)?.toInt() ?? 0,
+      'video': (rawCats['video'] as num?)?.toInt() ?? 0,
+      'game': (rawCats['game'] as num?)?.toInt() ?? 0,
+      'audio': (rawCats['audio'] as num?)?.toInt() ?? 0,
+      'productivity': (rawCats['productivity'] as num?)?.toInt() ?? 0,
+      'other': (rawCats['other'] as num?)?.toInt() ?? 0,
+    };
+    final rawApps = data['apps'] as List<dynamic>? ?? const [];
+    final apps = rawApps
+        .whereType<Map>()
+        .map((e) => UsageAppEntry.fromMap(Map<String, dynamic>.from(e)))
+        .toList();
+
+    return DailyUsage(
       date: doc.id,
-      streak: (data['streak'] as num?)?.toInt() ?? 0,
-      habitsDone: (data['habitsDone'] as num?)?.toInt() ?? 0,
-      habitsTotal: (data['habitsTotal'] as num?)?.toInt() ?? 0,
-      focusMins: (data['focusMins'] as num?)?.toInt() ?? 0,
-      blockedAttempts: (data['blockedAttempts'] as num?)?.toInt() ?? 0,
-      updatedAt: ts is Timestamp ? ts.toDate() : null,
+      totalScreenMinutes: (data['totalScreenMinutes'] as num?)?.toInt() ?? 0,
+      pickups: (data['pickups'] as num?)?.toInt() ?? 0,
+      hourly: hourly,
+      lateNightMinutes: (data['lateNightMinutes'] as num?)?.toInt() ?? 0,
+      categories: cats,
+      apps: apps,
+      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
     );
   }
 }
 
-class ChildAppLimit {
+class HabitCheckEntry {
+  final String name;
+  final bool done;
+
+  const HabitCheckEntry({required this.name, required this.done});
+
+  factory HabitCheckEntry.fromMap(Map<String, dynamic> map) {
+    return HabitCheckEntry(
+      name: map['name'] as String? ?? 'Habit',
+      done: map['done'] == true,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {'name': name, 'done': done};
+}
+
+class DailyProgress {
+  final String date;
+  final int streak;
+  final int bestStreak;
+  final int habitsDone;
+  final int habitsTotal;
+  final int pct;
+  final int focusMins;
+  final List<HabitCheckEntry> habits;
+  final DateTime? updatedAt;
+
+  const DailyProgress({
+    required this.date,
+    this.streak = 0,
+    this.bestStreak = 0,
+    this.habitsDone = 0,
+    this.habitsTotal = 0,
+    this.pct = 0,
+    this.focusMins = 0,
+    this.habits = const [],
+    this.updatedAt,
+  });
+
+  factory DailyProgress.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final data = doc.data() ?? const <String, dynamic>{};
+    final rawHabits = data['habits'] as List<dynamic>? ?? const [];
+    final habits = rawHabits
+        .whereType<Map>()
+        .map((e) => HabitCheckEntry.fromMap(Map<String, dynamic>.from(e)))
+        .toList();
+
+    return DailyProgress(
+      date: doc.id,
+      streak: (data['streak'] as num?)?.toInt() ?? 0,
+      bestStreak: (data['bestStreak'] as num?)?.toInt() ?? 0,
+      habitsDone: (data['habitsDone'] as num?)?.toInt() ?? 0,
+      habitsTotal: (data['habitsTotal'] as num?)?.toInt() ?? 0,
+      pct: (data['pct'] as num?)?.toInt() ?? 0,
+      focusMins: (data['focusMins'] as num?)?.toInt() ?? 0,
+      habits: habits,
+      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+    );
+  }
+}
+
+class ParentAppLimit {
   final String packageName;
   final int dailyMinutes;
   final int maxOpens;
   final bool blocked;
   final DateTime? updatedAt;
 
-  const ChildAppLimit({
+  const ParentAppLimit({
     required this.packageName,
-    this.dailyMinutes = 0,
-    this.maxOpens = 0,
+    this.dailyMinutes = 30,
+    this.maxOpens = 5,
     this.blocked = false,
     this.updatedAt,
   });
 
-  factory ChildAppLimit.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+  factory ParentAppLimit.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? const <String, dynamic>{};
-    final ts = data['updatedAt'];
-    return ChildAppLimit(
+    return ParentAppLimit(
       packageName: doc.id,
-      dailyMinutes: (data['dailyMinutes'] as num?)?.toInt() ?? 0,
-      maxOpens: (data['maxOpens'] as num?)?.toInt() ?? 0,
+      dailyMinutes: (data['dailyMinutes'] as num?)?.toInt() ?? 30,
+      maxOpens: (data['maxOpens'] as num?)?.toInt() ?? 5,
       blocked: data['blocked'] == true,
-      updatedAt: ts is Timestamp ? ts.toDate() : null,
+      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
     );
   }
 }
 
-class FamilyInvite {
-  final String code;
-  final String familyId;
-  final String createdBy;
-  final DateTime expiresAt;
-  final bool used;
-  final String? usedBy;
+class StudySettings {
+  final bool enabled;
+  final String start; // HH:mm
+  final String end; // HH:mm
+  final List<String> blockedPackages;
 
-  const FamilyInvite({
-    required this.code,
-    required this.familyId,
-    required this.createdBy,
-    required this.expiresAt,
-    required this.used,
-    this.usedBy,
+  const StudySettings({
+    this.enabled = false,
+    this.start = '18:00',
+    this.end = '21:00',
+    this.blockedPackages = const [],
   });
 
-  bool get isExpired => DateTime.now().isAfter(expiresAt);
-
-  factory FamilyInvite.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+  factory StudySettings.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    if (!doc.exists) return const StudySettings();
     final data = doc.data() ?? const <String, dynamic>{};
-    final exp = data['expiresAt'];
-    return FamilyInvite(
-      code: doc.id,
-      familyId: data['familyId'] as String? ?? '',
-      createdBy: data['createdBy'] as String? ?? '',
-      expiresAt: exp is Timestamp
-          ? exp.toDate()
-          : DateTime.fromMillisecondsSinceEpoch(0),
-      used: data['used'] == true,
-      usedBy: data['usedBy'] as String?,
+    final rawPkgs = data['blockedPackages'] as List<dynamic>? ?? const [];
+    return StudySettings(
+      enabled: data['enabled'] == true,
+      start: data['start'] as String? ?? '18:00',
+      end: data['end'] as String? ?? '21:00',
+      blockedPackages: rawPkgs.map((e) => e.toString()).toList(),
     );
   }
+
+  Map<String, dynamic> toMap() => {
+        'enabled': enabled,
+        'start': start,
+        'end': end,
+        'blockedPackages': blockedPackages,
+      };
 }
 
-class FamilyService extends ChangeNotifier {
-  static final FamilyService instance = FamilyService._();
+class ChildEnforcedLimit {
+  final String linkId;
+  final String parentName;
+  final ParentAppLimit limit;
+
+  const ChildEnforcedLimit({
+    required this.linkId,
+    required this.parentName,
+    required this.limit,
+  });
+}
+
+class ChildEnforcedStudy {
+  final String linkId;
+  final String parentName;
+  final StudySettings settings;
+
+  const ChildEnforcedStudy({
+    required this.linkId,
+    required this.parentName,
+    required this.settings,
+  });
+}
+
+class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
   FamilyService._();
+  static final FamilyService instance = FamilyService._();
 
-  static const String _alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  static const String _cacheFamilyIdKey = 'pm_family_id';
-  static const String _cacheRoleKey = 'pm_family_role';
-  static const String _cacheAllowTrackingKey = 'pm_family_allow_tracking';
-  static const String _cacheAllowLimitsKey = 'pm_family_allow_limits';
-  static const String _pendingLimitsKey = 'pm_pending_remote_limits';
+  static const String _codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  static const int _retentionDays = 30;
 
-  static FirebaseFirestore get _db => FirebaseFirestore.instance;
-  static FirebaseAuth get _auth => FirebaseAuth.instance;
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final Random _rng = Random.secure();
 
-  String? _familyId;
-  String? _role; // 'parent' | 'child'
-  String? _ownerUid;
-  FamilyPermissions _myPermissions = const FamilyPermissions();
-  FamilyInvite? _latestInvite;
-  List<FamilyMember> _members = [];
-  final Map<String, ChildDailyStats?> _childStats = {};
-  final Map<String, List<ChildAppLimit>> _childLimits = {};
+  StreamSubscription<User?>? _authSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _parentLinksSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _childLinksSub;
+  final Map<String, StreamSubscription<QuerySnapshot<Map<String, dynamic>>>>
+      _childLimitSubs = {};
+  final Map<String, StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>>
+      _childStudySubs = {};
+
+  final Map<String, List<ParentAppLimit>> _limitsByLink = {};
+  final Map<String, StudySettings> _studyByLink = {};
+
+  List<FamilyLink> _parentLinks = [];
+  List<FamilyLink> _childLinks = [];
   bool _isLoading = false;
+  bool _needsUsageAccess = false;
+  bool _workmanagerInitialized = false;
   String? _error;
 
-  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _userSub;
-  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _familySub;
-  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _myMemberSub;
-  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _membersSub;
-  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _myLimitsSub;
-  final Map<String, StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>>
-      _childStatsSubs = {};
-  final Map<String, StreamSubscription<QuerySnapshot<Map<String, dynamic>>>>
-      _childLimitsSubs = {};
+  List<FamilyLink> get parentLinks => List.unmodifiable(_parentLinks);
+  List<FamilyLink> get childLinks => List.unmodifiable(
+        _childLinks
+            .where((l) =>
+                l.status == FamilyLinkStatus.active ||
+                l.status == FamilyLinkStatus.paused)
+            .toList(),
+      );
+  List<FamilyLink> get activeChildLinks => List.unmodifiable(
+        _childLinks.where((l) => l.status == FamilyLinkStatus.active).toList(),
+      );
 
-  String? get familyId => _familyId;
-  String? get role => _role;
-  String? get ownerUid => _ownerUid;
-  bool get isInFamily => _familyId != null && _familyId!.isNotEmpty;
-  bool get isParent => isInFamily && _role == 'parent';
-  bool get isChildLinked => isInFamily && _role == 'child';
-  FamilyPermissions get myPermissions => _myPermissions;
-  FamilyInvite? get latestInvite => _latestInvite;
-  List<FamilyMember> get children =>
-      _members.where((m) => m.role == 'child').toList();
-  List<FamilyMember> get members => List.unmodifiable(_members);
   bool get isLoading => _isLoading;
+  bool get needsUsageAccess => _needsUsageAccess;
   String? get error => _error;
 
-  ChildDailyStats? statsForChild(String childUid) => _childStats[childUid];
-  List<ChildAppLimit> limitsForChild(String childUid) =>
-      _childLimits[childUid] ?? const [];
-
-  static String todayKey() => DateTime.now().toIso8601String().substring(0, 10);
-
-  String _currentDisplayName() {
-    final user = _auth.currentUser;
-    final name = user?.displayName?.trim();
-    if (name != null && name.isNotEmpty) return name;
-    final email = user?.email?.trim();
-    if (email != null && email.isNotEmpty) {
-      return email.split('@').first;
+  List<ChildEnforcedLimit> get enforcedLimits {
+    final out = <ChildEnforcedLimit>[];
+    for (final link in activeChildLinks) {
+      final list = _limitsByLink[link.id] ?? const <ParentAppLimit>[];
+      for (final lim in list) {
+        out.add(ChildEnforcedLimit(
+          linkId: link.id,
+          parentName: link.parentName,
+          limit: lim,
+        ));
+      }
     }
-    return 'Member';
+    return out;
+  }
+
+  List<ChildEnforcedStudy> get enforcedStudyRules {
+    final out = <ChildEnforcedStudy>[];
+    for (final link in activeChildLinks) {
+      final study = _studyByLink[link.id];
+      if (study != null && study.enabled && study.blockedPackages.isNotEmpty) {
+        out.add(ChildEnforcedStudy(
+          linkId: link.id,
+          parentName: link.parentName,
+          settings: study,
+        ));
+      }
+    }
+    return out;
   }
 
   void clearError() {
@@ -246,626 +442,701 @@ class FamilyService extends ChangeNotifier {
     }
   }
 
-  Future<void> init() async {
-    final prefs = await SharedPreferences.getInstance();
-    _familyId = prefs.getString(_cacheFamilyIdKey);
-    _role = prefs.getString(_cacheRoleKey);
-    _myPermissions = FamilyPermissions(
-      allowTracking: prefs.getBool(_cacheAllowTrackingKey) ?? false,
-      allowRemoteLimits: prefs.getBool(_cacheAllowLimitsKey) ?? false,
-    );
+  static String formatInviteCode(String raw) {
+    final clean = normalizeInviteCode(raw);
+    if (clean.length != 8) return clean;
+    return '${clean.substring(0, 4)}-${clean.substring(4)}';
+  }
 
-    _auth.authStateChanges().listen((user) {
+  static String normalizeInviteCode(String raw) {
+    return raw.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  }
+
+  static String todayDateKey([DateTime? date]) {
+    final d = date ?? DateTime.now();
+    final y = d.year.toString().padLeft(4, '0');
+    final m = d.month.toString().padLeft(2, '0');
+    final day = d.day.toString().padLeft(2, '0');
+    return '$y-$m-$day';
+  }
+
+  Future<void> init() async {
+    WidgetsBinding.instance.addObserver(this);
+    await _initWorkmanager();
+    _authSub?.cancel();
+    _authSub = _auth.authStateChanges().listen((user) {
       if (user == null) {
-        _resetLocalAndSubscriptions();
+        _resetState();
       } else {
-        _startUserListener(user.uid);
+        _subscribeUserLinks(user.uid);
       }
     });
 
-    final current = _auth.currentUser;
-    if (current != null) {
-      _startUserListener(current.uid);
-    }
-    notifyListeners();
-  }
-
-  Future<void> _persistCache() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (_familyId != null && _familyId!.isNotEmpty) {
-      await prefs.setString(_cacheFamilyIdKey, _familyId!);
-    } else {
-      await prefs.remove(_cacheFamilyIdKey);
-    }
-    if (_role != null && _role!.isNotEmpty) {
-      await prefs.setString(_cacheRoleKey, _role!);
-    } else {
-      await prefs.remove(_cacheRoleKey);
-    }
-    await prefs.setBool(_cacheAllowTrackingKey, _myPermissions.allowTracking);
-    await prefs.setBool(_cacheAllowLimitsKey, _myPermissions.allowRemoteLimits);
-  }
-
-  void _startUserListener(String uid) {
-    _userSub?.cancel();
-    _userSub = _db.collection('users').doc(uid).snapshots().listen(
-      (snap) async {
-        final data = snap.data();
-        final fid = data?['familyId'] as String?;
-        final role = data?['role'] as String?;
-
-        final changed = fid != _familyId || role != _role;
-        _familyId = (fid != null && fid.isNotEmpty) ? fid : null;
-        _role = (role != null && role.isNotEmpty) ? role : null;
-        await _persistCache();
-
-        if (_familyId == null) {
-          _clearFamilySubscriptions();
-          _members = [];
-          _childStats.clear();
-          _childLimits.clear();
-          _latestInvite = null;
-          _ownerUid = null;
-          _myPermissions = const FamilyPermissions();
-          notifyListeners();
-          return;
-        }
-
-        if (changed || _myMemberSub == null) {
-          _startFamilyListeners(_familyId!, uid);
-        }
-        notifyListeners();
-      },
-      onError: (e) {
-        _error = 'Unable to sync family status.';
-        notifyListeners();
-      },
-    );
-  }
-
-  void _startFamilyListeners(String fid, String uid) {
-    _clearFamilySubscriptions();
-
-    _familySub = _db.collection('families').doc(fid).snapshots().listen(
-      (doc) {
-        _ownerUid = doc.data()?['ownerUid'] as String?;
-        notifyListeners();
-      },
-      onError: (_) {},
-    );
-
-    _myMemberSub = _db
-        .collection('families')
-        .doc(fid)
-        .collection('members')
-        .doc(uid)
-        .snapshots()
-        .listen(
-      (doc) async {
-        if (!doc.exists) return;
-        final member = FamilyMember.fromDoc(doc);
-        _role = member.role;
-        _myPermissions = member.permissions;
-        await _persistCache();
-
-        if (member.role == 'child') {
-          if (member.permissions.allowTracking) {
-            await syncChildStatsIfAllowed();
-          }
-          if (member.permissions.allowRemoteLimits) {
-            _startChildRemoteLimitsListener(fid, uid);
-          } else {
-            await _stopChildRemoteLimitsListener();
-          }
-        }
-        notifyListeners();
-      },
-      onError: (_) {},
-    );
-
-    if (_role == 'parent') {
-      _membersSub = _db
-          .collection('families')
-          .doc(fid)
-          .collection('members')
-          .snapshots()
-          .listen(
-        (snap) {
-          _members = snap.docs.map(FamilyMember.fromDoc).toList();
-          _syncParentChildListeners(fid);
-          notifyListeners();
-        },
-        onError: (_) {
-          _error = 'Failed to load family members.';
-          notifyListeners();
-        },
-      );
+    final user = _auth.currentUser;
+    if (user != null) {
+      _subscribeUserLinks(user.uid);
     }
   }
 
-  void _syncParentChildListeners(String fid) {
-    final activeChildIds = children.map((c) => c.uid).toSet();
-
-    for (final uid in _childStatsSubs.keys.toList()) {
-      if (!activeChildIds.contains(uid)) {
-        _childStatsSubs.remove(uid)?.cancel();
-        _childStats.remove(uid);
-      }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && activeChildLinks.isNotEmpty) {
+      syncTodayForActiveLinks();
     }
-    for (final uid in _childLimitsSubs.keys.toList()) {
-      if (!activeChildIds.contains(uid)) {
-        _childLimitsSubs.remove(uid)?.cancel();
-        _childLimits.remove(uid);
-      }
-    }
+  }
 
-    final today = todayKey();
-    for (final child in children) {
-      if (child.permissions.allowTracking) {
-        if (!_childStatsSubs.containsKey(child.uid)) {
-          _childStatsSubs[child.uid] = _db
-              .collection('families')
-              .doc(fid)
-              .collection('members')
-              .doc(child.uid)
-              .collection('stats')
-              .doc(today)
-              .snapshots()
-              .listen(
-            (doc) {
-              _childStats[child.uid] =
-                  doc.exists ? ChildDailyStats.fromDoc(doc) : null;
-              notifyListeners();
-            },
-            onError: (_) {
-              _childStats[child.uid] = null;
-              notifyListeners();
-            },
-          );
-        }
+  Future<void> _initWorkmanager() async {
+    if (_workmanagerInitialized || kIsWeb) return;
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await Workmanager().initialize(familyLinkWorkmanagerDispatcher);
+      _workmanagerInitialized = true;
+    } catch (_) {}
+  }
+
+  Future<void> _ensurePeriodicSyncScheduled(bool active) async {
+    if (!_workmanagerInitialized || kIsWeb) return;
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      if (active) {
+        await Workmanager().registerPeriodicTask(
+          _familySyncUniqueName,
+          _familySyncTaskName,
+          frequency: const Duration(minutes: 15),
+          existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+          constraints: Constraints(networkType: NetworkType.connected),
+        );
       } else {
-        _childStatsSubs.remove(child.uid)?.cancel();
-        _childStats.remove(child.uid);
+        await Workmanager().cancelByUniqueName(_familySyncUniqueName);
       }
+    } catch (_) {}
+  }
 
-      if (child.permissions.allowRemoteLimits) {
-        if (!_childLimitsSubs.containsKey(child.uid)) {
-          _childLimitsSubs[child.uid] = _db
-              .collection('families')
-              .doc(fid)
-              .collection('members')
-              .doc(child.uid)
-              .collection('limits')
-              .snapshots()
-              .listen(
-            (snap) {
-              _childLimits[child.uid] =
-                  snap.docs.map(ChildAppLimit.fromDoc).toList();
-              notifyListeners();
-            },
-            onError: (_) {
-              _childLimits[child.uid] = const [];
-              notifyListeners();
-            },
-          );
-        }
-      } else {
-        _childLimitsSubs.remove(child.uid)?.cancel();
-        _childLimits.remove(child.uid);
+  void _subscribeUserLinks(String uid) {
+    _clearLinkSubscriptions();
+
+    _parentLinksSub = _db
+        .collection('links')
+        .where('parentUid', isEqualTo: uid)
+        .snapshots()
+        .listen((snap) {
+      _parentLinks = snap.docs.map(FamilyLink.fromDoc).toList()
+        ..sort((a, b) => (b.createdAt ?? DateTime(2000))
+            .compareTo(a.createdAt ?? DateTime(2000)));
+      notifyListeners();
+    }, onError: (_) {});
+
+    _childLinksSub = _db
+        .collection('links')
+        .where('childUid', isEqualTo: uid)
+        .snapshots()
+        .listen((snap) {
+      _childLinks = snap.docs.map(FamilyLink.fromDoc).toList()
+        ..sort((a, b) => (b.acceptedAt ?? DateTime(2000))
+            .compareTo(a.acceptedAt ?? DateTime(2000)));
+      _syncChildWatchers();
+      notifyListeners();
+    }, onError: (_) {});
+  }
+
+  void _syncChildWatchers() {
+    final activeIds = activeChildLinks.map((l) => l.id).toSet();
+
+    // Remove watchers for links no longer active
+    final toRemove =
+        _childLimitSubs.keys.where((id) => !activeIds.contains(id)).toList();
+    for (final id in toRemove) {
+      _childLimitSubs.remove(id)?.cancel();
+      _childStudySubs.remove(id)?.cancel();
+      _limitsByLink.remove(id);
+      _studyByLink.remove(id);
+    }
+
+    // Add watchers for newly active links
+    for (final id in activeIds) {
+      if (!_childLimitSubs.containsKey(id)) {
+        _childLimitSubs[id] = _db
+            .collection('links')
+            .doc(id)
+            .collection('limits')
+            .snapshots()
+            .listen((snap) {
+          _limitsByLink[id] = snap.docs.map(ParentAppLimit.fromDoc).toList();
+          _pushActiveLimitsToShield();
+          notifyListeners();
+        }, onError: (_) {});
       }
+      if (!_childStudySubs.containsKey(id)) {
+        _childStudySubs[id] = _db
+            .collection('links')
+            .doc(id)
+            .collection('settings')
+            .doc('study')
+            .snapshots()
+            .listen((doc) {
+          _studyByLink[id] = StudySettings.fromDoc(doc);
+          _pushActiveLimitsToShield();
+          notifyListeners();
+        }, onError: (_) {});
+      }
+    }
+
+    _pushActiveLimitsToShield();
+    _updatePersistentNotification();
+    _ensurePeriodicSyncScheduled(activeIds.isNotEmpty);
+
+    if (activeIds.isNotEmpty) {
+      syncTodayForActiveLinks();
+    } else {
+      _needsUsageAccess = false;
     }
   }
 
-  void _startChildRemoteLimitsListener(String fid, String uid) {
-    _myLimitsSub?.cancel();
-    _myLimitsSub = _db
-        .collection('families')
-        .doc(fid)
-        .collection('members')
-        .doc(uid)
-        .collection('limits')
-        .snapshots()
-        .listen(
-      (snap) async {
-        final limits = snap.docs.map(ChildAppLimit.fromDoc).toList();
-        await _applyOrQueueRemoteLimits(limits);
-      },
-      onError: (_) {},
-    );
+  Future<void> _updatePersistentNotification() async {
+    final names = activeChildLinks.map((l) => l.parentName).toList();
+    if (names.isEmpty) {
+      await NotificationService.instance.cancelFamilySharingNotification();
+    } else {
+      await NotificationService.instance.showFamilySharingNotification(names);
+    }
   }
 
-  Future<void> _stopChildRemoteLimitsListener() async {
-    _myLimitsSub?.cancel();
-    _myLimitsSub = null;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_pendingLimitsKey);
-  }
+  Future<void> _pushActiveLimitsToShield() async {
+    final shield = ShieldService.instance;
+    if (!shield.isSupported) return;
 
-  Future<void> _applyOrQueueRemoteLimits(List<ChildAppLimit> limits) async {
-    final blockedPackages = <String>[];
-    final limitMap = <String, Map<String, dynamic>>{};
+    final active = activeChildLinks;
+    if (active.isEmpty) {
+      await shield.setParentLimitSources({});
+      await shield.setStudySchedules([]);
+      await shield.syncNativeConfig();
+      return;
+    }
 
-    for (final item in limits) {
-      if (item.blocked) {
-        blockedPackages.add(item.packageName);
-      }
-      if (item.dailyMinutes > 0 || item.maxOpens > 0) {
-        limitMap[item.packageName] = {
-          'dailyMinutes': item.dailyMinutes,
-          'maxOpens': item.maxOpens,
-          'delaySeconds': 0,
-          'sessionMinutes': 0,
+    final hardBlocked = <String>{};
+    final limits = <String, Map<String, dynamic>>{};
+    final parentSources = <String, String>{};
+
+    // Start with local Shield apps
+    for (final app in shield.apps.where((a) => a.isProtected)) {
+      if (app.isHardLocked) hardBlocked.add(app.id);
+      limits[app.id] = {
+        'dailyMinutes': app.dailyLimitMinutes,
+        'maxOpens': app.maxOpens,
+        'delaySeconds': app.delaySeconds,
+        'breathingEnabled': app.delaySeconds > 0,
+      };
+    }
+
+    // Merge active parent limits (parent rules override for those packages)
+    final studySchedules = <Map<String, dynamic>>[];
+    for (final link in active) {
+      final list = _limitsByLink[link.id] ?? const <ParentAppLimit>[];
+      for (final lim in list) {
+        if (lim.blocked) {
+          hardBlocked.add(lim.packageName);
+        }
+        limits[lim.packageName] = {
+          'dailyMinutes': lim.dailyMinutes,
+          'maxOpens': lim.maxOpens,
+          'delaySeconds': 10,
+          'breathingEnabled': false,
         };
+        parentSources[lim.packageName] = link.parentName;
+      }
+
+      final study = _studyByLink[link.id];
+      if (study != null && study.enabled && study.blockedPackages.isNotEmpty) {
+        studySchedules.add({
+          'parentName': link.parentName,
+          'enabled': true,
+          'start': study.start,
+          'end': study.end,
+          'blockedPackages': study.blockedPackages,
+        });
       }
     }
 
-    final shield = ShieldService.instance;
-    final ready = shield.isSupported && await shield.hasAllRequiredPermissions();
-    if (!ready) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _pendingLimitsKey,
-        jsonEncode({
-          'blocked': blockedPackages,
-          'limits': limitMap,
-        }),
-      );
-      return;
+    await shield.setBlockedApps(hardBlocked.toList());
+    await shield.setLimits(limits);
+    await shield.setParentLimitSources(parentSources);
+    await shield.setStudySchedules(studySchedules);
+
+    final hasRemoteRules =
+        parentSources.isNotEmpty || studySchedules.isNotEmpty;
+    if (hasRemoteRules && await shield.hasAllRequiredPermissions()) {
+      await shield.startShield();
     }
-
-    await shield.setBlockedApps(blockedPackages);
-    await shield.setLimits(limitMap);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_pendingLimitsKey);
   }
 
-  Future<void> applyPendingRemoteLimitsIfReady() async {
-    if (!isChildLinked || !_myPermissions.allowRemoteLimits) return;
-    final shield = ShieldService.instance;
-    if (!shield.isSupported || !await shield.hasAllRequiredPermissions()) {
-      return;
-    }
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_pendingLimitsKey);
-    if (raw == null || raw.isEmpty) return;
-
-    try {
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      final blocked = (decoded['blocked'] as List<dynamic>? ?? [])
-          .map((e) => e.toString())
-          .toList();
-      final rawLimits = decoded['limits'] as Map<String, dynamic>? ?? {};
-      final limitMap = <String, Map<String, dynamic>>{};
-      rawLimits.forEach((k, v) {
-        if (v is Map) {
-          limitMap[k] = Map<String, dynamic>.from(v);
-        }
-      });
-      await shield.setBlockedApps(blocked);
-      await shield.setLimits(limitMap);
-      await prefs.remove(_pendingLimitsKey);
-    } catch (_) {}
-  }
-
-  Future<void> syncChildStatsIfAllowed() async {
-    final uid = _auth.currentUser?.uid;
-    if (uid == null || !isChildLinked || !_myPermissions.allowTracking) return;
-    final fid = _familyId;
-    if (fid == null) return;
-
-    try {
-      final habits = await HabitStorageService.loadHabits();
-      final streak = await HabitStorageService.loadStreak();
-      final focusToday = await FocusStorage.loadToday();
-      final doneCount = habits.where((h) => h.done).length;
-      final blockedAttempts = ShieldService.instance.blockedAttempts;
-
-      await _db
-          .collection('families')
-          .doc(fid)
-          .collection('members')
-          .doc(uid)
-          .collection('stats')
-          .doc(todayKey())
-          .set({
-        'streak': streak,
-        'habitsDone': doneCount,
-        'habitsTotal': habits.length,
-        'focusMins': focusToday.minutes,
-        'blockedAttempts': blockedAttempts,
-        'updatedAt': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    } catch (_) {}
-  }
-
-  Future<void> onAppResumed() async {
-    await syncChildStatsIfAllowed();
-    await applyPendingRemoteLimitsIfReady();
-  }
+  // ── STEP 2: PARENT INVITE ───────────────────────────────────────────────────
 
   String _generateCode() {
-    final rng = Random.secure();
-    return List.generate(
-      8,
-      (_) => _alphabet[rng.nextInt(_alphabet.length)],
-    ).join();
+    final buf = StringBuffer();
+    for (int i = 0; i < 8; i++) {
+      buf.write(_codeAlphabet[_rng.nextInt(_codeAlphabet.length)]);
+    }
+    return buf.toString();
   }
 
-  Future<bool> createFamily() async {
+  String _currentDisplayName() {
+    final user = _auth.currentUser;
+    final name = user?.displayName?.trim() ?? '';
+    if (name.isNotEmpty) return name;
+    final email = user?.email ?? '';
+    if (email.contains('@')) return email.split('@').first;
+    return 'Parent';
+  }
+
+  Future<FamilyLink?> createInvite(String childName) async {
     final uid = _auth.currentUser?.uid;
+    final trimmed = childName.trim();
     if (uid == null) {
-      _error = 'Please sign in first.';
-      notifyListeners();
-      return false;
+      _setError('Sign in to create a Family Link invite.');
+      return null;
+    }
+    if (trimmed.isEmpty) {
+      _setError('Please enter their name.');
+      return null;
     }
 
-    _isLoading = true;
+    _setLoading(true);
     _error = null;
-    notifyListeners();
-
     try {
-      final familyRef = _db.collection('families').doc();
-      final fid = familyRef.id;
-      final batch = _db.batch();
+      final code = _generateCode();
+      final linkRef = _db.collection('links').doc();
+      final expiresAt = DateTime.now().add(const Duration(days: 7));
+      final expiresTs = Timestamp.fromDate(expiresAt);
+      final parentName = _currentDisplayName();
 
-      batch.set(familyRef, {
-        'ownerUid': uid,
+      await linkRef.set({
+        'parentUid': uid,
+        'parentName': parentName,
+        'childUid': null,
+        'childName': trimmed,
+        'status': 'pending',
+        'inviteCode': code,
+        'expiresAt': expiresTs,
+        'acceptedAt': null,
         'createdAt': FieldValue.serverTimestamp(),
       });
 
-      batch.set(familyRef.collection('members').doc(uid), {
-        'role': 'parent',
-        'displayName': _currentDisplayName(),
-        'joinedAt': FieldValue.serverTimestamp(),
-        'permissions': const FamilyPermissions().toMap(),
+      await _db.collection('inviteCodes').doc(code).set({
+        'linkId': linkRef.id,
+        'expiresAt': expiresTs,
       });
 
-      batch.set(
-        _db.collection('users').doc(uid),
-        {
-          'role': 'parent',
-          'familyId': fid,
-        },
-        SetOptions(merge: true),
-      );
-
-      await batch.commit();
-      _familyId = fid;
-      _role = 'parent';
-      _ownerUid = uid;
-      await _persistCache();
-      _startFamilyListeners(fid, uid);
-      return true;
-    } catch (e) {
-      _error = 'Could not create family. Check your connection and try again.';
-      return false;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
-  }
-
-  Future<FamilyInvite?> generateInvite() async {
-    final uid = _auth.currentUser?.uid;
-    final fid = _familyId;
-    if (uid == null || fid == null || !isParent) {
-      _error = 'Only a family parent can generate an invite.';
-      notifyListeners();
-      return null;
-    }
-
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
-
-    try {
-      final code = _generateCode();
-      final expiresAt = DateTime.now().add(const Duration(hours: 24));
-
-      await _db.collection('invites').doc(code).set({
-        'familyId': fid,
-        'createdBy': uid,
-        'expiresAt': Timestamp.fromDate(expiresAt),
-        'used': false,
-        'usedBy': null,
-      });
-
-      _latestInvite = FamilyInvite(
-        code: code,
-        familyId: fid,
-        createdBy: uid,
+      final created = FamilyLink(
+        id: linkRef.id,
+        parentUid: uid,
+        parentName: parentName,
+        childUid: null,
+        childName: trimmed,
+        status: FamilyLinkStatus.pending,
+        inviteCode: code,
         expiresAt: expiresAt,
-        used: false,
       );
-      return _latestInvite;
-    } catch (_) {
-      _error = 'Failed to generate invite code.';
+      _setLoading(false);
+      return created;
+    } catch (e) {
+      _setError('Could not create invite. Check your connection and try again.');
+      _setLoading(false);
       return null;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
     }
   }
 
-  Future<FamilyInvite?> lookupInvite(String rawCode) async {
-    final uid = _auth.currentUser?.uid;
-    if (uid == null) {
-      _error = 'Please sign in first.';
-      notifyListeners();
-      return null;
-    }
+  String buildInviteMessage(FamilyLink link) {
+    return 'Hi ${link.childName}, ${link.parentName} wants to see your phone '
+        'usage and study progress in PeakMomentum Family Link. You decide: '
+        'open PeakMomentum > Settings > Family Link > Join and enter code '
+        '${link.formattedCode}. Nothing is shared until you tap Allow.';
+  }
 
-    final code = rawCode.trim().toUpperCase();
-    if (code.length != 8) {
-      _error = 'Enter the 8-character invite code.';
-      notifyListeners();
-      return null;
-    }
-
-    _isLoading = true;
+  Future<bool> cancelInvite(FamilyLink link) async {
+    _setLoading(true);
     _error = null;
-    notifyListeners();
-
     try {
-      final doc = await _db.collection('invites').doc(code).get();
-      if (!doc.exists) {
-        _error = 'Invite code not found.';
-        return null;
+      await _db.collection('links').doc(link.id).update({'status': 'ended'});
+      if (link.inviteCode.isNotEmpty) {
+        try {
+          await _db.collection('inviteCodes').doc(link.inviteCode).delete();
+        } catch (_) {}
       }
-      final invite = FamilyInvite.fromDoc(doc);
-      if (invite.used) {
-        _error = 'This invite code has already been used.';
-        return null;
-      }
-      if (invite.isExpired) {
-        _error = 'This invite code has expired.';
-        return null;
-      }
-      return invite;
+      _setLoading(false);
+      return true;
     } catch (_) {
-      _error = 'Unable to verify invite code. Check your connection.';
-      return null;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
+      _setError('Could not cancel invite.');
+      _setLoading(false);
+      return false;
     }
   }
 
-  Future<bool> joinFamily({
-    required FamilyInvite invite,
-    required bool allowTracking,
-    required bool allowRemoteLimits,
-  }) async {
+  Future<FamilyLink?> recreateInvite(FamilyLink oldLink) async {
+    await cancelInvite(oldLink);
+    return createInvite(oldLink.childName);
+  }
+
+  // ── STEP 3: CHILD JOIN & CONSENT ────────────────────────────────────────────
+
+  Future<FamilyLink?> lookupInvite(String rawCode) async {
     final uid = _auth.currentUser?.uid;
     if (uid == null) {
-      _error = 'Please sign in first.';
-      notifyListeners();
+      _setError('Sign in first to join Family Link.');
+      return null;
+    }
+    final code = normalizeInviteCode(rawCode);
+    if (code.length != 8) {
+      _setError('Enter the 8-character invite code (e.g. ABCD-2345).');
+      return null;
+    }
+
+    _setLoading(true);
+    _error = null;
+    try {
+      final codeDoc = await _db.collection('inviteCodes').doc(code).get();
+      if (!codeDoc.exists) {
+        _setError('Invite code not found.');
+        _setLoading(false);
+        return null;
+      }
+
+      final codeData = codeDoc.data() ?? const <String, dynamic>{};
+      final exp = (codeData['expiresAt'] as Timestamp?)?.toDate();
+      if (exp != null && DateTime.now().isAfter(exp)) {
+        _setError('This invite has expired. Ask for a new code.');
+        _setLoading(false);
+        return null;
+      }
+
+      final linkId = codeData['linkId'] as String? ?? '';
+      if (linkId.isEmpty) {
+        _setError('Invite is invalid.');
+        _setLoading(false);
+        return null;
+      }
+
+      final linkDoc = await _db.collection('links').doc(linkId).get();
+      if (!linkDoc.exists) {
+        _setError('Invite no longer exists.');
+        _setLoading(false);
+        return null;
+      }
+
+      final link = FamilyLink.fromDoc(linkDoc);
+      if (link.parentUid == uid) {
+        _setError("You can't accept your own invite.");
+        _setLoading(false);
+        return null;
+      }
+      if (link.status != FamilyLinkStatus.pending || link.childUid != null) {
+        _setError('This invite has already been used or cancelled.');
+        _setLoading(false);
+        return null;
+      }
+      if (link.isExpired) {
+        _setError('This invite has expired. Ask for a new code.');
+        _setLoading(false);
+        return null;
+      }
+
+      _setLoading(false);
+      return link;
+    } catch (_) {
+      _setError('Could not verify invite code. Check your connection.');
+      _setLoading(false);
+      return null;
+    }
+  }
+
+  Future<bool> respondToInvite(FamilyLink link, {required bool allow}) async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) {
+      _setError('Sign in required.');
+      return false;
+    }
+    if (link.parentUid == uid) {
+      _setError("You can't accept your own invite.");
       return false;
     }
 
-    _isLoading = true;
+    _setLoading(true);
     _error = null;
-    notifyListeners();
-
     try {
-      final perms = FamilyPermissions(
-        allowTracking: allowTracking,
-        allowRemoteLimits: allowRemoteLimits,
-      );
-      final batch = _db.batch();
-
-      batch.update(_db.collection('invites').doc(invite.code), {
-        'used': true,
-        'usedBy': uid,
+      await _db.collection('links').doc(link.id).update({
+        'childUid': uid,
+        'status': allow ? 'active' : 'declined',
+        'acceptedAt': allow ? FieldValue.serverTimestamp() : null,
       });
 
-      batch.set(
-        _db
-            .collection('families')
-            .doc(invite.familyId)
-            .collection('members')
-            .doc(uid),
-        {
-          'role': 'child',
-          'displayName': _currentDisplayName(),
-          'joinedAt': FieldValue.serverTimestamp(),
-          'inviteCode': invite.code,
-          'permissions': perms.toMap(),
-        },
-      );
-
-      batch.set(
-        _db.collection('users').doc(uid),
-        {
-          'role': 'child',
-          'familyId': invite.familyId,
-        },
-        SetOptions(merge: true),
-      );
-
-      await batch.commit();
-      _familyId = invite.familyId;
-      _role = 'child';
-      _myPermissions = perms;
-      await _persistCache();
-      _startFamilyListeners(invite.familyId, uid);
-      if (allowTracking) {
-        await syncChildStatsIfAllowed();
+      if (link.inviteCode.isNotEmpty) {
+        try {
+          await _db.collection('inviteCodes').doc(link.inviteCode).delete();
+        } catch (_) {}
       }
+
+      if (allow) {
+        await _ensurePeriodicSyncScheduled(true);
+        await syncTodayForActiveLinks(forceLinkIds: [link.id]);
+      }
+
+      _setLoading(false);
       return true;
     } catch (_) {
-      _error = 'Could not join family. The invite may have expired or been used.';
+      _setError('Could not update invite response. Try again.');
+      _setLoading(false);
       return false;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
     }
   }
 
-  Future<bool> updateChildPermissions({
-    bool? allowTracking,
-    bool? allowRemoteLimits,
-  }) async {
-    final uid = _auth.currentUser?.uid;
-    final fid = _familyId;
-    if (uid == null || fid == null) return false;
+  // ── STEP 4: CHILD SWITCH & LEAVE ────────────────────────────────────────────
 
-    final next = _myPermissions.copyWith(
-      allowTracking: allowTracking,
-      allowRemoteLimits: allowRemoteLimits,
-    );
-
-    _isLoading = true;
+  Future<bool> toggleSharing(FamilyLink link, bool active) async {
     _error = null;
-    notifyListeners();
-
     try {
-      await _db
-          .collection('families')
-          .doc(fid)
-          .collection('members')
-          .doc(uid)
-          .update({'permissions': next.toMap()});
-      _myPermissions = next;
-      await _persistCache();
-      if (next.allowTracking) {
-        await syncChildStatsIfAllowed();
-      }
-      if (next.allowRemoteLimits) {
-        _startChildRemoteLimitsListener(fid, uid);
-      } else {
-        await _stopChildRemoteLimitsListener();
+      await _db.collection('links').doc(link.id).update({
+        'status': active ? 'active' : 'paused',
+      });
+      if (active) {
+        await syncTodayForActiveLinks(forceLinkIds: [link.id]);
       }
       return true;
     } catch (_) {
-      _error = 'Failed to update privacy settings.';
-      return false;
-    } finally {
-      _isLoading = false;
+      _setError('Could not update sharing status.');
       notifyListeners();
+      return false;
     }
   }
 
-  Future<bool> setChildLimit({
-    required String childUid,
-    required String packageName,
+  Future<bool> stopSharingAndLeave(FamilyLink link) async {
+    _setLoading(true);
+    _error = null;
+    try {
+      final linkRef = _db.collection('links').doc(link.id);
+      await linkRef.update({'status': 'ended'});
+
+      // Delete all usage, progress, limits, and settings docs of that link
+      for (final sub in ['usage', 'progress', 'limits', 'settings']) {
+        final snap = await linkRef.collection(sub).get();
+        if (snap.docs.isNotEmpty) {
+          final batch = _db.batch();
+          for (final doc in snap.docs) {
+            batch.delete(doc.reference);
+          }
+          await batch.commit();
+        }
+      }
+
+      _limitsByLink.remove(link.id);
+      _studyByLink.remove(link.id);
+      await _pushActiveLimitsToShield();
+      await _updatePersistentNotification();
+      _setLoading(false);
+      return true;
+    } catch (_) {
+      _setError('Could not stop sharing. Try again when online.');
+      _setLoading(false);
+      return false;
+    }
+  }
+
+  // ── STEP 5: COLLECT & UPLOAD (ONLY WHILE ACTIVE) ────────────────────────────
+
+  Future<void> syncTodayForActiveLinks({List<String>? forceLinkIds}) async {
+    final ids = forceLinkIds ?? activeChildLinks.map((l) => l.id).toList();
+    if (ids.isEmpty) return;
+
+    if (ShieldService.instance.isSupported) {
+      final hasUsage = await ShieldService.instance.hasUsageAccess();
+      if (_needsUsageAccess != !hasUsage) {
+        _needsUsageAccess = !hasUsage;
+        notifyListeners();
+      }
+    }
+
+    await uploadTodaySnapshotForLinks(db: _db, linkIds: ids);
+  }
+
+  static Future<void> uploadTodaySnapshotForLinks({
+    required FirebaseFirestore db,
+    required List<String> linkIds,
+  }) async {
+    if (linkIds.isEmpty) return;
+    final now = DateTime.now();
+    final dateKey = todayDateKey(now);
+
+    Map<String, dynamic> usageSummary = const {};
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final hasUsage = await ShieldService.instance.hasUsageAccess();
+        if (hasUsage) {
+          usageSummary = await ShieldService.instance.getUsageSummary(now);
+        }
+      } on MissingPluginException {
+        usageSummary = const {};
+      } catch (_) {
+        usageSummary = const {};
+      }
+    }
+
+    final habits = await HabitStorageService.loadHabits();
+    final streak = await HabitStorageService.recalculateStreak();
+    final bestStreak = await HabitStorageService.loadBestStreak();
+    final focus = await FocusStorage.loadToday();
+
+    final habitsDone = habits.where((h) => h.done).length;
+    final habitsTotal = habits.length;
+    final pct = habitsTotal == 0 ? 0 : ((habitsDone / habitsTotal) * 100).round();
+    final habitChecks =
+        habits.map((h) => {'name': h.name, 'done': h.done}).toList();
+
+    final cutoffKey =
+        todayDateKey(now.subtract(const Duration(days: _retentionDays)));
+
+    for (final linkId in linkIds) {
+      final linkRef = db.collection('links').doc(linkId);
+
+      if (usageSummary.isNotEmpty) {
+        await linkRef.collection('usage').doc(dateKey).set({
+          'totalScreenMinutes':
+              (usageSummary['totalScreenMinutes'] as num?)?.toInt() ?? 0,
+          'pickups': (usageSummary['pickups'] as num?)?.toInt() ?? 0,
+          'hourly': usageSummary['hourly'] ?? List.filled(24, 0),
+          'lateNightMinutes':
+              (usageSummary['lateNightMinutes'] as num?)?.toInt() ?? 0,
+          'categories': usageSummary['categories'] ??
+              {
+                'social': 0,
+                'video': 0,
+                'game': 0,
+                'audio': 0,
+                'productivity': 0,
+                'other': 0,
+              },
+          'apps': usageSummary['apps'] ?? const [],
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+
+      await linkRef.collection('progress').doc(dateKey).set({
+        'streak': streak,
+        'bestStreak': bestStreak,
+        'habitsDone': habitsDone,
+        'habitsTotal': habitsTotal,
+        'pct': pct,
+        'focusMins': focus.minutes,
+        'habits': habitChecks,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      // Prune usage and progress docs older than 30 days
+      await _pruneOldDocs(linkRef.collection('usage'), cutoffKey);
+      await _pruneOldDocs(linkRef.collection('progress'), cutoffKey);
+    }
+  }
+
+  static Future<void> _pruneOldDocs(
+    CollectionReference<Map<String, dynamic>> col,
+    String cutoffDateKey,
+  ) async {
+    try {
+      final oldSnap = await col
+          .where(FieldPath.documentId, isLessThan: cutoffDateKey)
+          .limit(30)
+          .get();
+      for (final doc in oldSnap.docs) {
+        await doc.reference.delete();
+      }
+    } catch (_) {}
+  }
+
+  // ── STEP 6: PARENT READ & LIMIT MANAGEMENT ──────────────────────────────────
+
+  Stream<FamilyLink?> watchLink(String linkId) {
+    return _db
+        .collection('links')
+        .doc(linkId)
+        .snapshots()
+        .map((doc) => doc.exists ? FamilyLink.fromDoc(doc) : null);
+  }
+
+  Stream<DailyUsage?> watchUsageForDate(String linkId, String dateKey) {
+    return _db
+        .collection('links')
+        .doc(linkId)
+        .collection('usage')
+        .doc(dateKey)
+        .snapshots()
+        .map((doc) => doc.exists ? DailyUsage.fromDoc(doc) : null);
+  }
+
+  Stream<List<DailyUsage>> watchUsageWindow(String linkId, {int days = 7}) {
+    final startKey =
+        todayDateKey(DateTime.now().subtract(Duration(days: days - 1)));
+    return _db
+        .collection('links')
+        .doc(linkId)
+        .collection('usage')
+        .where(FieldPath.documentId, isGreaterThanOrEqualTo: startKey)
+        .snapshots()
+        .map((snap) => snap.docs.map(DailyUsage.fromDoc).toList());
+  }
+
+  Stream<DailyProgress?> watchProgressForDate(String linkId, String dateKey) {
+    return _db
+        .collection('links')
+        .doc(linkId)
+        .collection('progress')
+        .doc(dateKey)
+        .snapshots()
+        .map((doc) => doc.exists ? DailyProgress.fromDoc(doc) : null);
+  }
+
+  Stream<List<DailyProgress>> watchProgressWindow(String linkId,
+      {int days = 7}) {
+    final startKey =
+        todayDateKey(DateTime.now().subtract(Duration(days: days - 1)));
+    return _db
+        .collection('links')
+        .doc(linkId)
+        .collection('progress')
+        .where(FieldPath.documentId, isGreaterThanOrEqualTo: startKey)
+        .snapshots()
+        .map((snap) => snap.docs.map(DailyProgress.fromDoc).toList());
+  }
+
+  Stream<List<ParentAppLimit>> watchLimits(String linkId) {
+    return _db
+        .collection('links')
+        .doc(linkId)
+        .collection('limits')
+        .snapshots()
+        .map((snap) => snap.docs.map(ParentAppLimit.fromDoc).toList());
+  }
+
+  Stream<StudySettings> watchStudySettings(String linkId) {
+    return _db
+        .collection('links')
+        .doc(linkId)
+        .collection('settings')
+        .doc('study')
+        .snapshots()
+        .map(StudySettings.fromDoc);
+  }
+
+  Future<bool> setChildAppLimit(
+    String linkId,
+    String packageName, {
     required int dailyMinutes,
     required int maxOpens,
     required bool blocked,
   }) async {
-    final fid = _familyId;
-    final pkg = packageName.trim();
-    if (fid == null || !isParent || pkg.isEmpty) return false;
-
     _error = null;
     try {
       await _db
-          .collection('families')
-          .doc(fid)
-          .collection('members')
-          .doc(childUid)
+          .collection('links')
+          .doc(linkId)
           .collection('limits')
-          .doc(pkg)
+          .doc(packageName)
           .set({
         'dailyMinutes': dailyMinutes,
         'maxOpens': maxOpens,
@@ -874,112 +1145,88 @@ class FamilyService extends ChangeNotifier {
       });
       return true;
     } catch (_) {
-      _error = 'Failed to save limit. Check permissions or connection.';
-      notifyListeners();
+      _setError('Could not save app limit. Link must be active.');
       return false;
     }
   }
 
-  Future<bool> deleteChildLimit({
-    required String childUid,
-    required String packageName,
-  }) async {
-    final fid = _familyId;
-    if (fid == null || !isParent) return false;
+  Future<bool> deleteChildAppLimit(String linkId, String packageName) async {
+    _error = null;
     try {
       await _db
-          .collection('families')
-          .doc(fid)
-          .collection('members')
-          .doc(childUid)
+          .collection('links')
+          .doc(linkId)
           .collection('limits')
           .doc(packageName)
           .delete();
       return true;
     } catch (_) {
-      _error = 'Failed to remove limit.';
-      notifyListeners();
+      _setError('Could not remove app limit.');
       return false;
     }
   }
 
-  Future<bool> leaveFamily() async {
-    final uid = _auth.currentUser?.uid;
-    final fid = _familyId;
-    if (uid == null || fid == null) return false;
-
-    _isLoading = true;
+  Future<bool> setStudySettings(String linkId, StudySettings settings) async {
     _error = null;
-    notifyListeners();
-
     try {
-      final batch = _db.batch();
-      batch.delete(
-        _db.collection('families').doc(fid).collection('members').doc(uid),
-      );
-      batch.set(
-        _db.collection('users').doc(uid),
-        {
-          'role': FieldValue.delete(),
-          'familyId': FieldValue.delete(),
-        },
-        SetOptions(merge: true),
-      );
-      await batch.commit();
-
-      _clearFamilySubscriptions();
-      _familyId = null;
-      _role = null;
-      _ownerUid = null;
-      _members = [];
-      _childStats.clear();
-      _childLimits.clear();
-      _latestInvite = null;
-      _myPermissions = const FamilyPermissions();
-      await _persistCache();
-      await _stopChildRemoteLimitsListener();
+      await _db
+          .collection('links')
+          .doc(linkId)
+          .collection('settings')
+          .doc('study')
+          .set(settings.toMap());
       return true;
     } catch (_) {
-      _error = 'Could not leave family. Try again when online.';
+      _setError('Could not save study hours. Link must be active.');
       return false;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
     }
   }
 
-  void _clearFamilySubscriptions() {
-    _familySub?.cancel();
-    _familySub = null;
-    _myMemberSub?.cancel();
-    _myMemberSub = null;
-    _membersSub?.cancel();
-    _membersSub = null;
-    _myLimitsSub?.cancel();
-    _myLimitsSub = null;
-    for (final sub in _childStatsSubs.values) {
-      sub.cancel();
+  void _clearLinkSubscriptions() {
+    _parentLinksSub?.cancel();
+    _parentLinksSub = null;
+    _childLinksSub?.cancel();
+    _childLinksSub = null;
+    for (final s in _childLimitSubs.values) {
+      s.cancel();
     }
-    _childStatsSubs.clear();
-    for (final sub in _childLimitsSubs.values) {
-      sub.cancel();
+    _childLimitSubs.clear();
+    for (final s in _childStudySubs.values) {
+      s.cancel();
     }
-    _childLimitsSubs.clear();
+    _childStudySubs.clear();
+    _limitsByLink.clear();
+    _studyByLink.clear();
   }
 
-  void _resetLocalAndSubscriptions() {
-    _userSub?.cancel();
-    _userSub = null;
-    _clearFamilySubscriptions();
-    _familyId = null;
-    _role = null;
-    _ownerUid = null;
-    _members = [];
-    _childStats.clear();
-    _childLimits.clear();
-    _latestInvite = null;
-    _myPermissions = const FamilyPermissions();
+  void _resetState() {
+    _clearLinkSubscriptions();
+    _parentLinks = [];
+    _childLinks = [];
+    _needsUsageAccess = false;
+    _isLoading = false;
     _error = null;
+    _pushActiveLimitsToShield();
+    _updatePersistentNotification();
+    _ensurePeriodicSyncScheduled(false);
     notifyListeners();
+  }
+
+  void _setLoading(bool v) {
+    _isLoading = v;
+    notifyListeners();
+  }
+
+  void _setError(String msg) {
+    _error = msg;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _authSub?.cancel();
+    _clearLinkSubscriptions();
+    super.dispose();
   }
 }

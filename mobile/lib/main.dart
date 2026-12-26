@@ -9,6 +9,7 @@ import 'services/theme_service.dart';
 import 'services/shield_service.dart';
 import 'services/family_service.dart';
 import 'services/notification_service.dart';
+import 'services/rivals_service.dart';
 import 'services/sync_service.dart';
 import 'screens/landing_screen.dart';
 import 'screens/main_shell.dart';
@@ -26,6 +27,7 @@ void main() async {
   await SyncService.init();
   await ShieldService.instance.init();
   await FamilyService.instance.init();
+  await RivalsService.instance.init();
   await NotificationService.instance.init();
   runApp(const PeakMomentumApp());
 }

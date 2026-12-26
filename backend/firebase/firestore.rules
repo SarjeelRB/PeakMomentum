@@ -9,28 +9,45 @@ service cloud.firestore {
     // Collection: users/{uid}/{document=**}
     //   Owner-only private user data.
     //
-    // Collection: families/{fid}
-    //   - ownerUid: string (required, immutable, == creator auth.uid)
-    //   - name: string (optional, 1..100 chars)
+    // Subcollection: users/{uid}/friends/{friendUid}
+    //   Owner-only friends list (covered by users/{uid}/{document=**}):
+    //   - username: string (3..20 chars, lowercase alphanumeric/underscore)
+    //   - addedAt: timestamp
     //
-    // Subcollection: families/{fid}/members/{mid}
-    //   - role: string (required, immutable, 'parent' | 'child')
-    //   - displayName: string (optional, 1..100 chars, member-editable)
-    //   - permissions: map (optional, member-editable: allowTracking, allowRemoteLimits)
-    //   - inviteCode: string (required when role == 'child' on create, 1..64 chars)
+    // Collection: publicProfiles/{uid}
+    //   Opt-in public leaderboard profile (no email, no real name):
+    //   - username: string (required, ^[a-z0-9_]{3,20}$)
+    //   - level: int (required, 1..100)
+    //   - streak: int (required, 0..100000)
+    //   - weeklyPoints: int (required, 0..1000000)
+    //   - weekId: string (required, 6..16 chars)
+    //   - tier: string (required, 'Bronze' | 'Silver' | 'Gold' | 'Platinum')
+    //   - updatedAt: timestamp (required)
     //
-    // Subcollection: families/{fid}/members/{childUid}/stats/{date}
-    //   - Child-written daily usage statistics; readable by child or parent if allowTracking == true.
+    // Collection: usernames/{name}
+    //   Unique username claim registry (name matches ^[a-z0-9_]{3,20}$):
+    //   - uid: string (required, immutable, == creator auth.uid)
     //
-    // Subcollection: families/{fid}/members/{childUid}/limits/{packageName}
-    //   - Parent-written app limits when allowRemoteLimits == true; readable by child or parent.
+    // Collection: links/{linkId}
+    //   - parentUid: string (required, immutable, == creator auth.uid)
+    //   - parentName: string (required, immutable, 1..100 chars)
+    //   - childUid: string | null (null on create, immutable once accepted, != parentUid)
+    //   - childName: string (required, 0..100 chars, parent-editable)
+    //   - status: string (required, 'pending' | 'active' | 'paused' | 'declined' | 'ended')
+    //   - inviteCode: string (required, immutable, 1..64 chars)
+    //   - expiresAt: timestamp (required, immutable)
+    //   - acceptedAt: timestamp | null (null on create, child-editable)
+    //   - createdAt: timestamp (required, immutable)
     //
-    // Collection: invites/{code}
-    //   - familyId: string (required, immutable, 1..128 chars)
-    //   - createdBy: string (required, immutable, == creator auth.uid)
-    //   - used: bool (required, false on create, true on redeem)
-    //   - usedBy: string (set on redeem to auth.uid)
-    //   - expiresAt: timestamp (required, immutable, > request.time)
+    // Subcollections under links/{linkId}:
+    //   - usage/{date}: child-written daily usage (when active), readable by child or active parent; deletable by child
+    //   - progress/{date}: child-written daily progress (when active), readable by child or active parent; deletable by child
+    //   - limits/{pkg}: parent-written app limits (when active), readable by parent or child; deletable by active parent or ended child
+    //   - settings/{settingId}: parent-written settings (when active), readable by parent or child; deletable by active parent or ended child
+    //
+    // Collection: inviteCodes/{code}
+    //   - linkId: string (required, 1..128 chars)
+    //   - expiresAt: timestamp (required)
     //
     // ===============================================================
 
@@ -42,77 +59,138 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isFamilyMember(fid) {
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function linkExists(linkId) {
+      return exists(/databases/$(database)/documents/links/$(linkId));
+    }
+
+    function getLink(linkId) {
+      return get(/databases/$(database)/documents/links/$(linkId));
+    }
+
+    function isLinkParent(linkId) {
       return isSignedIn() &&
-        exists(/databases/$(database)/documents/families/$(fid)/members/$(request.auth.uid));
+        linkExists(linkId) &&
+        getLink(linkId).data.parentUid == request.auth.uid;
     }
 
-    function isFamilyParent(fid) {
-      return isFamilyMember(fid) &&
-        get(/databases/$(database)/documents/families/$(fid)/members/$(request.auth.uid)).data.role == 'parent';
+    function isLinkChild(linkId) {
+      return isSignedIn() &&
+        linkExists(linkId) &&
+        getLink(linkId).data.childUid == request.auth.uid;
     }
 
-    function childMember(fid, childUid) {
-      return get(/databases/$(database)/documents/families/$(fid)/members/$(childUid));
+    function isLinkActive(linkId) {
+      return linkExists(linkId) &&
+        getLink(linkId).data.status == 'active';
     }
 
-    function childMemberExists(fid, childUid) {
-      return exists(/databases/$(database)/documents/families/$(fid)/members/$(childUid));
+    function isLinkEnded(linkId) {
+      return linkExists(linkId) &&
+        getLink(linkId).data.status == 'ended';
     }
 
-    function childAllowsTracking(fid, childUid) {
-      return childMemberExists(fid, childUid) &&
-        'permissions' in childMember(fid, childUid).data &&
-        childMember(fid, childUid).data.permissions is map &&
-        childMember(fid, childUid).data.permissions.get('allowTracking', false) == true;
+    function isValidLinkData(data) {
+      let allowedKeys = [
+        'parentUid', 'parentName', 'childUid', 'childName',
+        'status', 'inviteCode', 'expiresAt', 'acceptedAt', 'createdAt'
+      ];
+      return data.keys().hasOnly(allowedKeys) &&
+        data.keys().hasAll(allowedKeys) &&
+        data.parentUid is string &&
+        data.parentUid.size() > 0 &&
+        data.parentUid.size() <= 128 &&
+        data.parentName is string &&
+        data.parentName.size() > 0 &&
+        data.parentName.size() <= 100 &&
+        (data.childUid == null || (
+          data.childUid is string &&
+          data.childUid.size() > 0 &&
+          data.childUid.size() <= 128 &&
+          data.childUid != data.parentUid
+        )) &&
+        data.childName is string &&
+        data.childName.size() <= 100 &&
+        data.status is string &&
+        data.status in ['pending', 'active', 'paused', 'declined', 'ended'] &&
+        data.inviteCode is string &&
+        data.inviteCode.size() > 0 &&
+        data.inviteCode.size() <= 64 &&
+        data.expiresAt is timestamp &&
+        (data.acceptedAt == null || data.acceptedAt is timestamp) &&
+        data.createdAt is timestamp;
     }
 
-    function childAllowsRemoteLimits(fid, childUid) {
-      return childMemberExists(fid, childUid) &&
-        'permissions' in childMember(fid, childUid).data &&
-        childMember(fid, childUid).data.permissions is map &&
-        childMember(fid, childUid).data.permissions.get('allowRemoteLimits', false) == true;
+    function isValidChildLinkUpdate() {
+      let prevStatus = resource.data.status;
+      let nextStatus = request.resource.data.status;
+      let validIdentity = (
+        resource.data.childUid == null &&
+        prevStatus == 'pending' &&
+        request.resource.data.childUid == request.auth.uid &&
+        request.auth.uid != resource.data.parentUid
+      ) || (
+        resource.data.childUid == request.auth.uid &&
+        request.resource.data.childUid == resource.data.childUid
+      );
+      let validTransition = (prevStatus == 'pending' && nextStatus in ['active', 'declined']) ||
+        (prevStatus == 'active' && nextStatus == 'paused') ||
+        (prevStatus == 'paused' && nextStatus == 'active') ||
+        (nextStatus == 'ended');
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['childUid', 'status', 'acceptedAt']) &&
+        validIdentity &&
+        validTransition;
     }
 
-    function isValidOptionalDisplayName(data) {
-      return !('displayName' in data) ||
-        (data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 100);
+    function isValidParentLinkUpdate() {
+      return resource.data.parentUid == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['childName', 'status']) &&
+        (request.resource.data.status == resource.data.status || request.resource.data.status == 'ended');
     }
 
-    function isValidOptionalPermissions(data) {
-      return !('permissions' in data) ||
-        (data.permissions is map &&
-         data.permissions.keys().size() <= 10 &&
-         (!('allowTracking' in data.permissions) || data.permissions.allowTracking is bool) &&
-         (!('allowRemoteLimits' in data.permissions) || data.permissions.allowRemoteLimits is bool));
-    }
-
-    function isValidFamilyData(data) {
-      return data.keys().size() <= 20 &&
-        data.ownerUid is string &&
-        data.ownerUid.size() > 0 &&
-        data.ownerUid.size() <= 128 &&
-        (!('name' in data) || (data.name is string && data.name.size() > 0 && data.name.size() <= 100));
-    }
-
-    function isValidMemberData(data) {
-      return data.keys().size() <= 20 &&
-        data.role in ['parent', 'child'] &&
-        isValidOptionalDisplayName(data) &&
-        isValidOptionalPermissions(data);
-    }
-
-    function isValidInviteCreate(data, code) {
+    function isValidInviteCodeData(data, code) {
       return code.size() > 0 &&
         code.size() <= 64 &&
-        data.keys().size() <= 20 &&
-        data.familyId is string &&
-        data.familyId.size() > 0 &&
-        data.familyId.size() <= 128 &&
-        data.createdBy == request.auth.uid &&
-        data.used == false &&
-        data.expiresAt is timestamp &&
-        data.expiresAt > request.time;
+        data.keys().hasOnly(['linkId', 'expiresAt']) &&
+        data.keys().hasAll(['linkId', 'expiresAt']) &&
+        data.linkId is string &&
+        data.linkId.size() > 0 &&
+        data.linkId.size() <= 128 &&
+        data.expiresAt is timestamp;
+    }
+
+    function isValidPublicProfile(data) {
+      let allowedKeys = ['username', 'level', 'streak', 'weeklyPoints', 'weekId', 'tier', 'updatedAt'];
+      return data.keys().hasOnly(allowedKeys) &&
+        data.keys().hasAll(allowedKeys) &&
+        data.username is string &&
+        data.username.matches('^[a-z0-9_]{3,20}$') &&
+        data.level is int &&
+        data.level >= 1 &&
+        data.level <= 100 &&
+        data.streak is int &&
+        data.streak >= 0 &&
+        data.streak <= 100000 &&
+        data.weeklyPoints is int &&
+        data.weeklyPoints >= 0 &&
+        data.weeklyPoints <= 1000000 &&
+        data.weekId is string &&
+        data.weekId.size() >= 6 &&
+        data.weekId.size() <= 16 &&
+        data.tier is string &&
+        data.tier in ['Bronze', 'Silver', 'Gold', 'Platinum'] &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUsernameCreate(data, name) {
+      return name.matches('^[a-z0-9_]{3,20}$') &&
+        data.keys().hasOnly(['uid']) &&
+        data.keys().hasAll(['uid']) &&
+        data.uid is string &&
+        data.uid == request.auth.uid;
     }
 
     // ===============================================================
@@ -127,90 +205,108 @@ service cloud.firestore {
     // Family Link Rules
     // ===============================================================
 
-    match /families/{fid} {
-      allow read: if isFamilyMember(fid);
+    match /links/{linkId} {
+      allow get: if isSignedIn() && (
+        resource.data.parentUid == request.auth.uid ||
+        resource.data.childUid == request.auth.uid ||
+        (resource.data.status == 'pending' && resource.data.childUid == null)
+      );
+      allow list: if isSignedIn() && (
+        resource.data.parentUid == request.auth.uid ||
+        resource.data.childUid == request.auth.uid
+      );
       allow create: if isSignedIn() &&
-        request.resource.data.ownerUid == request.auth.uid &&
-        isValidFamilyData(request.resource.data);
+        isValidLinkData(request.resource.data) &&
+        request.resource.data.parentUid == request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.childUid == null &&
+        request.resource.data.acceptedAt == null;
       allow update: if isSignedIn() &&
-        resource.data.ownerUid == request.auth.uid &&
-        request.resource.data.ownerUid == resource.data.ownerUid &&
-        isValidFamilyData(request.resource.data);
-      allow delete: if isSignedIn() &&
-        resource.data.ownerUid == request.auth.uid;
+        isValidLinkData(request.resource.data) &&
+        areImmutableFieldsUnchanged(['parentUid', 'parentName', 'inviteCode', 'expiresAt', 'createdAt']) &&
+        (isValidChildLinkUpdate() || isValidParentLinkUpdate());
+      allow delete: if false;
 
-      match /members/{mid} {
-        allow read: if isFamilyMember(fid);
-
-        allow create: if isSignedIn() &&
-          mid == request.auth.uid &&
-          isValidMemberData(request.resource.data) && (
-            (
-              request.resource.data.role == 'parent' &&
-              exists(/databases/$(database)/documents/families/$(fid)) &&
-              get(/databases/$(database)/documents/families/$(fid)).data.ownerUid == request.auth.uid
-            ) ||
-            (
-              request.resource.data.role == 'child' &&
-              request.resource.data.inviteCode is string &&
-              request.resource.data.inviteCode.size() > 0 &&
-              request.resource.data.inviteCode.size() <= 64 &&
-              exists(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)) &&
-              get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.familyId == fid &&
-              get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.used == false &&
-              get(/databases/$(database)/documents/invites/$(request.resource.data.inviteCode)).data.expiresAt > request.time
-            )
-          );
-
-        allow update: if isSignedIn() &&
-          mid == request.auth.uid &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permissions', 'displayName']) &&
-          isValidMemberData(request.resource.data);
-
-        allow delete: if isSignedIn() &&
-          (mid == request.auth.uid || isFamilyParent(fid));
+      match /usage/{date} {
+        allow read: if isLinkChild(linkId) || (isLinkParent(linkId) && isLinkActive(linkId));
+        allow create, update: if isLinkChild(linkId) &&
+          isLinkActive(linkId) &&
+          date.size() > 0 &&
+          date.size() <= 32 &&
+          request.resource.data.keys().size() <= 50;
+        allow delete: if isLinkChild(linkId);
       }
 
-      match /members/{childUid}/stats/{date} {
-        allow read: if isSignedIn() && (
-          childUid == request.auth.uid ||
-          (isFamilyParent(fid) && childAllowsTracking(fid, childUid))
-        );
-        allow create, update: if isSignedIn() &&
-          childUid == request.auth.uid &&
-          isFamilyMember(fid) &&
-          request.resource.data.keys().size() <= 30;
-        allow delete: if isSignedIn() &&
-          childUid == request.auth.uid &&
-          isFamilyMember(fid);
+      match /progress/{date} {
+        allow read: if isLinkChild(linkId) || (isLinkParent(linkId) && isLinkActive(linkId));
+        allow create, update: if isLinkChild(linkId) &&
+          isLinkActive(linkId) &&
+          date.size() > 0 &&
+          date.size() <= 32 &&
+          request.resource.data.keys().size() <= 50;
+        allow delete: if isLinkChild(linkId);
       }
 
-      match /members/{childUid}/limits/{packageName} {
-        allow read: if isSignedIn() && (
-          childUid == request.auth.uid ||
-          isFamilyParent(fid)
-        );
-        allow create, update: if isFamilyParent(fid) &&
-          childAllowsRemoteLimits(fid, childUid) &&
+      match /limits/{pkg} {
+        allow read: if isLinkParent(linkId) || isLinkChild(linkId);
+        allow create, update: if isLinkParent(linkId) &&
+          isLinkActive(linkId) &&
+          pkg.size() > 0 &&
+          pkg.size() <= 200 &&
           request.resource.data.keys().size() <= 20;
-        allow delete: if isFamilyParent(fid) &&
-          childAllowsRemoteLimits(fid, childUid);
+        allow delete: if (isLinkParent(linkId) && isLinkActive(linkId)) ||
+          (isLinkChild(linkId) && isLinkEnded(linkId));
+      }
+
+      match /settings/{settingId} {
+        allow read: if isLinkParent(linkId) || isLinkChild(linkId);
+        allow create, update: if isLinkParent(linkId) &&
+          isLinkActive(linkId) &&
+          settingId.size() > 0 &&
+          settingId.size() <= 64 &&
+          request.resource.data.keys().size() <= 30;
+        allow delete: if (isLinkParent(linkId) && isLinkActive(linkId)) ||
+          (isLinkChild(linkId) && isLinkEnded(linkId));
       }
     }
 
-    match /invites/{code} {
+    match /inviteCodes/{code} {
       allow get: if isSignedIn();
       allow list: if false;
       allow create: if isSignedIn() &&
-        isValidInviteCreate(request.resource.data, code) &&
-        isFamilyParent(request.resource.data.familyId);
-      allow update: if isSignedIn() &&
-        resource.data.used == false &&
-        resource.data.expiresAt > request.time &&
-        request.resource.data.used == true &&
-        request.resource.data.usedBy == request.auth.uid &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'usedBy']);
-      allow delete: if false;
+        isValidInviteCodeData(request.resource.data, code) &&
+        isLinkParent(request.resource.data.linkId);
+      allow update: if false;
+      allow delete: if isSignedIn() &&
+        linkExists(resource.data.linkId) && (
+          getLink(resource.data.linkId).data.parentUid == request.auth.uid ||
+          getLink(resource.data.linkId).data.childUid == request.auth.uid
+        );
+    }
+
+    // ===============================================================
+    // Public Profiles & Usernames (Opt-In Leaderboard / Friends)
+    // ===============================================================
+
+    match /publicProfiles/{uid} {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create, update: if isSignedIn() &&
+        request.auth.uid == uid &&
+        isValidPublicProfile(request.resource.data);
+      allow delete: if isSignedIn() &&
+        request.auth.uid == uid;
+    }
+
+    match /usernames/{name} {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        !exists(/databases/$(database)/documents/usernames/$(name)) &&
+        isValidUsernameCreate(request.resource.data, name);
+      allow update: if false;
+      allow delete: if isSignedIn() &&
+        resource.data.uid == request.auth.uid;
     }
 
     // ===============================================================

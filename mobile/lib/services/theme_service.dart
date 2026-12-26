@@ -9,12 +9,16 @@ class ThemeService extends ChangeNotifier {
   ThemeService._();
 
   AppTheme _currentTheme = AppTheme.dark;
+  bool _animationsEnabled = true;
+
   AppTheme get current => _currentTheme;
+  bool get animationsEnabled => _animationsEnabled;
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     final savedId = prefs.getString('pm-theme') ?? 'dark';
     _currentTheme = AppTheme.fromId(savedId);
+    _animationsEnabled = prefs.getBool('pm_animations') ?? true;
     notifyListeners();
   }
 
@@ -23,5 +27,12 @@ class ThemeService extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('pm-theme', id);
+  }
+
+  Future<void> setAnimationsEnabled(bool enabled) async {
+    _animationsEnabled = enabled;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('pm_animations', enabled);
   }
 }

@@ -2,8 +2,11 @@ package com.sarjeel.peakmomentum
 
 import android.Manifest
 import android.app.AppOpsManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -26,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.util.Calendar
 
 class MainActivity : FlutterActivity() {
 
@@ -78,6 +82,31 @@ class MainActivity : FlutterActivity() {
                         val limits = call.arguments as? Map<String, Map<String, Any?>> ?: emptyMap()
                         Prefs.setLimits(this, limits)
                         result.success(true)
+                    }
+                    "setParentLimitSources" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val sources = call.arguments as? Map<String, String> ?: emptyMap()
+                        Prefs.setParentSources(this, sources)
+                        result.success(true)
+                    }
+                    "setStudySchedules" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val schedules = call.arguments as? List<Map<String, Any?>> ?: emptyList()
+                        Prefs.setStudySchedules(this, schedules)
+                        result.success(true)
+                    }
+                    "getUsageSummary" -> {
+                        val dateMillis = when (val arg = call.arguments) {
+                            is Number -> arg.toLong()
+                            is Map<*, *> -> (arg["dateMillis"] as? Number)?.toLong() ?: System.currentTimeMillis()
+                            else -> System.currentTimeMillis()
+                        }
+                        CoroutineScope(Dispatchers.IO).launch {
+                            val summary = computeUsageSummary(dateMillis)
+                            withContext(Dispatchers.Main) {
+                                result.success(summary)
+                            }
+                        }
                     }
                     "startShield" -> {
                         Prefs.setShieldActive(this, true)
@@ -266,6 +295,265 @@ class MainActivity : FlutterActivity() {
             Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
         } catch (_: Exception) {
             ""
+        }
+    }
+
+    private fun computeUsageSummary(dateMillis: Long): Map<String, Any> {
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = dateMillis
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val dayStart = cal.timeInMillis
+        val now = System.currentTimeMillis()
+        val dayEnd = minOf(dayStart + 24L * 60L * 60L * 1000L, now)
+
+        val emptyHourly = List(24) { 0 }
+        val emptyCats = mapOf(
+            "social" to 0,
+            "video" to 0,
+            "game" to 0,
+            "audio" to 0,
+            "productivity" to 0,
+            "other" to 0
+        )
+
+        if (!hasUsageAccess() || dayEnd <= dayStart) {
+            return mapOf(
+                "totalScreenMinutes" to 0,
+                "pickups" to 0,
+                "hourly" to emptyHourly,
+                "lateNightMinutes" to 0,
+                "categories" to emptyCats,
+                "apps" to emptyList<Map<String, Any>>()
+            )
+        }
+
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+            ?: return mapOf(
+                "totalScreenMinutes" to 0,
+                "pickups" to 0,
+                "hourly" to emptyHourly,
+                "lateNightMinutes" to 0,
+                "categories" to emptyCats,
+                "apps" to emptyList<Map<String, Any>>()
+            )
+
+        val launcherPkgs = resolveLauncherPackages()
+        fun isIgnored(pkg: String?): Boolean {
+            if (pkg.isNullOrEmpty()) return true
+            if (pkg == packageName || pkg == "com.android.systemui") return true
+            return launcherPkgs.contains(pkg)
+        }
+
+        val resumeType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            UsageEvents.Event.ACTIVITY_RESUMED
+        } else {
+            @Suppress("DEPRECATION")
+            UsageEvents.Event.MOVE_TO_FOREGROUND
+        }
+        val pauseType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            UsageEvents.Event.ACTIVITY_PAUSED
+        } else {
+            @Suppress("DEPRECATION")
+            UsageEvents.Event.MOVE_TO_BACKGROUND
+        }
+        val screenInteractiveType = 15 // UsageEvents.Event.SCREEN_INTERACTIVE (API 28+)
+        val keyguardHiddenType = 18 // UsageEvents.Event.KEYGUARD_HIDDEN (API 28+)
+
+        val pkgMs = mutableMapOf<String, Long>()
+        val pkgOpens = mutableMapOf<String, Int>()
+        val lastPausedTime = mutableMapOf<String, Long>()
+        val hourlyMs = LongArray(24)
+        var lateNightMs = 0L
+        var interactiveCount = 0
+        var unlockCount = 0
+        var lastInteractiveTs = 0L
+        var lastUnlockTs = 0L
+
+        var activePkg: String? = null
+        var activeStart = 0L
+
+        val hourCal = Calendar.getInstance()
+        fun addInterval(pkg: String, rawStart: Long, rawEnd: Long) {
+            val s = maxOf(rawStart, dayStart)
+            val e = minOf(rawEnd, dayEnd)
+            if (e <= s) return
+            pkgMs[pkg] = (pkgMs[pkg] ?: 0L) + (e - s)
+
+            var cursor = s
+            while (cursor < e) {
+                hourCal.timeInMillis = cursor
+                val hour = hourCal.get(Calendar.HOUR_OF_DAY)
+                hourCal.set(Calendar.MINUTE, 0)
+                hourCal.set(Calendar.SECOND, 0)
+                hourCal.set(Calendar.MILLISECOND, 0)
+                hourCal.add(Calendar.HOUR_OF_DAY, 1)
+                val nextHourStart = minOf(hourCal.timeInMillis, e)
+                val slice = nextHourStart - cursor
+                if (slice > 0 && hour in 0..23) {
+                    hourlyMs[hour] += slice
+                    if (hour in 0..4) {
+                        lateNightMs += slice
+                    }
+                }
+                cursor = nextHourStart
+            }
+        }
+
+        val events = usm.queryEvents(dayStart, dayEnd)
+        val event = UsageEvents.Event()
+        while (events != null && events.hasNextEvent()) {
+            events.getNextEvent(event)
+            val ts = event.timeStamp
+            when (event.eventType) {
+                screenInteractiveType -> {
+                    if (ts >= dayStart && ts - lastInteractiveTs >= 3000L) {
+                        interactiveCount++
+                        lastInteractiveTs = ts
+                    }
+                }
+                keyguardHiddenType -> {
+                    if (ts >= dayStart && ts - lastUnlockTs >= 3000L) {
+                        unlockCount++
+                        lastUnlockTs = ts
+                    }
+                }
+                resumeType -> {
+                    val pkg = event.packageName
+                    if (isIgnored(pkg)) {
+                        if (activePkg != null) {
+                            addInterval(activePkg!!, activeStart, ts)
+                            lastPausedTime[activePkg!!] = ts
+                            activePkg = null
+                        }
+                    } else {
+                        if (activePkg != null && activePkg != pkg) {
+                            addInterval(activePkg!!, activeStart, ts)
+                            lastPausedTime[activePkg!!] = ts
+                        }
+                        if (activePkg != pkg) {
+                            val lastPaused = lastPausedTime[pkg] ?: 0L
+                            if (lastPaused == 0L || (ts - lastPaused) >= 30_000L) {
+                                pkgOpens[pkg] = (pkgOpens[pkg] ?: 0) + 1
+                            }
+                            activePkg = pkg
+                            activeStart = maxOf(ts, dayStart)
+                        }
+                    }
+                }
+                pauseType -> {
+                    val pkg = event.packageName
+                    if (pkg != null && activePkg == pkg) {
+                        addInterval(pkg, activeStart, ts)
+                        lastPausedTime[pkg] = ts
+                        activePkg = null
+                    }
+                }
+            }
+        }
+
+        if (activePkg != null) {
+            addInterval(activePkg!!, activeStart, dayEnd)
+        }
+
+        val catMs = mutableMapOf(
+            "social" to 0L,
+            "video" to 0L,
+            "game" to 0L,
+            "audio" to 0L,
+            "productivity" to 0L,
+            "other" to 0L
+        )
+        val appEntries = mutableListOf<Map<String, Any>>()
+        var totalMs = 0L
+
+        for ((pkg, ms) in pkgMs) {
+            totalMs += ms
+            val cat = resolveAppCategory(pkg)
+            catMs[cat] = (catMs[cat] ?: 0L) + ms
+            val mins = (ms / 60_000L).toInt()
+            val opens = pkgOpens[pkg] ?: 0
+            if (mins > 0 || opens > 0) {
+                appEntries.add(
+                    mapOf(
+                        "package" to pkg,
+                        "label" to resolveAppLabel(pkg),
+                        "minutes" to mins,
+                        "opens" to opens,
+                        "category" to cat,
+                        "_ms" to ms
+                    )
+                )
+            }
+        }
+
+        val topApps = appEntries
+            .sortedByDescending { (it["_ms"] as? Long) ?: 0L }
+            .take(15)
+            .map { entry ->
+                mapOf(
+                    "package" to entry["package"]!!,
+                    "label" to entry["label"]!!,
+                    "minutes" to entry["minutes"]!!,
+                    "opens" to entry["opens"]!!,
+                    "category" to entry["category"]!!
+                )
+            }
+
+        val pickups = if (unlockCount > 0) unlockCount else interactiveCount
+        val hourlyMins = hourlyMs.map { (it / 60_000L).toInt() }
+        val categories = catMs.mapValues { (_, v) -> (v / 60_000L).toInt() }
+
+        return mapOf(
+            "totalScreenMinutes" to (totalMs / 60_000L).toInt(),
+            "pickups" to pickups,
+            "hourly" to hourlyMins,
+            "lateNightMinutes" to (lateNightMs / 60_000L).toInt(),
+            "categories" to categories,
+            "apps" to topApps
+        )
+    }
+
+    private fun resolveLauncherPackages(): Set<String> {
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.queryIntentActivities(
+                homeIntent,
+                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.queryIntentActivities(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        }
+        return list.mapNotNull { it.activityInfo?.packageName }.toSet()
+    }
+
+    private fun resolveAppLabel(pkg: String): String {
+        return try {
+            val info = packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(info).toString()
+        } catch (_: Exception) {
+            pkg
+        }
+    }
+
+    private fun resolveAppCategory(pkg: String): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return "other"
+        return try {
+            val info = packageManager.getApplicationInfo(pkg, 0)
+            when (info.category) {
+                ApplicationInfo.CATEGORY_SOCIAL -> "social"
+                ApplicationInfo.CATEGORY_VIDEO -> "video"
+                ApplicationInfo.CATEGORY_GAME -> "game"
+                ApplicationInfo.CATEGORY_AUDIO -> "audio"
+                ApplicationInfo.CATEGORY_PRODUCTIVITY -> "productivity"
+                else -> "other"
+            }
+        } catch (_: Exception) {
+            "other"
         }
     }
 }

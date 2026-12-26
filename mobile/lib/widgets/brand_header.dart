@@ -80,7 +80,7 @@ class BrandHeaderTitle extends StatelessWidget {
               child: Text(
                 'PeakMomentum',
                 overflow: TextOverflow.ellipsis,
-                style: theme.title,
+                style: theme.title.copyWith(color: const Color(0xFFFF8F6B)),
               ),
             ),
           ],

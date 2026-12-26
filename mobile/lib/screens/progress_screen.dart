@@ -4,6 +4,7 @@ import '../services/habit_storage_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/app_states.dart';
 import '../widgets/brand_header.dart';
+import '../widgets/nav_visibility.dart';
 import 'settings_screen.dart';
 import 'weekly_report_screen.dart';
 
@@ -105,7 +106,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
           ),
           body: _isLoading
               ? const AppLoadingState(label: 'Loading progress...')
-              : RefreshIndicator(
+              : CollapsingNavScrollListener(
+                  child: RefreshIndicator(
                   color: theme.accent,
                   backgroundColor: theme.surface,
                   onRefresh: _loadData,
@@ -124,9 +126,11 @@ class _ProgressScreenState extends State<ProgressScreen> {
                         )
                       : ListView(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.pagePadding,
-                            vertical: 8,
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.pagePadding,
+                            8,
+                            AppSpacing.pagePadding,
+                            104,
                           ),
                           children: [
                             Text('Progress overview', style: theme.overline),
@@ -457,6 +461,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                             const SizedBox(height: 32),
                           ],
                         ),
+                ),
                 ),
         );
       },

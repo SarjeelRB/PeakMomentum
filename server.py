@@ -13,7 +13,6 @@ PORT = 8080
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(ROOT_DIR, "backend")
 DATA_FILE = os.path.join(DATA_DIR, "habits.json")
-FAMILY_FILE = os.path.join(DATA_DIR, "family.json")
 FLUTTER_WEB_DIR = os.path.join(ROOT_DIR, "mobile", "build", "web")
 
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -28,23 +27,6 @@ COACH_SYSTEM_INSTRUCTION = (
 _COACH_RATE_LOCK = threading.Lock()
 _COACH_RATE_LOG = {}
 _COACH_MAX_PER_HOUR = 30
-
-
-def _load_family():
-    if os.path.exists(FAMILY_FILE):
-        try:
-            with open(FAMILY_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                if isinstance(data, dict):
-                    return data
-        except Exception:
-            pass
-    return {}
-
-
-def _save_family(data):
-    with open(FAMILY_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
 
 
 class PeakMomentumHandler(http.server.SimpleHTTPRequestHandler):
@@ -120,22 +102,6 @@ class PeakMomentumHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(200, {"configured": configured})
             return
 
-        if parsed.path == "/api/family":
-            code = parse_qs(parsed.query).get("code", [""])[0].upper().strip()
-            family = _load_family()
-            if code and code in family:
-                self._send_json(200, family[code])
-            else:
-                self._send_json(200, {"found": False, "error": "Family code not found"})
-            return
-
-        if parsed.path == "/api/family/encourage":
-            code = parse_qs(parsed.query).get("code", [""])[0].upper().strip()
-            family = _load_family()
-            msgs = family.get(code, {}).get("messages", []) if code else []
-            self._send_json(200, msgs)
-            return
-
         return super().do_GET()
 
     def do_POST(self):
@@ -148,67 +114,6 @@ class PeakMomentumHandler(http.server.SimpleHTTPRequestHandler):
                 with open(DATA_FILE, "wb") as f:
                     f.write(post_data)
                 self._send_json(200, {"ok": True})
-            except Exception as e:
-                self._send_json(400, {"error": str(e)})
-            return
-
-        if parsed.path == "/api/family/sync":
-            try:
-                payload = self._read_json_body()
-                code = str(payload.get("code", "")).upper().strip()
-                if not code:
-                    self._send_json(400, {"error": "Missing family code"})
-                    return
-                family = _load_family()
-                existing_msgs = family.get(code, {}).get("messages", [])
-                family[code] = {
-                    "code": code,
-                    "childName": payload.get("childName", "Child"),
-                    "streak": int(payload.get("streak", 0)),
-                    "score": int(payload.get("score", 0)),
-                    "focusMins": int(payload.get("focusMins", 0)),
-                    "habitsDone": int(payload.get("habitsDone", 0)),
-                    "totalHabits": int(payload.get("totalHabits", 0)),
-                    "blockedAttempts": int(payload.get("blockedAttempts", 0)),
-                    "messages": existing_msgs,
-                }
-                _save_family(family)
-                self._send_json(200, {"ok": True, "snapshot": family[code]})
-            except Exception as e:
-                self._send_json(400, {"error": str(e)})
-            return
-
-        if parsed.path == "/api/family/encourage":
-            try:
-                payload = self._read_json_body()
-                code = str(payload.get("code", "")).upper().strip()
-                message = str(payload.get("message", "")).strip()
-                sender = str(payload.get("sender", "Parent")).strip() or "Parent"
-                if not code or not message:
-                    self._send_json(400, {"error": "Missing code or message"})
-                    return
-                family = _load_family()
-                if code not in family:
-                    family[code] = {
-                        "code": code,
-                        "childName": "Child",
-                        "streak": 0,
-                        "score": 0,
-                        "focusMins": 0,
-                        "habitsDone": 0,
-                        "totalHabits": 0,
-                        "blockedAttempts": 0,
-                        "messages": [],
-                    }
-                msg_entry = {
-                    "id": str(int(time.time() * 1000)),
-                    "sender": sender,
-                    "text": message,
-                    "timestamp": datetime.now().strftime("%I:%M %p"),
-                }
-                family[code].setdefault("messages", []).insert(0, msg_entry)
-                _save_family(family)
-                self._send_json(200, {"ok": True, "message": msg_entry})
             except Exception as e:
                 self._send_json(400, {"error": str(e)})
             return

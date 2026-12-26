@@ -110,12 +110,14 @@ class ShieldService : Service() {
         if (Prefs.isTempAllowed(this, fgPkg)) return
 
         val blockedSet = Prefs.getBlockedApps(this)
+        val studyParent = Prefs.getActiveStudyParentForPackage(this, fgPkg)
         val limit = Prefs.getLimit(this, fgPkg)
         val usageMap = Prefs.getUsageToday(this)[fgPkg]
         val usageMins = usageMap?.get("usageMinutes") ?: 0
         val opens = usageMap?.get("openCount") ?: 0
 
         val isBlocked = blockedSet.contains(fgPkg) ||
+            studyParent != null ||
             (limit != null && (usageMins >= limit.dailyMinutes || opens >= limit.maxOpens))
 
         if (isBlocked && (now - lastBlockedTime > 1500L)) {
@@ -127,7 +129,7 @@ class ShieldService : Service() {
 
     private fun queryLatestForegroundPackage(now: Long): String? {
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
-        val events = usm.queryEvents(now - 5000L, now) ?: return null
+        val events = usm.queryEvents(now - 120_000L, now) ?: return null
         val event = UsageEvents.Event()
         var latestPkg: String? = null
         var latestTs = 0L
@@ -146,7 +148,23 @@ class ShieldService : Service() {
                 latestPkg = event.packageName
             }
         }
-        return latestPkg
+        if (latestPkg != null) return latestPkg
+
+        // Fallback if no resume event occurred in the last 2 minutes
+        val stats = usm.queryUsageStats(
+            UsageStatsManager.INTERVAL_DAILY,
+            now - 120_000L,
+            now
+        ) ?: return null
+        var bestPkg: String? = null
+        var bestUsed = 0L
+        for (stat in stats) {
+            if (stat.lastTimeUsed > bestUsed) {
+                bestUsed = stat.lastTimeUsed
+                bestPkg = stat.packageName
+            }
+        }
+        return bestPkg
     }
 
     private fun shouldIgnorePackage(pkg: String): Boolean {
@@ -165,12 +183,6 @@ class ShieldService : Service() {
     }
 
     private fun triggerBlock(pkg: String) {
-        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_HOME)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        }
-        startActivity(homeIntent)
-
         val blockIntent = Intent(this, BlockActivity::class.java).apply {
             putExtra(BlockActivity.EXTRA_PACKAGE_NAME, pkg)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or

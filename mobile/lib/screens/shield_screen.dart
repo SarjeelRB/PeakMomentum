@@ -6,6 +6,7 @@ import '../services/shield_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/breathing_shield_modal.dart';
 import '../widgets/pause_shield_warning_modal.dart';
+import '../widgets/quote_footer.dart';
 import 'focus_blocked_screen.dart';
 import 'shield_permissions_screen.dart';
 
@@ -460,7 +461,12 @@ class _ShieldScreenState extends State<ShieldScreen> with WidgetsBindingObserver
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
+              QuoteFooter(
+                dataLine: shield.blockedAttempts > 0
+                    ? 'You stopped ${shield.blockedAttempts} impulsive opens this week. That\'s time back.'
+                    : 'Every scroll you skip is a minute back.',
+                bottomPadding: 28,
+              ),
             ],
             ),
           ),

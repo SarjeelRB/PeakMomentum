@@ -6,8 +6,10 @@ import '../services/auth_service.dart';
 import '../services/theme_service.dart';
 import '../services/habit_storage_service.dart';
 import '../services/notification_service.dart';
+import '../services/rivals_service.dart';
 import '../services/sync_service.dart';
 import '../services/coach_service.dart';
+import '../widgets/rivals_sheets.dart';
 import '../widgets/theme_sheet.dart';
 import 'shield_screen.dart';
 import 'family_screen.dart';
@@ -43,7 +45,8 @@ class _SettingsScreenState extends State<SettingsScreen>
   int _defaultSessionMins = 5;
 
   final TextEditingController _trackingUserCtrl = TextEditingController();
-  final List<String> _trackedUsers = ['Alex_Fit', 'Jordan_Peak'];
+  bool _addingFriend = false;
+  String? _friendError;
 
   bool? _coachConfigured;
   bool _checkingCoach = true;
@@ -53,8 +56,10 @@ class _SettingsScreenState extends State<SettingsScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _profileName = AuthService.instance.displayName;
+    _animations = ThemeService.instance.animationsEnabled;
     _checkCoachStatus();
     _loadReminderState();
+    RivalsService.instance.refreshFriends();
   }
 
   @override
@@ -673,7 +678,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
                     _buildToggleRow('Haptic Feedback', _haptics, (v) => setState(() => _haptics = v), theme),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
-                    _buildToggleRow('Animations', _animations, (v) => setState(() => _animations = v), theme),
+                    _buildToggleRow('Animations', _animations, (v) {
+                      setState(() => _animations = v);
+                      ThemeService.instance.setAnimationsEnabled(v);
+                    }, theme),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
                     _buildNavigationRow(
                       'Landing Page',
@@ -803,7 +811,16 @@ class _SettingsScreenState extends State<SettingsScreen>
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Default open delay', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
+                        Expanded(
+                          child: Text(
+                            'Default open delay',
+                            style: GoogleFonts.manrope(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                                color: theme.text),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
                         Row(
                           children: [
                             IconButton(
@@ -834,7 +851,16 @@ class _SettingsScreenState extends State<SettingsScreen>
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Default session limit', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
+                        Expanded(
+                          child: Text(
+                            'Default session limit',
+                            style: GoogleFonts.manrope(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                                color: theme.text),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
                         Row(
                           children: [
                             IconButton(
@@ -970,76 +996,258 @@ class _SettingsScreenState extends State<SettingsScreen>
                 const SizedBox(height: 16),
 
                 // ── TRACKING ──
-                _buildSectionCard(
-                  title: 'PEER TRACKING',
-                  theme: theme,
-                  children: [
-                    Row(
+                AnimatedBuilder(
+                  animation: RivalsService.instance,
+                  builder: (context, _) {
+                    final rivals = RivalsService.instance;
+                    final friends = rivals.friends;
+                    return _buildSectionCard(
+                      title: 'PEER TRACKING',
+                      theme: theme,
                       children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _trackingUserCtrl,
-                            style: TextStyle(color: theme.text, fontSize: 13),
-                            decoration: InputDecoration(
-                              hintText: 'Enter username to follow',
-                              hintStyle: TextStyle(color: theme.textSub.withOpacity(0.5), fontSize: 13),
-                              filled: true,
-                              fillColor: theme.surfaceVariant,
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: theme.primary,
-                            foregroundColor: theme.primaryDark,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                          ),
-                          onPressed: () {
-                            final u = _trackingUserCtrl.text.trim();
-                            if (u.isNotEmpty) {
-                              setState(() {
-                                _trackedUsers.add(u);
-                                _trackingUserCtrl.clear();
-                              });
-                            }
-                          },
-                          child: Text('ADD', style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 12)),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Column(
-                      children: _trackedUsers.map((u) {
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 6),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        Container(
+                          padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
                             color: theme.surfaceVariant,
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(Icons.person_outline, size: 16, color: theme.primary),
-                              const SizedBox(width: 8),
-                              Text(u, style: GoogleFonts.manrope(fontSize: 13, fontWeight: FontWeight.bold, color: theme.text)),
-                              const Spacer(),
-                              const Text('Active', style: TextStyle(color: Color(0xFF4ADE80), fontSize: 11, fontWeight: FontWeight.bold)),
-                              const SizedBox(width: 8),
-                              GestureDetector(
-                                onTap: () => setState(() => _trackedUsers.remove(u)),
-                                child: Icon(Icons.close, size: 16, color: theme.textSub),
+                              Row(
+                                children: [
+                                  Icon(Icons.alternate_email_rounded,
+                                      size: 16, color: theme.primary),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      rivals.username != null &&
+                                              rivals.username!.isNotEmpty
+                                          ? '@${rivals.username}'
+                                          : 'Rivals profile not set',
+                                      style: GoogleFonts.manrope(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        color: theme.text,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        showRivalsOptInScreen(context),
+                                    child: Text(
+                                      rivals.username != null ? 'Edit' : 'Set up',
+                                      style: GoogleFonts.manrope(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                        color: theme.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
+                              if (rivals.username != null &&
+                                  rivals.username!.isNotEmpty) ...[
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  dense: true,
+                                  activeColor: theme.primary,
+                                  title: Text(
+                                    'Show me on leaderboards',
+                                    style: GoogleFonts.manrope(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: theme.text,
+                                    ),
+                                  ),
+                                  value: rivals.showOnLeaderboards,
+                                  onChanged: (val) async {
+                                    try {
+                                      await rivals.setShowOnLeaderboards(val);
+                                    } on RivalsException catch (e) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          SnackBar(content: Text(e.message)),
+                                        );
+                                      }
+                                    }
+                                  },
+                                ),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton(
+                                    onPressed: () async {
+                                      await rivals.deletePublicProfile();
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                                'Rivals public profile deleted.'),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                    child: Text(
+                                      'Delete public profile',
+                                      style: GoogleFonts.manrope(
+                                        fontSize: 11.5,
+                                        color: theme.danger,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
-                        );
-                      }).toList(),
-                    ),
-                  ],
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _trackingUserCtrl,
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                style:
+                                    TextStyle(color: theme.text, fontSize: 13),
+                                onChanged: (_) {
+                                  if (_friendError != null) {
+                                    setState(() => _friendError = null);
+                                  }
+                                },
+                                decoration: InputDecoration(
+                                  hintText: 'Add friend by username',
+                                  hintStyle: TextStyle(
+                                      color: theme.textSub.withOpacity(0.5),
+                                      fontSize: 13),
+                                  prefixText: '@',
+                                  filled: true,
+                                  fillColor: theme.surfaceVariant,
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 10),
+                                  border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                      borderSide: BorderSide.none),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: theme.primary,
+                                foregroundColor: theme.primaryDark,
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10)),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 16, vertical: 10),
+                              ),
+                              onPressed: _addingFriend
+                                  ? null
+                                  : () async {
+                                      setState(() {
+                                        _addingFriend = true;
+                                        _friendError = null;
+                                      });
+                                      try {
+                                        await rivals.addFriendByUsername(
+                                            _trackingUserCtrl.text);
+                                        _trackingUserCtrl.clear();
+                                        if (mounted) {
+                                          setState(
+                                              () => _addingFriend = false);
+                                        }
+                                      } on RivalsException catch (e) {
+                                        if (mounted) {
+                                          setState(() {
+                                            _addingFriend = false;
+                                            _friendError = e.message;
+                                          });
+                                        }
+                                      } catch (_) {
+                                        if (mounted) {
+                                          setState(() {
+                                            _addingFriend = false;
+                                            _friendError =
+                                                'Could not add friend.';
+                                          });
+                                        }
+                                      }
+                                    },
+                              child: Text(
+                                _addingFriend ? '...' : 'ADD',
+                                style: GoogleFonts.manrope(
+                                    fontWeight: FontWeight.w900, fontSize: 12),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_friendError != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            _friendError!,
+                            style: TextStyle(color: theme.danger, fontSize: 12),
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        if (friends.isEmpty)
+                          Text(
+                            'No friends added yet.',
+                            style: TextStyle(color: theme.textSub, fontSize: 12),
+                          )
+                        else
+                          Column(
+                            children: friends.map((f) {
+                              final pts = f.profile?.weeklyPoints;
+                              return Container(
+                                margin: const EdgeInsets.only(bottom: 6),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: theme.surfaceVariant,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.person_outline,
+                                        size: 16, color: theme.primary),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        '@${f.username}',
+                                        style: GoogleFonts.manrope(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.bold,
+                                          color: theme.text,
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      pts != null ? '$pts pts' : 'Private',
+                                      style: TextStyle(
+                                        color: pts != null
+                                            ? AppStatsColors.yellow
+                                            : theme.textSub,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    GestureDetector(
+                                      onTap: () => rivals.removeFriend(f.uid),
+                                      child: Icon(Icons.close,
+                                          size: 16, color: theme.textSub),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                      ],
+                    );
+                  },
                 ),
 
                 const SizedBox(height: 16),

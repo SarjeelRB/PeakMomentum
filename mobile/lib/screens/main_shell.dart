@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../services/family_service.dart';
 import '../services/notification_service.dart';
 import '../services/theme_service.dart';
+import '../widgets/nav_visibility.dart';
 import 'habits_screen.dart';
 import 'progress_screen.dart';
 import 'focus_screen.dart';
@@ -31,7 +32,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    FamilyService.instance.onAppResumed();
+    FamilyService.instance.syncTodayForActiveLinks();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         NotificationService.instance.onAuthenticatedShellReady(context);
@@ -48,103 +49,240 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      FamilyService.instance.onAppResumed();
+      FamilyService.instance.syncTodayForActiveLinks();
       NotificationService.instance.rescheduleAll();
+    }
+  }
+
+  void _selectTab(int index) {
+    NavVisibilityController.show();
+    if (_currentIndex != index) {
+      setState(() => _currentIndex = index);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: Listenable.merge([ThemeService.instance, FamilyService.instance]),
+      animation: Listenable.merge([
+        ThemeService.instance,
+        FamilyService.instance,
+        NavVisibilityController.navVisible,
+      ]),
       builder: (context, _) {
         final theme = ThemeService.instance.current;
-        final isChildLinked = FamilyService.instance.isChildLinked;
+        final animEnabled = ThemeService.instance.animationsEnabled;
+        final isChildLinked = FamilyService.instance.activeChildLinks.isNotEmpty;
+        final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+        final isCoach = _currentIndex == 4;
+        final showNav =
+            NavVisibilityController.navVisible.value && !(isCoach && keyboardOpen);
+        final duration =
+            animEnabled ? const Duration(milliseconds: 350) : Duration.zero;
 
         return Scaffold(
           backgroundColor: theme.background,
-          body: Column(
+          body: Stack(
             children: [
-              if (isChildLinked)
-                Material(
-                  color: theme.surface,
-                  child: SafeArea(
-                    bottom: false,
-                    child: InkWell(
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const FamilyScreen()),
-                      ),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 10),
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(color: theme.hairline),
+              Column(
+                children: [
+                  if (isChildLinked)
+                    Material(
+                      color: theme.surface,
+                      child: SafeArea(
+                        bottom: false,
+                        child: InkWell(
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (_) => const FamilyScreen()),
                           ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(Icons.verified_user_outlined,
-                                size: 16, color: theme.accent),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Family Link active · Tap to manage permissions',
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.caption.copyWith(color: theme.text),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 10),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(color: theme.hairline),
                               ),
                             ),
-                            Icon(Icons.chevron_right_outlined,
-                                size: 18, color: theme.textSecondary),
-                          ],
+                            child: Row(
+                              children: [
+                                Icon(Icons.verified_user_outlined,
+                                    size: 16, color: theme.accent),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Family Link active · Tap to manage permissions',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.caption
+                                        .copyWith(color: theme.text),
+                                  ),
+                                ),
+                                Icon(Icons.chevron_right_outlined,
+                                    size: 18, color: theme.textSecondary),
+                              ],
+                            ),
+                          ),
                         ),
+                      ),
+                    ),
+                  Expanded(
+                    child: IndexedStack(
+                      index: _currentIndex,
+                      children: _screens,
+                    ),
+                  ),
+                ],
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: IgnorePointer(
+                  ignoring: !showNav,
+                  child: AnimatedSlide(
+                    offset: showNav ? Offset.zero : const Offset(0, 1.1),
+                    duration: duration,
+                    curve: Curves.ease,
+                    child: AnimatedOpacity(
+                      opacity: showNav ? 1.0 : 0.0,
+                      duration: duration,
+                      curve: Curves.ease,
+                      child: _BottomNavBar(
+                        currentIndex: _currentIndex,
+                        onSelect: _selectTab,
+                        theme: theme,
                       ),
                     ),
                   ),
                 ),
-              Expanded(
-                child: IndexedStack(
-                  index: _currentIndex,
-                  children: _screens,
-                ),
-              ),
-            ],
-          ),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _currentIndex,
-            onDestinationSelected: (index) =>
-                setState(() => _currentIndex = index),
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.calendar_today_outlined),
-                selectedIcon: Icon(Icons.calendar_today),
-                label: 'Habits',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.bar_chart_outlined),
-                selectedIcon: Icon(Icons.bar_chart_rounded),
-                label: 'Progress',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.timer_outlined),
-                selectedIcon: Icon(Icons.timer),
-                label: 'Focus',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.emoji_events_outlined),
-                selectedIcon: Icon(Icons.emoji_events),
-                label: 'Awards',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.psychology_outlined),
-                selectedIcon: Icon(Icons.psychology),
-                label: 'Coach',
               ),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+class _BottomNavBar extends StatelessWidget {
+  final int currentIndex;
+  final ValueChanged<int> onSelect;
+  final AppTheme theme;
+
+  const _BottomNavBar({
+    required this.currentIndex,
+    required this.onSelect,
+    required this.theme,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final narrow = MediaQuery.sizeOf(context).width < 360;
+    final achievementsLabel =
+        (textScale >= 1.25 && narrow) ? 'Achieve' : 'Achievements';
+
+    const items = [
+      (
+        icon: Icons.calendar_today_outlined,
+        selectedIcon: Icons.calendar_today,
+        label: 'Habits',
+      ),
+      (
+        icon: Icons.bar_chart_outlined,
+        selectedIcon: Icons.bar_chart_rounded,
+        label: 'Progress',
+      ),
+      (
+        icon: Icons.timer_outlined,
+        selectedIcon: Icons.timer,
+        label: 'Focus',
+      ),
+      (
+        icon: Icons.emoji_events_outlined,
+        selectedIcon: Icons.emoji_events,
+        label: '__ACHIEVEMENTS__',
+      ),
+      (
+        icon: Icons.psychology_outlined,
+        selectedIcon: Icons.psychology,
+        label: 'Coach',
+      ),
+    ];
+
+    return Material(
+      color: theme.surface,
+      elevation: 0,
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: theme.hairline)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 68,
+            child: Row(
+              children: List.generate(items.length, (i) {
+                final item = items[i];
+                final selected = currentIndex == i;
+                final label = item.label == '__ACHIEVEMENTS__'
+                    ? achievementsLabel
+                    : item.label;
+
+                return Expanded(
+                  child: InkWell(
+                    onTap: () => onSelect(i),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? theme.accent.withOpacity(0.16)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Icon(
+                            selected ? item.selectedIcon : item.icon,
+                            size: 22,
+                            color: selected
+                                ? theme.accent
+                                : theme.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: theme.caption.copyWith(
+                                fontSize: 11,
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: selected
+                                    ? theme.accent
+                                    : theme.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

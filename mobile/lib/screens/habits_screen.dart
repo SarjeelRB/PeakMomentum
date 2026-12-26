@@ -3,12 +3,14 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/habit.dart';
 import '../widgets/habit_card.dart';
+import '../widgets/nav_visibility.dart';
 import '../widgets/add_habit_sheet.dart';
 import '../widgets/app_states.dart';
 import '../widgets/brand_header.dart';
 import '../widgets/confetti_celebration.dart';
 import '../services/coach_service.dart';
 import '../services/family_service.dart';
+import '../services/habit_detector.dart';
 import '../services/habit_storage_service.dart';
 import '../services/sync_service.dart';
 import '../services/theme_service.dart';
@@ -60,7 +62,12 @@ class _HabitsScreenState extends State<HabitsScreen> {
 
   Future<void> _loadData() async {
     final loadedHabits = await SyncService.pullHabits() ?? await HabitStorageService.loadHabits();
-    final refreshedHabits = await HabitStorageService.checkDailyReset(loadedHabits);
+    final resetHabits = await HabitStorageService.checkDailyReset(loadedHabits);
+    final migration = await HabitStorageService.migrateUnitsIfNeeded(resetHabits);
+    final refreshedHabits = migration.habits;
+    if (migration.changed) {
+      SyncService.pushHabits(refreshedHabits);
+    }
     final streak = await HabitStorageService.loadStreak();
     final freezes = await HabitStorageService.loadStreakFreezes();
     final history = await HabitStorageService.loadHistory();
@@ -162,7 +169,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
       );
     });
     SyncService.pushHabits(_habits);
-    FamilyService.instance.syncChildStatsIfAllowed();
+    FamilyService.instance.syncTodayForActiveLinks();
     _checkAllDoneCelebration();
   }
 
@@ -174,7 +181,8 @@ class _HabitsScreenState extends State<HabitsScreen> {
       final habit = _habits[index];
       if (habit.done) return;
 
-      final newProgress = habit.progress + 1;
+      final step = HabitDetector.stepForUnit(habit.unit);
+      final newProgress = ((habit.progress + step) * 100).round() / 100.0;
       final isDone = newProgress >= habit.target;
       _habits[index] = habit.copyWith(
         progress: isDone ? habit.target : newProgress,
@@ -182,8 +190,48 @@ class _HabitsScreenState extends State<HabitsScreen> {
       );
     });
     SyncService.pushHabits(_habits);
-    FamilyService.instance.syncChildStatsIfAllowed();
+    FamilyService.instance.syncTodayForActiveLinks();
     _checkAllDoneCelebration();
+  }
+
+  Future<void> _confirmDeleteHabit(int index) async {
+    final theme = ThemeService.instance.current;
+    final habit = _habits[index];
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: theme.cardBg,
+        title: Text(
+          'Delete this habit?',
+          style: theme.title,
+        ),
+        content: Text(
+          '"${habit.name}" will be removed from your habit list.',
+          style: theme.body.copyWith(color: theme.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text('Cancel',
+                style: theme.body.copyWith(color: theme.textSecondary)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: theme.danger,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _habits.removeAt(index);
+    });
+    SyncService.pushHabits(_habits);
+    FamilyService.instance.syncTodayForActiveLinks();
   }
 
   void _showStreakFreezeModal() {
@@ -258,7 +306,12 @@ class _HabitsScreenState extends State<HabitsScreen> {
     );
   }
 
-  void _openAddHabitModal() {
+  void _openAddHabitModal({
+    String? initialName,
+    String? initialEmoji,
+    String? initialCategory,
+    String? initialGoal,
+  }) {
     final theme = ThemeService.instance.current;
 
     showModalBottomSheet(
@@ -266,12 +319,16 @@ class _HabitsScreenState extends State<HabitsScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => AddHabitSheet(
+        initialName: initialName,
+        initialEmoji: initialEmoji,
+        initialCategory: initialCategory,
+        initialGoal: initialGoal,
         onHabitCreated: (newHabit) {
           setState(() {
             _habits.add(newHabit);
           });
           SyncService.pushHabits(_habits);
-          FamilyService.instance.syncChildStatsIfAllowed();
+          FamilyService.instance.syncTodayForActiveLinks();
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('⚡ Added "${newHabit.name}"!'),
@@ -326,14 +383,19 @@ class _HabitsScreenState extends State<HabitsScreen> {
               ),
             ],
           ),
-          body: RefreshIndicator(
-            color: theme.accent,
-            backgroundColor: theme.surface,
-            onRefresh: _loadData,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.pagePadding, vertical: 8),
+          body: CollapsingNavScrollListener(
+            child: RefreshIndicator(
+              color: theme.accent,
+              backgroundColor: theme.surface,
+              onRefresh: _loadData,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pagePadding,
+                  8,
+                  AppSpacing.pagePadding,
+                  168,
+                ),
               children: [
                 Text(
                   _dateLabel,
@@ -430,52 +492,54 @@ class _HabitsScreenState extends State<HabitsScreen> {
                 const SizedBox(height: AppSpacing.cardGap),
 
                 // Streak Freeze Card
-                Material(
-                  color: theme.surface,
-                  borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                  child: InkWell(
-                    onTap: _showStreakFreezeModal,
+                if (_streakFreezes > 0 && _streakDays > 0) ...[
+                  Material(
+                    color: theme.surface,
                     borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.cardPadding),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: theme.surfaceHigh,
-                              shape: BoxShape.circle,
+                    child: InkWell(
+                      onTap: _showStreakFreezeModal,
+                      borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpacing.cardPadding),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: theme.surfaceHigh,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(Icons.ac_unit_outlined,
+                                  size: 20, color: theme.textSecondary),
                             ),
-                            child: Icon(Icons.ac_unit_outlined,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '$_streakFreezes Streak freezes active',
+                                    style: theme.bodyStrong,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Your $_streakDays-day streak is shielded against missed days',
+                                    style: theme.caption,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(Icons.chevron_right_outlined,
                                 size: 20, color: theme.textSecondary),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '$_streakFreezes Streak freezes active',
-                                  style: theme.bodyStrong,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Your $_streakDays-day streak is shielded against missed days',
-                                  style: theme.caption,
-                                ),
-                              ],
-                            ),
-                          ),
-                          Icon(Icons.chevron_right_outlined,
-                              size: 20, color: theme.textSecondary),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
 
-                const SizedBox(height: AppSpacing.cardGap),
+                  const SizedBox(height: AppSpacing.cardGap),
+                ],
 
                 // AI Coach Card (Gemini)
                 Container(
@@ -564,14 +628,8 @@ class _HabitsScreenState extends State<HabitsScreen> {
                 const SizedBox(height: AppSpacing.cardGap),
 
                 if (_habits.isEmpty)
-                  AppEmptyState(
-                    icon: Icons.check_circle_outline,
-                    message:
-                        'No habits yet. Add your first habit to start building momentum.',
-                    actionLabel: 'Add habit',
-                    onAction: _openAddHabitModal,
-                  )
-                else
+                  _buildEmptyHabitsState(theme)
+                else ...[
                   ..._habits.asMap().entries.map((entry) {
                     final idx = entry.key;
                     final habit = entry.value;
@@ -579,22 +637,242 @@ class _HabitsScreenState extends State<HabitsScreen> {
                       habit: habit,
                       onToggle: () => _toggleHabit(idx),
                       onIncrement: () => _incrementHabit(idx),
+                      onDelete: () => _confirmDeleteHabit(idx),
                     );
                   }),
-
-                const SizedBox(height: 72),
+                  _buildHabitsFooter(theme),
+                ],
               ],
             ),
           ),
-          floatingActionButton: FloatingActionButton(
-            backgroundColor: theme.accent,
-            foregroundColor: theme.onAccent,
-            elevation: 0,
-            onPressed: _openAddHabitModal,
-            child: const Icon(Icons.add_outlined, size: 26),
+          ),
+          floatingActionButton: ValueListenableBuilder<bool>(
+            valueListenable: NavVisibilityController.navVisible,
+            builder: (context, visible, child) {
+              final animEnabled = ThemeService.instance.animationsEnabled;
+              final duration = animEnabled
+                  ? const Duration(milliseconds: 350)
+                  : Duration.zero;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 72),
+                child: IgnorePointer(
+                  ignoring: !visible,
+                  child: AnimatedSlide(
+                    offset: visible ? Offset.zero : const Offset(0, 1.8),
+                    duration: duration,
+                    curve: Curves.ease,
+                    child: AnimatedOpacity(
+                      opacity: visible ? 1.0 : 0.0,
+                      duration: duration,
+                      curve: Curves.ease,
+                      child: child,
+                    ),
+                  ),
+                ),
+              );
+            },
+            child: FloatingActionButton(
+              backgroundColor: theme.accent,
+              foregroundColor: theme.onAccent,
+              elevation: 0,
+              onPressed: _openAddHabitModal,
+              child: const Icon(Icons.add_outlined, size: 26),
+            ),
           ),
         );
       },
+    );
+  }
+
+  static const List<_HabitSuggestion> _habitSuggestions = [
+    _HabitSuggestion(
+      name: 'Drink water',
+      emoji: '💧',
+      category: 'Wellness',
+      goal: '8 glasses',
+    ),
+    _HabitSuggestion(
+      name: 'Read 10 pages',
+      emoji: '📖',
+      category: 'Mindset',
+      goal: '10 pages',
+    ),
+    _HabitSuggestion(
+      name: 'Walk 20 min',
+      emoji: '🏃',
+      category: 'Fitness',
+      goal: '20 min',
+    ),
+    _HabitSuggestion(
+      name: 'Meditate 5 min',
+      emoji: '🧘',
+      category: 'Mindfulness',
+      goal: '5 min',
+    ),
+  ];
+
+  Widget _buildSuggestionChip(_HabitSuggestion suggestion, AppTheme theme) {
+    return Material(
+      color: theme.surfaceHigh,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => _openAddHabitModal(
+          initialName: suggestion.name,
+          initialEmoji: suggestion.emoji,
+          initialCategory: suggestion.category,
+          initialGoal: suggestion.goal,
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: theme.hairline),
+          ),
+          child: Text(
+            '${suggestion.emoji} ${suggestion.name}',
+            style: theme.caption.copyWith(
+              color: theme.text,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyHabitsState(AppTheme theme) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      decoration: theme.cardDecoration,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: AppStatsColors.coral.withOpacity(0.12),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: AppStatsColors.coral.withOpacity(0.6),
+                width: 1.5,
+              ),
+            ),
+            child: const Icon(
+              Icons.check_circle_outline,
+              size: 26,
+              color: AppStatsColors.coral,
+            ),
+          ),
+          const SizedBox(height: 14),
+          GradientHeading(
+            prefix: 'No ',
+            highlighted: 'habits yet',
+            style: theme.title,
+            baseColor: theme.text,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Small steps build momentum.',
+            textAlign: TextAlign.center,
+            style: theme.body.copyWith(
+              color: theme.textSecondary,
+              fontSize: 13.5,
+            ),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton(
+            onPressed: _openAddHabitModal,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppStatsColors.coral,
+              foregroundColor: const Color(0xFF3A1205),
+            ),
+            child: const Text('Add your first habit'),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: _habitSuggestions
+                .map((s) => _buildSuggestionChip(s, theme))
+                .toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHabitsFooter(AppTheme theme) {
+    final existingNames =
+        _habits.map((h) => h.name.trim().toLowerCase()).toSet();
+    final availableSuggestions = _habitSuggestions
+        .where((s) => !existingNames.contains(s.name.toLowerCase()))
+        .toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CustomPaint(
+          painter: _DashedRoundedRectPainter(
+            color: theme.textSecondary.withOpacity(0.35),
+            radius: AppSpacing.cardRadius,
+          ),
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+            child: InkWell(
+              onTap: _openAddHabitModal,
+              borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.cardPadding,
+                  vertical: 16,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.add_circle_outline,
+                      size: 20,
+                      color: AppStatsColors.coral,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Add a new habit',
+                      style: theme.bodyStrong.copyWith(color: theme.text),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (availableSuggestions.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(
+            'Suggested for you',
+            style: theme.caption,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: availableSuggestions
+                .map((s) => _buildSuggestionChip(s, theme))
+                .toList(),
+          ),
+        ],
+        const SizedBox(height: 16),
+        Center(
+          child: Text(
+            'Small steps. Every day.',
+            style: theme.caption,
+          ),
+        ),
+      ],
     );
   }
 
@@ -627,4 +905,57 @@ class _HabitsScreenState extends State<HabitsScreen> {
       ),
     );
   }
+}
+
+class _HabitSuggestion {
+  final String name;
+  final String emoji;
+  final String category;
+  final String goal;
+
+  const _HabitSuggestion({
+    required this.name,
+    required this.emoji,
+    required this.category,
+    required this.goal,
+  });
+}
+
+class _DashedRoundedRectPainter extends CustomPainter {
+  final Color color;
+  final double radius;
+
+  const _DashedRoundedRectPainter({
+    required this.color,
+    required this.radius,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radius),
+    );
+    final path = Path()..addRRect(rrect);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+
+    const dashLength = 6.0;
+    const gapLength = 4.0;
+
+    for (final metric in path.computeMetrics()) {
+      double distance = 0.0;
+      while (distance < metric.length) {
+        final next = (distance + dashLength).clamp(0.0, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance += dashLength + gapLength;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRoundedRectPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
 }

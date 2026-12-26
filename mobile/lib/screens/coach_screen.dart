@@ -5,6 +5,7 @@ import '../services/coach_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/app_states.dart';
 import '../widgets/brand_header.dart';
+import '../widgets/nav_visibility.dart';
 import 'settings_screen.dart';
 
 class CoachScreen extends StatefulWidget {
@@ -294,7 +295,8 @@ class _CoachScreenState extends State<CoachScreen> {
                         actionLabel: 'Say hello',
                         onAction: () => _sendMessage('Motivate me'),
                       )
-                    : RefreshIndicator(
+                    : CollapsingNavScrollListener(
+                        child: RefreshIndicator(
                         color: theme.accent,
                         backgroundColor: theme.surface,
                         onRefresh: _refreshCoachStatus,
@@ -409,6 +411,7 @@ class _CoachScreenState extends State<CoachScreen> {
                           },
                         ),
                       ),
+                      ),
               ),
 
               // Quick Prompt Chips
@@ -438,39 +441,50 @@ class _CoachScreenState extends State<CoachScreen> {
               const SizedBox(height: 8),
 
               // Input Bar
-              Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.pagePadding, vertical: 10),
-                color: theme.surface,
-                child: SafeArea(
-                  top: false,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _textController,
-                          style: theme.body,
-                          decoration: const InputDecoration(
-                            hintText: 'Ask your coach anything...',
+              ValueListenableBuilder<bool>(
+                valueListenable: NavVisibilityController.navVisible,
+                builder: (context, navVisible, _) {
+                  final kbOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+                  final bottomReserve = (navVisible && !kbOpen) ? 68.0 : 0.0;
+                  return Container(
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpacing.pagePadding,
+                      10,
+                      AppSpacing.pagePadding,
+                      10 + bottomReserve,
+                    ),
+                    color: theme.surface,
+                    child: SafeArea(
+                      top: false,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _textController,
+                              style: theme.body,
+                              decoration: const InputDecoration(
+                                hintText: 'Ask your coach anything...',
+                              ),
+                              onSubmitted:
+                                  _isTyping ? null : (v) => _sendMessage(v),
+                            ),
                           ),
-                          onSubmitted:
-                              _isTyping ? null : (v) => _sendMessage(v),
-                        ),
+                          const SizedBox(width: 8),
+                          IconButton.filled(
+                            style: IconButton.styleFrom(
+                              backgroundColor: theme.accent,
+                              foregroundColor: theme.onAccent,
+                            ),
+                            onPressed: _isTyping
+                                ? null
+                                : () => _sendMessage(_textController.text),
+                            icon: const Icon(Icons.send_outlined, size: 18),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      IconButton.filled(
-                        style: IconButton.styleFrom(
-                          backgroundColor: theme.accent,
-                          foregroundColor: theme.onAccent,
-                        ),
-                        onPressed: _isTyping
-                            ? null
-                            : () => _sendMessage(_textController.text),
-                        icon: const Icon(Icons.send_outlined, size: 18),
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
             ],
           ),
