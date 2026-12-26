@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../services/theme_service.dart';
 
 enum BreathPhase { inhale, hold, exhale }
 
@@ -88,10 +89,14 @@ class _BreathingScreenState extends State<BreathingScreen>
         } else {
           // Completed
           _stopBreath();
+          final theme = ThemeService.instance.current;
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('✨ Breathwork complete. Your mind is reset.'),
-              backgroundColor: Color(0xFFff906a),
+            SnackBar(
+              content: Text(
+                '✨ Breathwork complete. Your mind is reset.',
+                style: TextStyle(color: theme.onAccent, fontWeight: FontWeight.w600),
+              ),
+              backgroundColor: theme.accent,
             ),
           );
         }
@@ -123,175 +128,183 @@ class _BreathingScreenState extends State<BreathingScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'BREATHWORK',
-          style: TextStyle(
-            fontWeight: FontWeight.w900,
-            letterSpacing: 2.0,
-            color: Color(0xFFff906a),
-            fontSize: 18,
-          ),
-        ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        children: [
-          Text(
-            'CYCLE $_currentCycle OF $_totalCycles',
-            style: const TextStyle(
-              color: Colors.grey,
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1.5,
+    return AnimatedBuilder(
+      animation: ThemeService.instance,
+      builder: (context, _) {
+        final theme = ThemeService.instance.current;
+        return Scaffold(
+          backgroundColor: theme.background,
+          appBar: AppBar(
+            title: Text(
+              'BREATHWORK',
+              style: TextStyle(
+                fontWeight: FontWeight.w900,
+                letterSpacing: 2.0,
+                color: theme.accent,
+                fontSize: 18,
+              ),
             ),
+            backgroundColor: Colors.transparent,
+            elevation: 0,
           ),
-          const SizedBox(height: 6),
-          const Text(
-            'Breathe\nExercise.',
-            style: TextStyle(
-              fontSize: 34,
-              fontWeight: FontWeight.w900,
-              height: 1.15,
-              letterSpacing: -0.5,
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Phase Chips
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          body: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             children: [
-              _buildPhaseChip('Inhale', _currentPhase == BreathPhase.inhale),
-              const SizedBox(width: 8),
-              _buildPhaseChip('Hold', _currentPhase == BreathPhase.hold),
-              const SizedBox(width: 8),
-              _buildPhaseChip('Exhale', _currentPhase == BreathPhase.exhale),
-            ],
-          ),
+              Text(
+                'CYCLE $_currentCycle OF $_totalCycles',
+                style: TextStyle(
+                  color: theme.textSecondary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.5,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Breathe\nExercise.',
+                style: TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.w900,
+                  height: 1.15,
+                  letterSpacing: -0.5,
+                  color: theme.text,
+                ),
+              ),
+              const SizedBox(height: 16),
 
-          const SizedBox(height: 40),
-
-          // Animated Pulse Breathing Ring
-          Center(
-            child: SizedBox(
-              width: 260,
-              height: 260,
-              child: Stack(
-                alignment: Alignment.center,
+              // Phase Chips
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // Outer glowing ambient ring
-                  ScaleTransition(
-                    scale: _scaleAnimation,
-                    child: Container(
-                      width: 200,
-                      height: 200,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: const Color(0xFFFF906A).withOpacity(0.12),
-                      ),
-                    ),
-                  ),
-
-                  // Inner counter ring
-                  Container(
-                    width: 130,
-                    height: 130,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: const Color(0xFF1a1a1a),
-                      border: Border.all(color: const Color(0xFFff906a), width: 2),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      '$_phaseSeconds',
-                      style: const TextStyle(
-                        fontSize: 52,
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFFff906a),
-                      ),
-                    ),
-                  ),
+                  _buildPhaseChip(theme, 'Inhale', _currentPhase == BreathPhase.inhale),
+                  const SizedBox(width: 8),
+                  _buildPhaseChip(theme, 'Hold', _currentPhase == BreathPhase.hold),
+                  const SizedBox(width: 8),
+                  _buildPhaseChip(theme, 'Exhale', _currentPhase == BreathPhase.exhale),
                 ],
               ),
-            ),
-          ),
 
-          const SizedBox(height: 24),
+              const SizedBox(height: 40),
 
-          // Phase Prompt Text
-          Center(
-            child: Text(
-              _phaseLabel,
-              style: const TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.w900,
-                color: Color(0xFFff906a),
-                letterSpacing: 2.0,
+              // Animated Pulse Breathing Ring
+              Center(
+                child: SizedBox(
+                  width: 260,
+                  height: 260,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      // Outer glowing ambient ring
+                      ScaleTransition(
+                        scale: _scaleAnimation,
+                        child: Container(
+                          width: 200,
+                          height: 200,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: theme.accent.withOpacity(0.12),
+                          ),
+                        ),
+                      ),
+
+                      // Inner counter ring
+                      Container(
+                        width: 130,
+                        height: 130,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: theme.surface,
+                          border: Border.all(color: theme.accent, width: 2),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          '$_phaseSeconds',
+                          style: TextStyle(
+                            fontSize: 52,
+                            fontWeight: FontWeight.w900,
+                            color: theme.accent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Center(
-            child: Text(
-              'Breathe before you scroll.\nYour focus will thank you.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey, fontSize: 13, height: 1.4),
-            ),
-          ),
 
-          const SizedBox(height: 32),
+              const SizedBox(height: 24),
 
-          // Controls
-          SizedBox(
-            height: 56,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFff906a),
-                foregroundColor: const Color(0xFF591700),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                elevation: 0,
+              // Phase Prompt Text
+              Center(
+                child: Text(
+                  _phaseLabel,
+                  style: TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.w900,
+                    color: theme.accent,
+                    letterSpacing: 2.0,
+                  ),
+                ),
               ),
-              onPressed: _toggleBreath,
-              child: Text(
-                _isActive ? 'PAUSE' : 'START BREATHING',
-                style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.5, fontSize: 14),
+              const SizedBox(height: 6),
+              Center(
+                child: Text(
+                  'Breathe before you scroll.\nYour focus will thank you.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: theme.textSecondary, fontSize: 13, height: 1.4),
+                ),
               ),
-            ),
-          ),
 
-          const SizedBox(height: 24),
+              const SizedBox(height: 32),
 
-          // Pattern specs
-          Row(
-            children: [
-              _buildSpecCard('3', 'Cycles', const Color(0xFFff906a)),
-              const SizedBox(width: 10),
-              _buildSpecCard('4-4-4', 'Pattern', const Color(0xFFfc7d75)),
-              const SizedBox(width: 10),
-              _buildSpecCard('2m', 'Duration', const Color(0xFFf5b2ff)),
+              // Controls
+              SizedBox(
+                height: 56,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: theme.accent,
+                    foregroundColor: theme.onAccent,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    elevation: 0,
+                  ),
+                  onPressed: _toggleBreath,
+                  child: Text(
+                    _isActive ? 'PAUSE' : 'START BREATHING',
+                    style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.5, fontSize: 14),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 24),
+
+              // Pattern specs
+              Row(
+                children: [
+                  _buildSpecCard(theme, '3', 'Cycles', theme.accent),
+                  const SizedBox(width: 10),
+                  _buildSpecCard(theme, '4-4-4', 'Pattern', theme.danger),
+                  const SizedBox(width: 10),
+                  _buildSpecCard(theme, '2m', 'Duration', theme.warning),
+                ],
+              ),
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildPhaseChip(String label, bool isCurrent) {
+  Widget _buildPhaseChip(AppTheme theme, String label, bool isCurrent) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: isCurrent ? const Color(0xFFff906a) : const Color(0xFF1a1a1a),
+        color: isCurrent ? theme.accent : theme.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: isCurrent ? Colors.transparent : Colors.white12),
+        border: Border.all(color: isCurrent ? Colors.transparent : theme.hairline),
       ),
       child: Text(
         label,
         style: TextStyle(
-          color: isCurrent ? const Color(0xFF591700) : Colors.white70,
+          color: isCurrent ? theme.onAccent : theme.textSecondary,
           fontWeight: FontWeight.w900,
           fontSize: 12,
         ),
@@ -299,20 +312,20 @@ class _BreathingScreenState extends State<BreathingScreen>
     );
   }
 
-  Widget _buildSpecCard(String val, String label, Color color) {
+  Widget _buildSpecCard(AppTheme theme, String val, String label, Color color) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
-          color: const Color(0xFF1a1a1a),
+          color: theme.surface,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white10),
+          border: Border.all(color: theme.hairline),
         ),
         child: Column(
           children: [
             Text(val, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: color)),
             const SizedBox(height: 4),
-            Text(label.toUpperCase(), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.grey, letterSpacing: 1.0)),
+            Text(label.toUpperCase(), style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: theme.textSecondary, letterSpacing: 1.0)),
           ],
         ),
       ),

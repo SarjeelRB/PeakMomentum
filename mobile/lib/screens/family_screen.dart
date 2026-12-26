@@ -78,8 +78,8 @@ class _FamilyScreenState extends State<FamilyScreen>
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppStatsColors.coral,
-              foregroundColor: const Color(0xFF1A0A04),
+              backgroundColor: theme.accent,
+              foregroundColor: theme.onAccent,
             ),
             onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
             child: Text('Create invite',
@@ -139,8 +139,8 @@ class _FamilyScreenState extends State<FamilyScreen>
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppStatsColors.coral,
-              foregroundColor: const Color(0xFF1A0A04),
+              backgroundColor: theme.accent,
+              foregroundColor: theme.onAccent,
             ),
             onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
             child: Text('Continue',
@@ -278,8 +278,8 @@ class _FamilyScreenState extends State<FamilyScreen>
                   ),
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppStatsColors.coral,
-                      foregroundColor: const Color(0xFF1A0A04),
+                      backgroundColor: theme.accent,
+                      foregroundColor: theme.onAccent,
                       padding: const EdgeInsets.symmetric(
                           horizontal: 14, vertical: 8),
                     ),
@@ -322,8 +322,8 @@ class _FamilyScreenState extends State<FamilyScreen>
                   ),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: AppStatsColors.coral,
-                      side: const BorderSide(color: AppStatsColors.coral),
+                      foregroundColor: theme.accent,
+                      side: BorderSide(color: theme.accent),
                       padding: const EdgeInsets.symmetric(
                           horizontal: 14, vertical: 8),
                     ),
@@ -373,7 +373,7 @@ class _FamilyScreenState extends State<FamilyScreen>
                         child: Text(
                           'Allow usage access',
                           style: GoogleFonts.manrope(
-                            color: AppStatsColors.coral,
+                            color: theme.accent,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
@@ -430,7 +430,7 @@ class _FamilyScreenState extends State<FamilyScreen>
                   decoration: BoxDecoration(
                     color: (expired
                             ? AppStatsColors.rose
-                            : AppStatsColors.coral)
+                            : theme.accent)
                         .withOpacity(0.16),
                     borderRadius: BorderRadius.circular(20),
                   ),
@@ -439,7 +439,7 @@ class _FamilyScreenState extends State<FamilyScreen>
                     style: GoogleFonts.manrope(
                       color: expired
                           ? AppStatsColors.rose
-                          : AppStatsColors.coral,
+                          : theme.accent,
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
                     ),
@@ -460,8 +460,8 @@ class _FamilyScreenState extends State<FamilyScreen>
                 if (expired)
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppStatsColors.coral,
-                      foregroundColor: const Color(0xFF1A0A04),
+                      backgroundColor: theme.accent,
+                      foregroundColor: theme.onAccent,
                     ),
                     onPressed: () async {
                       final newLink = await family.recreateInvite(link);
@@ -476,8 +476,8 @@ class _FamilyScreenState extends State<FamilyScreen>
                 else
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppStatsColors.coral,
-                      foregroundColor: const Color(0xFF1A0A04),
+                      backgroundColor: theme.accent,
+                      foregroundColor: theme.onAccent,
                     ),
                     onPressed: () => _shareInvite(link),
                     icon: const Icon(Icons.share_rounded, size: 15),
@@ -523,7 +523,7 @@ class _FamilyScreenState extends State<FamilyScreen>
         statusText = 'Ended';
         break;
       case FamilyLinkStatus.pending:
-        statusColor = AppStatsColors.coral;
+        statusColor = theme.accent;
         statusText = 'Pending';
         break;
     }
@@ -769,7 +769,7 @@ class _ConsentScreenState extends State<_ConsentScreen> {
               Text(
                 'FAMILY LINK CONSENT',
                 style: GoogleFonts.manrope(
-                  color: AppStatsColors.coral,
+                  color: theme.accent,
                   fontSize: 11,
                   fontWeight: FontWeight.w900,
                   letterSpacing: 1.6,
@@ -824,8 +824,8 @@ class _ConsentScreenState extends State<_ConsentScreen> {
                 width: double.infinity,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppStatsColors.coral,
-                    foregroundColor: const Color(0xFF1A0A04),
+                    backgroundColor: theme.accent,
+                    foregroundColor: theme.onAccent,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
@@ -882,10 +882,10 @@ class _ConsentScreenState extends State<_ConsentScreen> {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: AppStatsColors.coral.withOpacity(0.15),
+              color: theme.accent.withOpacity(0.15),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, color: AppStatsColors.coral, size: 20),
+            child: Icon(icon, color: theme.accent, size: 20),
           ),
           const SizedBox(width: 14),
           Expanded(

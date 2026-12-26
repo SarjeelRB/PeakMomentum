@@ -106,9 +106,9 @@ class _LandingScreenState extends State<LandingScreen> {
     ),
     _FeatureItem(
       icon: '🎨',
-      title: '4 Native Themes',
+      title: '3 Native Themes',
       description:
-          'Switch seamlessly between Dark, Light, Midnight, and Aura — each with a tuned color system across every screen.',
+          'Switch seamlessly between Orange, White, and Green — each with a tuned color system across every screen.',
     ),
   ];
 
@@ -169,7 +169,7 @@ class _LandingScreenState extends State<LandingScreen> {
     _FaqItem(
       question: 'Can I switch themes across the Flutter app?',
       answer:
-          'Yes! PeakMomentum ships with Dark, Light, Midnight, and Aura themes. Try switching themes right from the palette button in the top bar.',
+          'Yes! PeakMomentum ships with Orange, White, and Green themes. Try switching themes right from the palette button in the top bar.',
     ),
     _FaqItem(
       question: 'Is my data private?',
@@ -349,10 +349,14 @@ class _LandingScreenState extends State<LandingScreen> {
       await AuthService.instance.sendPasswordResetEmail(email);
       if (!mounted) return;
       setState(() => _isLoading = false);
+      final theme = ThemeService.instance.current;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Password reset email sent to $email'),
-          backgroundColor: ThemeService.instance.current.primary,
+          content: Text(
+            'Password reset email sent to $email',
+            style: TextStyle(color: theme.onAccent, fontWeight: FontWeight.w600),
+          ),
+          backgroundColor: theme.accent,
         ),
       );
     } on AuthException catch (e) {
@@ -769,20 +773,15 @@ class _LandingScreenState extends State<LandingScreen> {
                   letterSpacing: -2.0,
                 ),
               ),
-              ShaderMask(
-                shaderCallback: (bounds) => LinearGradient(
-                  colors: [theme.primary, theme.secondary, theme.tertiary],
-                ).createShader(bounds),
-                child: Text(
-                  'That Actually Stick.',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.epilogue(
-                    fontSize: isWide ? 68 : 42,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.white,
-                    height: 1.05,
-                    letterSpacing: -2.0,
-                  ),
+              Text(
+                'That Actually Stick.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.epilogue(
+                  fontSize: isWide ? 68 : 42,
+                  fontWeight: FontWeight.w900,
+                  color: theme.accent,
+                  height: 1.05,
+                  letterSpacing: -2.0,
                 ),
               ),
 
@@ -1708,20 +1707,15 @@ class _LandingScreenState extends State<LandingScreen> {
               letterSpacing: -1.5,
             ),
           ),
-          ShaderMask(
-            shaderCallback: (bounds) => LinearGradient(
-              colors: [theme.primary, theme.tertiary],
-            ).createShader(bounds),
-            child: Text(
-              'today.',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.epilogue(
-                fontSize: 42,
-                fontWeight: FontWeight.w900,
-                color: Colors.white,
-                height: 1.05,
-                letterSpacing: -1.5,
-              ),
+          Text(
+            'today.',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.epilogue(
+              fontSize: 42,
+              fontWeight: FontWeight.w900,
+              color: theme.accent,
+              height: 1.05,
+              letterSpacing: -1.5,
             ),
           ),
           const SizedBox(height: 16),

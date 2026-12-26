@@ -27,15 +27,41 @@ class _ThemeSheetState extends State<ThemeSheet> {
     _selectedId = ThemeService.instance.current.id;
   }
 
+  Gradient _swatchGradient(AppTheme t) {
+    switch (t.id) {
+      case 'white':
+        return const LinearGradient(
+          colors: [Color(0xFFF6F6F8), Color(0xFFD95B32)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        );
+      case 'green':
+        return const LinearGradient(
+          colors: [Color(0xFF060D08), Color(0xFF3FE06D)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        );
+      case 'orange':
+      default:
+        return const LinearGradient(
+          colors: [Color(0xFF0E0E10), Color(0xFFFF906A)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = ThemeService.instance.current;
+    final preview = AppTheme.fromId(_selectedId);
 
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
       decoration: BoxDecoration(
-        color: theme.cardBg,
+        color: preview.cardBg,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border(top: BorderSide(color: theme.border, width: 1)),
+        border: Border(top: BorderSide(color: preview.border, width: 1)),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
       child: SafeArea(
@@ -49,7 +75,7 @@ class _ThemeSheetState extends State<ThemeSheet> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: theme.textSub.withOpacity(0.3),
+                  color: preview.textSub.withOpacity(0.35),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -60,72 +86,48 @@ class _ThemeSheetState extends State<ThemeSheet> {
               style: GoogleFonts.epilogue(
                 fontSize: 22,
                 fontWeight: FontWeight.w900,
-                color: theme.text,
+                color: preview.text,
               ),
             ),
             const SizedBox(height: 4),
             Text(
-              'Pick your mood. Change anytime.',
+              'Orange is default. Pick any style and tap Apply.',
               style: GoogleFonts.manrope(
                 fontSize: 12,
-                color: theme.textSub,
+                color: preview.textSub,
               ),
             ),
             const SizedBox(height: 24),
 
-            // 4 Swatches Grid
+            // 3 Theme Swatches
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: AppTheme.all.map((t) {
                 final isSelected = t.id == _selectedId;
-
-                Gradient gradient;
-                if (t.id == 'dark') {
-                  gradient = const LinearGradient(
-                    colors: [Color(0xFF0e0e0e), Color(0xFF262626)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  );
-                } else if (t.id == 'light') {
-                  gradient = const LinearGradient(
-                    colors: [Color(0xFFf5f4f4), Color(0xFFffffff)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  );
-                } else if (t.id == 'midnight') {
-                  gradient = const LinearGradient(
-                    colors: [Color(0xFF000000), Color(0xFF7c6aff)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  );
-                } else {
-                  gradient = const LinearGradient(
-                    colors: [Color(0xFF0f0a1e), Color(0xFFd946ef)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  );
-                }
+                final checkColor = t.id == 'white'
+                    ? const Color(0xFF111114)
+                    : (t.id == 'green' ? const Color(0xFF04210E) : Colors.white);
 
                 return GestureDetector(
-                  onTap: () {
-                    setState(() => _selectedId = t.id);
-                    ThemeService.instance.setTheme(t.id);
-                  },
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _selectedId = t.id),
                   child: Column(
                     children: [
-                      Container(
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
                         width: 58,
                         height: 58,
                         decoration: BoxDecoration(
-                          gradient: gradient,
+                          gradient: _swatchGradient(t),
                           shape: BoxShape.circle,
-                          border: isSelected
-                              ? Border.all(color: t.accent, width: 2.5)
-                              : null,
+                          border: Border.all(
+                            color: isSelected ? t.accent : preview.hairline,
+                            width: isSelected ? 3 : 1,
+                          ),
                         ),
                         alignment: Alignment.center,
                         child: isSelected
-                            ? Icon(Icons.check, size: 22, color: t.id == 'light' ? const Color(0xFFc94f20) : Colors.white)
+                            ? Icon(Icons.check_rounded, size: 24, color: checkColor)
                             : null,
                       ),
                       const SizedBox(height: 8),
@@ -133,8 +135,8 @@ class _ThemeSheetState extends State<ThemeSheet> {
                         t.name,
                         style: GoogleFonts.manrope(
                           fontSize: 12,
-                          fontWeight: isSelected ? FontWeight.w900 : FontWeight.bold,
-                          color: isSelected ? t.primary : theme.textSub,
+                          fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                          color: isSelected ? preview.text : preview.textSub,
                         ),
                       ),
                     ],
@@ -150,8 +152,8 @@ class _ThemeSheetState extends State<ThemeSheet> {
               height: 52,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: theme.primary,
-                  foregroundColor: theme.primaryDark,
+                  backgroundColor: preview.primary,
+                  foregroundColor: preview.onAccent,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   elevation: 0,
                 ),
@@ -160,11 +162,11 @@ class _ThemeSheetState extends State<ThemeSheet> {
                   Navigator.pop(context);
                 },
                 child: Text(
-                  'APPLY',
+                  'APPLY ${preview.name.toUpperCase()}',
                   style: GoogleFonts.manrope(
                     fontWeight: FontWeight.w900,
-                    letterSpacing: 1.5,
-                    fontSize: 14,
+                    letterSpacing: 1.4,
+                    fontSize: 13,
                   ),
                 ),
               ),

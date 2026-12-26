@@ -234,12 +234,12 @@ class _ChildDetailScreenState extends State<ChildDetailScreen>
                                     child: TabBar(
                                       controller: _tabController,
                                       indicator: BoxDecoration(
-                                        color: AppStatsColors.coral,
+                                        color: theme.accent,
                                         borderRadius: BorderRadius.circular(10),
                                       ),
                                       indicatorSize: TabBarIndicatorSize.tab,
                                       dividerColor: Colors.transparent,
-                                      labelColor: const Color(0xFF1A0A04),
+                                      labelColor: theme.onAccent,
                                       unselectedLabelColor: theme.textSub,
                                       labelStyle: GoogleFonts.manrope(
                                         fontWeight: FontWeight.w800,
@@ -1466,7 +1466,7 @@ class _LimitsTabState extends State<_LimitsTab> {
                   min: 5,
                   max: 240,
                   divisions: 47,
-                  activeColor: AppStatsColors.coral,
+                  activeColor: theme.accent,
                   onChanged: (v) =>
                       setDialogState(() => dailyMinutes = v.round()),
                 ),
@@ -1480,7 +1480,7 @@ class _LimitsTabState extends State<_LimitsTab> {
                   min: 1,
                   max: 30,
                   divisions: 29,
-                  activeColor: AppStatsColors.coral,
+                  activeColor: theme.accent,
                   onChanged: (v) => setDialogState(() => maxOpens = v.round()),
                 ),
                 SwitchListTile.adaptive(
@@ -1508,8 +1508,8 @@ class _LimitsTabState extends State<_LimitsTab> {
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppStatsColors.coral,
-                foregroundColor: const Color(0xFF1A0A04),
+                backgroundColor: theme.accent,
+                foregroundColor: theme.onAccent,
               ),
               onPressed: () async {
                 final pkg = pkgCtrl.text.trim();
@@ -1568,7 +1568,7 @@ class _LimitsTabState extends State<_LimitsTab> {
               children: [
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
-                  activeColor: AppStatsColors.coral,
+                  activeColor: theme.accent,
                   title: Text(
                     'Enable study hours',
                     style: GoogleFonts.manrope(
@@ -1635,7 +1635,7 @@ class _LimitsTabState extends State<_LimitsTab> {
                   ...widget.knownApps.map((a) => CheckboxListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        activeColor: AppStatsColors.coral,
+                        activeColor: theme.accent,
                         title: Text(a.label,
                             style: GoogleFonts.manrope(
                                 color: theme.text, fontSize: 13)),
@@ -1661,8 +1661,8 @@ class _LimitsTabState extends State<_LimitsTab> {
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppStatsColors.coral,
-                foregroundColor: const Color(0xFF1A0A04),
+                backgroundColor: theme.accent,
+                foregroundColor: theme.onAccent,
               ),
               onPressed: () async {
                 Navigator.of(ctx).pop();
@@ -1729,7 +1729,7 @@ class _LimitsTabState extends State<_LimitsTab> {
                             child: Text(
                               'Configure',
                               style: GoogleFonts.manrope(
-                                color: AppStatsColors.coral,
+                                color: theme.accent,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
@@ -1774,8 +1774,8 @@ class _LimitsTabState extends State<_LimitsTab> {
                           ),
                           ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppStatsColors.coral,
-                              foregroundColor: const Color(0xFF1A0A04),
+                              backgroundColor: theme.accent,
+                              foregroundColor: theme.onAccent,
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 12, vertical: 8),
                             ),

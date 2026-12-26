@@ -753,17 +753,17 @@ class _HabitsScreenState extends State<HabitsScreen> {
             width: 52,
             height: 52,
             decoration: BoxDecoration(
-              color: AppStatsColors.coral.withOpacity(0.12),
+              color: theme.accent.withOpacity(0.12),
               shape: BoxShape.circle,
               border: Border.all(
-                color: AppStatsColors.coral.withOpacity(0.6),
+                color: theme.accent.withOpacity(0.6),
                 width: 1.5,
               ),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.check_circle_outline,
               size: 26,
-              color: AppStatsColors.coral,
+              color: theme.accent,
             ),
           ),
           const SizedBox(height: 14),
@@ -786,8 +786,8 @@ class _HabitsScreenState extends State<HabitsScreen> {
           ElevatedButton(
             onPressed: _openAddHabitModal,
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppStatsColors.coral,
-              foregroundColor: const Color(0xFF3A1205),
+              backgroundColor: theme.accent,
+              foregroundColor: theme.onAccent,
             ),
             child: const Text('Add your first habit'),
           ),
@@ -834,10 +834,10 @@ class _HabitsScreenState extends State<HabitsScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.add_circle_outline,
                       size: 20,
-                      color: AppStatsColors.coral,
+                      color: theme.accent,
                     ),
                     const SizedBox(width: 8),
                     Text(

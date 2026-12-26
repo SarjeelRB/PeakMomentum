@@ -259,8 +259,8 @@ class _ShieldScreenState extends State<ShieldScreen> with WidgetsBindingObserver
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
                             color: shield.isShieldActive
-                                ? const Color(0xFF22C55E).withOpacity(0.15)
-                                : Colors.white10,
+                                ? theme.success.withOpacity(0.15)
+                                : theme.surfaceHigh,
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
@@ -268,7 +268,9 @@ class _ShieldScreenState extends State<ShieldScreen> with WidgetsBindingObserver
                             style: GoogleFonts.manrope(
                               fontSize: 10,
                               fontWeight: FontWeight.w900,
-                              color: shield.isShieldActive ? const Color(0xFF22C55E) : Colors.white54,
+                              color: shield.isShieldActive
+                                  ? theme.success
+                                  : theme.textSecondary,
                             ),
                           ),
                         ),
