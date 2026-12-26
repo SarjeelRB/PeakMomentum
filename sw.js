@@ -1,4 +1,4 @@
-const CACHE = 'peakmomentum-v29';
+const CACHE = 'peakmomentum-v30';
 const ASSETS = [
   '/',
   '/app.html',

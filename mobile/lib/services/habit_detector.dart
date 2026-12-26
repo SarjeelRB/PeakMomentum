@@ -126,7 +126,7 @@ class HabitDetector {
   ];
 
   static final RegExp _numUnitRegex = RegExp(
-    r'(\d+(?:\.\d+)?)\s*(kms?|kilometers?|kilometres?|mins?|minutes?|hrs?|hours?|liters?|litres?|ml|l|pages?|pgs?|pg|reps?|times)\b',
+    r'(\d+(?:\.\d+)?)\s*(kms?|kilometers?|kilometres?|mins?|minutes?|hrs?|hours?|liters?|litres?|ml|l|pages?|pgs?|pg|reps?|times|steps?)\b',
     caseSensitive: false,
   );
 
@@ -164,6 +164,9 @@ class HabitDetector {
     if (rawUnit.startsWith('rep') || rawUnit == 'times') {
       return (unit: 'REPS', target: rawNum);
     }
+    if (rawUnit.startsWith('step')) {
+      return (unit: 'STEP', target: rawNum);
+    }
     return null;
   }
 
@@ -181,8 +184,8 @@ class HabitDetector {
     _KeywordRule? matchedRule;
     for (final rule in _rules) {
       for (final kw in rule.keywords) {
-        if (RegExp(r'\b' + RegExp.escape(kw) + r'\b').hasMatch(lower) ||
-            lower.contains(kw)) {
+        if (RegExp(r'\b' + RegExp.escape(kw) + r'(?:s|es|ing|ed)?\b')
+            .hasMatch(lower)) {
           matchedRule = rule;
           break;
         }

@@ -329,6 +329,15 @@ class RivalsService extends ChangeNotifier {
       await _db.runTransaction((tx) async {
         final newRef = _db.collection('usernames').doc(normalized);
         final newSnap = await tx.get(newRef);
+
+        final shouldCheckOld = oldUsername != null &&
+            oldUsername.isNotEmpty &&
+            oldUsername != normalized;
+        final oldRef = shouldCheckOld
+            ? _db.collection('usernames').doc(oldUsername)
+            : null;
+        final oldSnap = oldRef != null ? await tx.get(oldRef) : null;
+
         if (newSnap.exists) {
           final existingUid = newSnap.data()?['uid']?.toString();
           if (existingUid != uid) {
@@ -338,14 +347,11 @@ class RivalsService extends ChangeNotifier {
           tx.set(newRef, {'uid': uid});
         }
 
-        if (oldUsername != null &&
-            oldUsername.isNotEmpty &&
-            oldUsername != normalized) {
-          final oldRef = _db.collection('usernames').doc(oldUsername);
-          final oldSnap = await tx.get(oldRef);
-          if (oldSnap.exists && oldSnap.data()?['uid']?.toString() == uid) {
-            tx.delete(oldRef);
-          }
+        if (oldRef != null &&
+            oldSnap != null &&
+            oldSnap.exists &&
+            oldSnap.data()?['uid']?.toString() == uid) {
+          tx.delete(oldRef);
         }
       });
     } on RivalsException {

@@ -136,7 +136,8 @@ service cloud.firestore {
         resource.data.childUid == request.auth.uid &&
         request.resource.data.childUid == resource.data.childUid
       );
-      let validTransition = (prevStatus == 'pending' && nextStatus in ['active', 'declined']) ||
+      let validTransition = (prevStatus == 'pending' && nextStatus == 'active' && request.time < resource.data.expiresAt) ||
+        (prevStatus == 'pending' && nextStatus == 'declined') ||
         (prevStatus == 'active' && nextStatus == 'paused') ||
         (prevStatus == 'paused' && nextStatus == 'active') ||
         (nextStatus == 'ended');

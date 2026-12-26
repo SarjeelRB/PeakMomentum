@@ -14,6 +14,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.Process
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,7 @@ class ShieldService : Service() {
     private var lastForegroundPkg: String? = null
     private var lastTickTime: Long = 0L
     private var lastBlockedTime: Long = 0L
+    private var wasInteractive: Boolean = true
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -72,6 +74,7 @@ class ShieldService : Service() {
     private fun startMonitoring() {
         if (monitorJob?.isActive == true) return
         lastTickTime = System.currentTimeMillis()
+        wasInteractive = isScreenInteractive()
         monitorJob = scope.launch {
             while (isActive) {
                 try {
@@ -89,8 +92,25 @@ class ShieldService : Service() {
         }
     }
 
+    private fun isScreenInteractive(): Boolean {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return pm.isInteractive
+    }
+
     private fun checkForegroundApp() {
         val now = System.currentTimeMillis()
+        if (!isScreenInteractive()) {
+            lastForegroundPkg = null
+            lastTickTime = now
+            wasInteractive = false
+            return
+        }
+        if (!wasInteractive) {
+            wasInteractive = true
+            lastTickTime = now
+            return
+        }
+
         val deltaMs = (now - lastTickTime).coerceIn(0L, 2000L)
         lastTickTime = now
 

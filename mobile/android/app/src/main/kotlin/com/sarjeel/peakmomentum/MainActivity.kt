@@ -361,7 +361,9 @@ class MainActivity : FlutterActivity() {
             UsageEvents.Event.MOVE_TO_BACKGROUND
         }
         val screenInteractiveType = 15 // UsageEvents.Event.SCREEN_INTERACTIVE (API 28+)
+        val screenNonInteractiveType = 16 // UsageEvents.Event.SCREEN_NON_INTERACTIVE (API 28+)
         val keyguardHiddenType = 18 // UsageEvents.Event.KEYGUARD_HIDDEN (API 28+)
+        val activityStoppedType = 23 // UsageEvents.Event.ACTIVITY_STOPPED (API 29+)
 
         val pkgMs = mutableMapOf<String, Long>()
         val pkgOpens = mutableMapOf<String, Int>()
@@ -374,6 +376,7 @@ class MainActivity : FlutterActivity() {
         var lastUnlockTs = 0L
 
         var activePkg: String? = null
+        var activeClass: String? = null
         var activeStart = 0L
 
         val hourCal = Calendar.getInstance()
@@ -415,6 +418,14 @@ class MainActivity : FlutterActivity() {
                         lastInteractiveTs = ts
                     }
                 }
+                screenNonInteractiveType -> {
+                    if (activePkg != null) {
+                        addInterval(activePkg!!, activeStart, ts)
+                        lastPausedTime[activePkg!!] = ts
+                        activePkg = null
+                        activeClass = null
+                    }
+                }
                 keyguardHiddenType -> {
                     if (ts >= dayStart && ts - lastUnlockTs >= 3000L) {
                         unlockCount++
@@ -428,6 +439,7 @@ class MainActivity : FlutterActivity() {
                             addInterval(activePkg!!, activeStart, ts)
                             lastPausedTime[activePkg!!] = ts
                             activePkg = null
+                            activeClass = null
                         }
                     } else {
                         if (activePkg != null && activePkg != pkg) {
@@ -442,14 +454,18 @@ class MainActivity : FlutterActivity() {
                             activePkg = pkg
                             activeStart = maxOf(ts, dayStart)
                         }
+                        activeClass = event.className
                     }
                 }
-                pauseType -> {
+                pauseType, activityStoppedType -> {
                     val pkg = event.packageName
-                    if (pkg != null && activePkg == pkg) {
+                    val cls = event.className
+                    val matchesActiveClass = activeClass == null || cls == null || cls == activeClass
+                    if (pkg != null && activePkg == pkg && matchesActiveClass) {
                         addInterval(pkg, activeStart, ts)
                         lastPausedTime[pkg] = ts
                         activePkg = null
+                        activeClass = null
                     }
                 }
             }
