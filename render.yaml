@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: peakmomentum-api
+    runtime: python
+    buildCommand: "python3 -m py_compile server.py"
+    startCommand: "HOST=0.0.0.0 python3 server.py"
+    healthCheckPath: /api/health
+    envVars:
+      - key: HOST
+        value: "0.0.0.0"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CORS_ORIGIN
+        value: "*"

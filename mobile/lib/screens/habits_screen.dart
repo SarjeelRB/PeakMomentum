@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/app_localizations.dart';
 import '../models/habit.dart';
@@ -10,6 +9,7 @@ import '../widgets/app_states.dart';
 import '../widgets/brand_header.dart';
 import '../widgets/confetti_celebration.dart';
 import '../widgets/voice_command_handler.dart';
+import '../services/app_settings_service.dart';
 import '../services/coach_service.dart';
 import '../services/family_service.dart';
 import '../services/habit_detector.dart';
@@ -193,17 +193,13 @@ class _HabitsScreenState extends State<HabitsScreen>
   void _checkAllDoneCelebration() {
     final doneCount = _habits.where((h) => h.done).length;
     if (_habits.isNotEmpty && doneCount == _habits.length) {
-      try {
-        HapticFeedback.heavyImpact();
-      } catch (_) {}
+      AppSettingsService.instance.heavyImpact();
       ConfettiCelebrationDialog.show(context, _streakDays);
     }
   }
 
   void _toggleHabit(int index) {
-    try {
-      HapticFeedback.lightImpact();
-    } catch (_) {}
+    AppSettingsService.instance.lightImpact();
     setState(() {
       final habit = _habits[index];
       final isNowDone = !habit.done;
@@ -218,9 +214,7 @@ class _HabitsScreenState extends State<HabitsScreen>
   }
 
   void _incrementHabit(int index) {
-    try {
-      HapticFeedback.lightImpact();
-    } catch (_) {}
+    AppSettingsService.instance.lightImpact();
     setState(() {
       final habit = _habits[index];
       if (habit.done) return;

@@ -10,9 +10,10 @@ from datetime import datetime
 from urllib.parse import parse_qs, unquote, urlparse
 
 HOST = os.environ.get("HOST", "127.0.0.1")
-PORT = 8080
+PORT = int(os.environ.get("PORT", "8080"))
+CORS_ORIGIN = os.environ.get("CORS_ORIGIN", "*")
 ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.path.join(ROOT_DIR, "backend")
+DATA_DIR = os.environ.get("DATA_DIR", os.path.join(ROOT_DIR, "backend"))
 DATA_FILE = os.path.join(DATA_DIR, "habits.json")
 FLUTTER_WEB_DIR = os.path.join(ROOT_DIR, "mobile", "build", "web")
 _HABITS_MAX_BYTES = 1 * 1024 * 1024  # 1 MB
@@ -319,7 +320,7 @@ class PeakMomentumHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
         self.send_header("Pragma", "no-cache")
         self.send_header("Expires", "0")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Origin", CORS_ORIGIN)
         super().end_headers()
 
 

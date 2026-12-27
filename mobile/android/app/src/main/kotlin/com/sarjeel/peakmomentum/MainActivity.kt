@@ -2,6 +2,7 @@ package com.sarjeel.peakmomentum
 
 import android.Manifest
 import android.app.AppOpsManager
+import android.app.KeyguardManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -12,8 +13,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Build
+import android.os.CancellationSignal
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
@@ -37,12 +41,15 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "peakmomentum/shield"
         private const val VOICE_CHANNEL = "peakmomentum/voice"
+        private const val SECURITY_CHANNEL = "peakmomentum/security"
         private const val REQ_RECORD_AUDIO = 4201
         private const val REQ_SPEECH_RECOGNITION = 4202
+        private const val REQ_DEVICE_CREDENTIAL = 4203
     }
 
     private var pendingVoiceResult: MethodChannel.Result? = null
     private var pendingVoiceLocale: String = "en-IN"
+    private var pendingSecurityResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -147,6 +154,20 @@ class MainActivity : FlutterActivity() {
                         val usage = Prefs.getUsageToday(this)
                         result.success(usage)
                     }
+                    "setShieldDefaults" -> {
+                        val delaySecs = call.argument<Number>("delaySeconds")?.toInt() ?: 10
+                        val sessionMins = call.argument<Number>("sessionMinutes")?.toInt() ?: 5
+                        Prefs.setDefaultDelaySeconds(this, delaySecs)
+                        Prefs.setDefaultSessionMinutes(this, sessionMins)
+                        result.success(true)
+                    }
+                    "setFocusGuardWindow" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        val start = call.argument<String>("start") ?: "17:00"
+                        val end = call.argument<String>("end") ?: "20:00"
+                        Prefs.setFocusGuardWindow(this, enabled, start, end)
+                        result.success(true)
+                    }
                     "getShieldDiagnostics" -> {
                         result.success(
                             mapOf(
@@ -191,6 +212,102 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SECURITY_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "canAuthenticate" -> result.success(canAuthenticateDevice())
+                    "authenticate" -> {
+                        if (pendingSecurityResult != null) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        val reason = call.argument<String>("reason")?.takeIf { it.isNotBlank() }
+                            ?: "Unlock PeakMomentum"
+                        authenticateDevice(reason, result)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun canAuthenticateDevice(): Boolean {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bm = getSystemService(BiometricManager::class.java)
+            if (bm != null) {
+                val status = bm.canAuthenticate(
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                        BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                )
+                if (status == BiometricManager.BIOMETRIC_SUCCESS) return true
+            }
+        }
+        return km?.isDeviceSecure == true
+    }
+
+    private fun authenticateDevice(reason: String, result: MethodChannel.Result) {
+        if (!canAuthenticateDevice()) {
+            result.success(false)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            pendingSecurityResult = result
+            try {
+                val builder = BiometricPrompt.Builder(this)
+                    .setTitle("PeakMomentum")
+                    .setSubtitle(reason)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    builder.setAllowedAuthenticators(
+                        BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    builder.setDeviceCredentialAllowed(true)
+                }
+                val prompt = builder.build()
+                prompt.authenticate(
+                    CancellationSignal(),
+                    ContextCompat.getMainExecutor(this),
+                    object : BiometricPrompt.AuthenticationCallback() {
+                        override fun onAuthenticationSucceeded(authResult: BiometricPrompt.AuthenticationResult?) {
+                            val res = pendingSecurityResult
+                            pendingSecurityResult = null
+                            res?.success(true)
+                        }
+
+                        override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+                            val res = pendingSecurityResult
+                            pendingSecurityResult = null
+                            res?.success(false)
+                        }
+                    }
+                )
+            } catch (_: Exception) {
+                val res = pendingSecurityResult
+                pendingSecurityResult = null
+                res?.success(false)
+            }
+            return
+        }
+
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        @Suppress("DEPRECATION")
+        val intent = km?.createConfirmDeviceCredentialIntent("PeakMomentum", reason)
+        if (intent == null) {
+            result.success(false)
+            return
+        }
+        pendingSecurityResult = result
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_DEVICE_CREDENTIAL)
+        } catch (_: Exception) {
+            val res = pendingSecurityResult
+            pendingSecurityResult = null
+            res?.success(false)
+        }
     }
 
     private fun launchSpeechRecognizer() {
@@ -239,6 +356,10 @@ class MainActivity : FlutterActivity() {
             } else {
                 res?.error("cancelled", "Voice input cancelled.", null)
             }
+        } else if (requestCode == REQ_DEVICE_CREDENTIAL) {
+            val res = pendingSecurityResult
+            pendingSecurityResult = null
+            res?.success(resultCode == RESULT_OK)
         }
     }
 

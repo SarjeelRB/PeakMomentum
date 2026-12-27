@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../services/app_settings_service.dart';
 import '../services/theme_service.dart';
 
 class PauseShieldWarningModal extends StatefulWidget {
@@ -16,14 +17,16 @@ class PauseShieldWarningModal extends StatefulWidget {
   static Future<bool?> show(
     BuildContext context, {
     String appName = 'Social Feed',
-    int delaySeconds = 10,
+    int? delaySeconds,
   }) {
+    final effectiveDelay =
+        delaySeconds ?? AppSettingsService.instance.defaultDelaySecs;
     return showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => PauseShieldWarningModal(
         appName: appName,
-        delaySeconds: delaySeconds,
+        delaySeconds: effectiveDelay,
       ),
     );
   }

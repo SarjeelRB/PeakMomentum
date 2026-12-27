@@ -150,6 +150,7 @@ class ShieldService : Service() {
 
         val isBlocked = blockedSet.contains(fgPkg) ||
             studyParent != null ||
+            Prefs.isFocusGuardActiveForPackage(this, fgPkg) ||
             (limit != null && (usageMins >= limit.dailyMinutes || opens >= limit.maxOpens))
 
         if (isBlocked && Prefs.tryAcquireBlockSlot(this, 1500L)) {

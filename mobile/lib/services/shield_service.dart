@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/shield_app.dart';
+import 'app_settings_service.dart';
 
 class InstalledAppInfo {
   final String name;
@@ -272,6 +273,30 @@ class ShieldService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<void> setShieldDefaults({
+    required int delaySeconds,
+    required int sessionMinutes,
+  }) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('setShieldDefaults', {
+        'delaySeconds': delaySeconds,
+        'sessionMinutes': sessionMinutes,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> setFocusGuardWindow(FocusGuardConfig config) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('setFocusGuardWindow', {
+        'enabled': config.enabled,
+        'start': config.start,
+        'end': config.end,
+      });
+    } catch (_) {}
+  }
+
   Future<Map<String, dynamic>> getUsageSummary([DateTime? date]) async {
     if (!isSupported) return const {};
     try {
@@ -375,6 +400,12 @@ class ShieldService extends ChangeNotifier {
     }
     await setBlockedApps(hardBlocked);
     await setLimits(limits);
+    final settings = AppSettingsService.instance;
+    await setShieldDefaults(
+      delaySeconds: settings.defaultDelaySecs,
+      sessionMinutes: settings.defaultSessionMins,
+    );
+    await setFocusGuardWindow(settings.focusGuardConfig);
   }
 
   Future<void> toggleShield(bool active) async {
@@ -394,6 +425,7 @@ class ShieldService extends ChangeNotifier {
 
   Future<void> setProtectedApps(List<InstalledAppInfo> selected) async {
     final existingById = {for (final a in _apps) a.id: a};
+    final settings = AppSettingsService.instance;
     _apps = selected.map((info) {
       final prev = existingById[info.package];
       if (prev != null) {
@@ -408,6 +440,8 @@ class ShieldService extends ChangeNotifier {
         icon: '📱',
         iconBase64: info.iconBase64,
         category: 'Android App',
+        delaySeconds: settings.defaultDelaySecs,
+        sessionLimitMinutes: settings.defaultSessionMins,
       );
     }).toList();
 

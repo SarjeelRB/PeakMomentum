@@ -28,6 +28,11 @@ object Prefs {
     private const val KEY_STUDY_SCHEDULES = "parent_study_schedules"
     private const val KEY_TASK_UNLOCKS_COUNT = "task_unlocks_today"
     private const val KEY_REWARDED_HABIT_IDS = "rewarded_habit_ids_today"
+    private const val KEY_DEFAULT_DELAY_SECS = "default_delay_seconds"
+    private const val KEY_DEFAULT_SESSION_MINS = "default_session_minutes"
+    private const val KEY_FOCUS_GUARD_ENABLED = "focus_guard_enabled"
+    private const val KEY_FOCUS_GUARD_START = "focus_guard_start"
+    private const val KEY_FOCUS_GUARD_END = "focus_guard_end"
     private const val FLUTTER_PREFS_NAME = "FlutterSharedPreferences"
     private const val FLUTTER_HABITS_KEY = "flutter.pm_habits"
     private const val FLUTTER_HABITS_DIRTY_KEY = "flutter.pm_habits_dirty_from_native"
@@ -440,5 +445,49 @@ object Prefs {
 
         setTempAllow(context, pkg, TASK_UNLOCK_MS)
         return true
+    }
+
+    fun setDefaultDelaySeconds(context: Context, seconds: Int) {
+        prefs(context).edit()
+            .putInt(KEY_DEFAULT_DELAY_SECS, seconds.coerceIn(5, 120))
+            .apply()
+    }
+
+    fun getDefaultDelaySeconds(context: Context): Int =
+        prefs(context).getInt(KEY_DEFAULT_DELAY_SECS, 10).coerceIn(5, 120)
+
+    fun setDefaultSessionMinutes(context: Context, minutes: Int) {
+        prefs(context).edit()
+            .putInt(KEY_DEFAULT_SESSION_MINS, minutes.coerceIn(1, 60))
+            .apply()
+    }
+
+    fun getDefaultSessionMinutes(context: Context): Int =
+        prefs(context).getInt(KEY_DEFAULT_SESSION_MINS, 5).coerceIn(1, 60)
+
+    fun setFocusGuardWindow(context: Context, enabled: Boolean, start: String, end: String) {
+        prefs(context).edit()
+            .putBoolean(KEY_FOCUS_GUARD_ENABLED, enabled)
+            .putString(KEY_FOCUS_GUARD_START, start)
+            .putString(KEY_FOCUS_GUARD_END, end)
+            .apply()
+    }
+
+    fun isFocusGuardActiveForPackage(context: Context, pkg: String): Boolean {
+        val p = prefs(context)
+        if (!p.getBoolean(KEY_FOCUS_GUARD_ENABLED, false)) return false
+        if (getLimit(context, pkg) == null && !getBlockedApps(context).contains(pkg)) {
+            return false
+        }
+        val startMins = parseHHmm(p.getString(KEY_FOCUS_GUARD_START, "17:00") ?: "17:00")
+        val endMins = parseHHmm(p.getString(KEY_FOCUS_GUARD_END, "20:00") ?: "20:00")
+        val cal = java.util.Calendar.getInstance()
+        val nowMins = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 +
+            cal.get(java.util.Calendar.MINUTE)
+        return if (startMins <= endMins) {
+            nowMins in startMins until endMins
+        } else {
+            nowMins >= startMins || nowMins < endMins
+        }
     }
 }

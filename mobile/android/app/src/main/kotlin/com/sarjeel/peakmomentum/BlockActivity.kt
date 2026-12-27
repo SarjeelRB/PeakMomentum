@@ -58,8 +58,10 @@ class BlockActivity : Activity() {
         } else {
             emptyList()
         }
+        val defaultSessionMins = Prefs.getDefaultSessionMinutes(this)
+        val tempAllowMs = defaultSessionMins * 60L * 1000L
         val breathingEnabled = limit?.breathingEnabled ?: true
-        val delaySeconds = (limit?.delaySeconds ?: 10).coerceAtLeast(1)
+        val delaySeconds = (limit?.delaySeconds ?: Prefs.getDefaultDelaySeconds(this)).coerceAtLeast(1)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -153,7 +155,7 @@ class BlockActivity : Activity() {
         } else null
 
         val unblockBtn = Button(this).apply {
-            text = if (breathingEnabled) "Breathe... (${delaySeconds}s)" else "Unblock for 5 min"
+            text = if (breathingEnabled) "Breathe... (${delaySeconds}s)" else "Unblock for $defaultSessionMins min"
             isEnabled = !breathingEnabled
             setTextColor(Color.WHITE)
             textSize = 13f
@@ -165,7 +167,7 @@ class BlockActivity : Activity() {
             setPadding(48, 28, 48, 28)
             setOnClickListener {
                 if (pkg.isNotEmpty() && Prefs.canBypassWithTask(this@BlockActivity, pkg)) {
-                    Prefs.setTempAllow(this@BlockActivity, pkg, TEMP_ALLOW_MS)
+                    Prefs.setTempAllow(this@BlockActivity, pkg, tempAllowMs)
                     packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) }
                 }
                 finish()
@@ -204,7 +206,7 @@ class BlockActivity : Activity() {
 
                 override fun onFinish() {
                     unblockBtn.isEnabled = true
-                    unblockBtn.text = "Unblock for 5 min"
+                    unblockBtn.text = "Unblock for $defaultSessionMins min"
                 }
             }.start()
         }

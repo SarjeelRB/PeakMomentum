@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
+import '../services/app_settings_service.dart';
 import '../services/family_service.dart';
 import '../services/notification_service.dart';
 import '../services/theme_service.dart';
@@ -26,6 +27,8 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _currentIndex = 0;
+  bool _locked = false;
+  bool _authInProgress = false;
 
   final List<Widget> _screens = const [
     HabitsScreen(),
@@ -48,9 +51,14 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     MainShell.requestedTab.addListener(_onRequestedTab);
+    _locked = AppSettingsService.instance.biometricLockEnabled &&
+        AppSettingsService.instance.isBiometricPlatformSupported;
     FamilyService.instance.syncTodayForActiveLinks();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
+      if (!mounted) return;
+      if (_locked) {
+        _promptUnlock();
+      } else {
         NotificationService.instance.onAuthenticatedShellReady(context);
       }
     });
@@ -65,9 +73,34 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.paused) {
+      if (!_authInProgress &&
+          AppSettingsService.instance.biometricLockEnabled &&
+          AppSettingsService.instance.isBiometricPlatformSupported) {
+        setState(() => _locked = true);
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      if (_locked && !_authInProgress) {
+        _promptUnlock();
+      }
       FamilyService.instance.syncTodayForActiveLinks();
       NotificationService.instance.rescheduleAll();
+    }
+  }
+
+  Future<void> _promptUnlock() async {
+    if (_authInProgress) return;
+    setState(() => _authInProgress = true);
+    final ok = await AppSettingsService.instance.authenticate(
+      reason: 'Unlock PeakMomentum',
+    );
+    if (!mounted) return;
+    setState(() {
+      _authInProgress = false;
+      if (ok) _locked = false;
+    });
+    if (ok) {
+      NotificationService.instance.onAuthenticatedShellReady(context);
     }
   }
 
@@ -96,6 +129,54 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             NavVisibilityController.navVisible.value && !(isCoach && keyboardOpen);
         final duration =
             animEnabled ? const Duration(milliseconds: 350) : Duration.zero;
+
+        if (_locked) {
+          return Scaffold(
+            backgroundColor: theme.background,
+            body: SafeArea(
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 68,
+                        height: 68,
+                        decoration: BoxDecoration(
+                          color: theme.accent.withOpacity(0.14),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.lock_outline_rounded,
+                          color: theme.accent,
+                          size: 32,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Text('PeakMomentum Locked', style: theme.title),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Verify your fingerprint, face, or screen lock to continue.',
+                        textAlign: TextAlign.center,
+                        style: theme.caption.copyWith(fontSize: 13.5),
+                      ),
+                      const SizedBox(height: 24),
+                      SizedBox(
+                        width: 200,
+                        child: ElevatedButton.icon(
+                          onPressed: _authInProgress ? null : _promptUnlock,
+                          icon: const Icon(Icons.fingerprint_rounded),
+                          label: const Text('Unlock'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
 
         return Scaffold(
           backgroundColor: theme.background,

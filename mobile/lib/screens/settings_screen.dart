@@ -3,8 +3,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/habit.dart';
 import '../l10n/app_localizations.dart';
+import '../services/app_settings_service.dart';
 import '../services/auth_service.dart';
 import '../services/locale_service.dart';
+import '../services/shield_service.dart';
 import '../services/theme_service.dart';
 import '../services/habit_storage_service.dart';
 import '../services/notification_service.dart';
@@ -59,6 +61,12 @@ class _SettingsScreenState extends State<SettingsScreen>
     WidgetsBinding.instance.addObserver(this);
     _profileName = AuthService.instance.displayName;
     _animations = ThemeService.instance.animationsEnabled;
+    final appSettings = AppSettingsService.instance;
+    _haptics = appSettings.hapticsEnabled;
+    _biometricLock = appSettings.biometricLockEnabled;
+    _focusGuardWindow = appSettings.focusGuardWindow;
+    _defaultDelaySecs = appSettings.defaultDelaySecs;
+    _defaultSessionMins = appSettings.defaultSessionMins;
     _checkCoachStatus();
     _loadReminderState();
     RivalsService.instance.refreshFriends();
@@ -715,7 +723,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                       theme,
                     ),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
-                    _buildToggleRow('Haptic Feedback', _haptics, (v) => setState(() => _haptics = v), theme),
+                    _buildToggleRow('Haptic Feedback', _haptics, (v) async {
+                      setState(() => _haptics = v);
+                      await AppSettingsService.instance.setHapticsEnabled(v);
+                    }, theme),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
                     _buildToggleRow('Animations', _animations, (v) {
                       setState(() => _animations = v);
@@ -863,9 +874,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                         Row(
                           children: [
                             IconButton(
-                              onPressed: () {
+                              onPressed: () async {
                                 if (_defaultDelaySecs > 5) {
-                                  setState(() => _defaultDelaySecs -= 5);
+                                  final next = _defaultDelaySecs - 5;
+                                  setState(() => _defaultDelaySecs = next);
+                                  await AppSettingsService.instance.setDefaultDelaySecs(next);
+                                  await ShieldService.instance.setShieldDefaults(
+                                    delaySeconds: next,
+                                    sessionMinutes: _defaultSessionMins,
+                                  );
                                 }
                               },
                               icon: Icon(Icons.remove, size: 16, color: theme.text),
@@ -876,7 +893,17 @@ class _SettingsScreenState extends State<SettingsScreen>
                               child: Text('$_defaultDelaySecs s', style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 13, color: theme.text)),
                             ),
                             IconButton(
-                              onPressed: () => setState(() => _defaultDelaySecs += 5),
+                              onPressed: () async {
+                                if (_defaultDelaySecs < 120) {
+                                  final next = _defaultDelaySecs + 5;
+                                  setState(() => _defaultDelaySecs = next);
+                                  await AppSettingsService.instance.setDefaultDelaySecs(next);
+                                  await ShieldService.instance.setShieldDefaults(
+                                    delaySeconds: next,
+                                    sessionMinutes: _defaultSessionMins,
+                                  );
+                                }
+                              },
                               icon: Icon(Icons.add, size: 16, color: theme.primaryDark),
                               style: IconButton.styleFrom(backgroundColor: theme.primary, padding: EdgeInsets.zero, minimumSize: const Size(28, 28)),
                             ),
@@ -903,9 +930,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                         Row(
                           children: [
                             IconButton(
-                              onPressed: () {
+                              onPressed: () async {
                                 if (_defaultSessionMins > 1) {
-                                  setState(() => _defaultSessionMins -= 1);
+                                  final next = _defaultSessionMins - 1;
+                                  setState(() => _defaultSessionMins = next);
+                                  await AppSettingsService.instance.setDefaultSessionMins(next);
+                                  await ShieldService.instance.setShieldDefaults(
+                                    delaySeconds: _defaultDelaySecs,
+                                    sessionMinutes: next,
+                                  );
                                 }
                               },
                               icon: Icon(Icons.remove, size: 16, color: theme.text),
@@ -916,7 +949,17 @@ class _SettingsScreenState extends State<SettingsScreen>
                               child: Text('$_defaultSessionMins m', style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 13, color: theme.text)),
                             ),
                             IconButton(
-                              onPressed: () => setState(() => _defaultSessionMins += 1),
+                              onPressed: () async {
+                                if (_defaultSessionMins < 60) {
+                                  final next = _defaultSessionMins + 1;
+                                  setState(() => _defaultSessionMins = next);
+                                  await AppSettingsService.instance.setDefaultSessionMins(next);
+                                  await ShieldService.instance.setShieldDefaults(
+                                    delaySeconds: _defaultDelaySecs,
+                                    sessionMinutes: next,
+                                  );
+                                }
+                              },
                               icon: Icon(Icons.add, size: 16, color: theme.primaryDark),
                               style: IconButton.styleFrom(backgroundColor: theme.primary, padding: EdgeInsets.zero, minimumSize: const Size(28, 28)),
                             ),
@@ -926,15 +969,62 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                     const SizedBox(height: 12),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
-                    _buildToggleRow('Biometric Lock', _biometricLock, (v) => setState(() => _biometricLock = v), theme),
+                    _buildToggleRow('Biometric Lock', _biometricLock, (v) async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final appSettings = AppSettingsService.instance;
+                      if (v) {
+                        final available = await appSettings.canAuthenticate();
+                        if (!available) {
+                          if (!mounted) return;
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text('Set up fingerprint, face, or screen lock on your device first.'),
+                            ),
+                          );
+                          return;
+                        }
+                        final ok = await appSettings.authenticate(
+                          reason: 'Confirm to enable Biometric Lock',
+                        );
+                        if (!ok) {
+                          if (!mounted) return;
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text('Authentication cancelled. Biometric Lock stays off.'),
+                            ),
+                          );
+                          return;
+                        }
+                      }
+                      await appSettings.setBiometricLockEnabled(v);
+                      if (!mounted) return;
+                      setState(() => _biometricLock = v);
+                    }, theme),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
                     _buildNavigationRow(
                       'Focus Guard Schedule',
                       _focusGuardWindow,
-                      () {
-                        const windows = ['5:00 PM – 8:00 PM', '9:00 AM – 12:00 PM', '8:00 PM – 11:00 PM'];
-                        final next = windows[(windows.indexOf(_focusGuardWindow) + 1) % windows.length];
+                      () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        const windows = AppSettingsService.focusGuardWindows;
+                        final idx = windows.indexOf(_focusGuardWindow);
+                        final next = windows[(idx < 0 ? 0 : idx + 1) % windows.length];
                         setState(() => _focusGuardWindow = next);
+                        await AppSettingsService.instance.setFocusGuardWindow(next);
+                        await ShieldService.instance.setFocusGuardWindow(
+                          AppSettingsService.instance.focusGuardConfig,
+                        );
+                        if (!mounted) return;
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              next == 'Off'
+                                  ? 'Focus Guard schedule turned off.'
+                                  : 'Focus Guard set to $next for controlled apps.',
+                            ),
+                            duration: const Duration(seconds: 2),
+                          ),
+                        );
                       },
                       theme,
                     ),

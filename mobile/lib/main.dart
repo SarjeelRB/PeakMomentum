@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
 import 'l10n/app_localizations.dart';
+import 'services/app_settings_service.dart';
 import 'services/auth_service.dart';
 import 'services/locale_service.dart';
 import 'services/theme_service.dart';
@@ -29,6 +30,7 @@ void main() async {
   await prefs.remove('pm_gemini_key');
   await ThemeService.instance.init();
   await LocaleService.instance.init();
+  await AppSettingsService.instance.init();
   await SyncService.init();
   await ShieldService.instance.init();
   await FamilyService.instance.init();

@@ -61,6 +61,7 @@ class ShieldAccessibilityService : AccessibilityService() {
     private fun isPackageBlocked(pkg: String): Boolean {
         if (Prefs.getBlockedApps(this).contains(pkg)) return true
         if (Prefs.getActiveStudyParentForPackage(this, pkg) != null) return true
+        if (Prefs.isFocusGuardActiveForPackage(this, pkg)) return true
 
         val limit = Prefs.getLimit(this, pkg) ?: return false
         val usage = Prefs.getUsageToday(this)[pkg]

@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../l10n/app_localizations.dart';
 import '../config/badges_config.dart';
+import '../services/app_settings_service.dart';
 import '../services/habit_storage_service.dart';
 import '../services/rivals_service.dart';
 import '../services/shield_service.dart';
@@ -343,9 +343,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   }
 
   void _triggerConfettiBurst(Color accent) {
-    try {
-      HapticFeedback.lightImpact();
-    } catch (_) {}
+    AppSettingsService.instance.lightImpact();
     final overlay = Overlay.maybeOf(context);
     if (overlay == null) return;
     late OverlayEntry entry;
