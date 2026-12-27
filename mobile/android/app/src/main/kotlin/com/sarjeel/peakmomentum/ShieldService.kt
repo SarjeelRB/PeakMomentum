@@ -118,6 +118,7 @@ class ShieldService : Service() {
 
         val fgPkg = queryLatestForegroundPackage(now) ?: lastForegroundPkg ?: return
         if (shouldIgnorePackage(fgPkg)) {
+            BlockOverlayManager.dismiss()
             lastForegroundPkg = null
             return
         }
@@ -216,6 +217,14 @@ class ShieldService : Service() {
     }
 
     private fun triggerBlock(pkg: String) {
+        if (BlockOverlayManager.isShowingFor(pkg)) return
+        val overlayShown = BlockOverlayManager.show(this, pkg)
+        if (overlayShown) {
+            Prefs.setLastBlockDebug(this, "Blocked $pkg via service overlay")
+            android.util.Log.d("PMShield", "Blocking $pkg via ShieldService overlay")
+            return
+        }
+
         val blockIntent = Intent(this, BlockActivity::class.java).apply {
             putExtra(BlockActivity.EXTRA_PACKAGE_NAME, pkg)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -223,10 +232,12 @@ class ShieldService : Service() {
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         try {
-            android.util.Log.d("PMShield", "Blocking $pkg via ShieldService")
+            android.util.Log.d("PMShield", "Blocking $pkg via ShieldService activity")
             startActivity(blockIntent)
+            Prefs.setLastBlockDebug(this, "Blocked $pkg via service activity")
         } catch (e: Exception) {
             Prefs.releaseBlockSlot()
+            Prefs.setLastBlockDebug(this, "Service block failed $pkg: ${e.javaClass.simpleName}")
             android.util.Log.e("PMShield", "ShieldService failed to launch BlockActivity for $pkg", e)
         }
     }

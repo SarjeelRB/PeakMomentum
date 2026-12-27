@@ -1015,14 +1015,31 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
       );
     }
 
+    final lastDebug = (_shieldDiagnostics['lastBlockDebug'] ?? '').toString().trim();
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Text(
-        'Shield active · Accessibility ON · $limitsCount rule${limitsCount == 1 ? '' : 's'} synced',
-        style: theme.caption.copyWith(
-          color: theme.accent,
-          fontWeight: FontWeight.w600,
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Shield active · Accessibility ON · $limitsCount rule${limitsCount == 1 ? '' : 's'} synced',
+            style: theme.caption.copyWith(
+              color: theme.accent,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (lastDebug.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                'Last event: $lastDebug',
+                style: theme.caption.copyWith(
+                  color: theme.textSecondary,
+                  fontSize: 11,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

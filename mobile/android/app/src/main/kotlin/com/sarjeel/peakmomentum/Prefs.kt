@@ -490,4 +490,14 @@ object Prefs {
             nowMins >= startMins || nowMins < endMins
         }
     }
+
+    fun setLastBlockDebug(context: Context, message: String) {
+        val stamp = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
+        prefs(context).edit()
+            .putString("last_block_debug", "$stamp · $message")
+            .apply()
+    }
+
+    fun getLastBlockDebug(context: Context): String =
+        prefs(context).getString("last_block_debug", "") ?: ""
 }

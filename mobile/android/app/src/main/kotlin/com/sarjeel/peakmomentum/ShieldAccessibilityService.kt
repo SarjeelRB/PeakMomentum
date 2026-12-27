@@ -15,6 +15,7 @@ class ShieldAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         refreshHomeLauncher()
+        Prefs.setLastBlockDebug(this, "Accessibility connected")
         Log.d("PMShield", "Accessibility service connected")
     }
 
@@ -24,9 +25,11 @@ class ShieldAccessibilityService : AccessibilityService() {
 
         val pkg = event.packageName?.toString() ?: return
 
-        if (pkg == packageName) return
+        if (pkg == packageName || isHomeLauncher(pkg)) {
+            BlockOverlayManager.dismiss()
+            return
+        }
         if (pkg == "com.android.systemui") return
-        if (isHomeLauncher(pkg)) return
 
         if (!Prefs.isShieldActive(this)) {
             Log.d("PMShield", "Skip $pkg: shield_active is false")
@@ -39,9 +42,17 @@ class ShieldAccessibilityService : AccessibilityService() {
 
         if (!isPackageBlocked(pkg)) return
 
+        if (BlockOverlayManager.isShowingFor(pkg)) return
+
         if (Prefs.tryAcquireBlockSlot(this, 1500L)) {
             Prefs.incrementBlockedAttempts(this)
             Log.d("PMShield", "Blocking $pkg via AccessibilityService")
+
+            val overlayShown = BlockOverlayManager.show(this, pkg)
+            if (overlayShown) {
+                Prefs.setLastBlockDebug(this, "Blocked $pkg via a11y overlay")
+                return
+            }
 
             val intent = Intent(this, BlockActivity::class.java).apply {
                 putExtra(BlockActivity.EXTRA_PACKAGE_NAME, pkg)
@@ -51,8 +62,10 @@ class ShieldAccessibilityService : AccessibilityService() {
             }
             try {
                 startActivity(intent)
+                Prefs.setLastBlockDebug(this, "Blocked $pkg via a11y activity")
             } catch (e: Exception) {
                 Prefs.releaseBlockSlot()
+                Prefs.setLastBlockDebug(this, "Block failed $pkg: ${e.javaClass.simpleName}")
                 Log.e("PMShield", "Failed to launch BlockActivity for $pkg", e)
             }
         }
