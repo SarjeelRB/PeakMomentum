@@ -150,6 +150,15 @@ class ShieldService extends ChangeNotifier {
     }
   }
 
+  Future<bool> hasAccessibilityPermission() async {
+    if (!isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('hasAccessibilityPermission') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> isBatteryOptimizationIgnored() async {
     if (!isSupported) return false;
     try {
@@ -164,6 +173,19 @@ class ShieldService extends ChangeNotifier {
     final usage = await hasUsageAccess();
     final overlay = await hasOverlayPermission();
     return usage && overlay;
+  }
+
+  Future<Map<String, dynamic>> getShieldDiagnostics() async {
+    if (!isSupported) return const {};
+    try {
+      final raw = await _channel.invokeMethod<dynamic>('getShieldDiagnostics');
+      if (raw is Map) {
+        return _deepConvertMap(raw);
+      }
+      return const {};
+    } catch (_) {
+      return const {};
+    }
   }
 
   Future<void> openUsageSettings() async {
@@ -184,6 +206,13 @@ class ShieldService extends ChangeNotifier {
     if (!isSupported) return;
     try {
       await _channel.invokeMethod('openNotificationSettings');
+    } catch (_) {}
+  }
+
+  Future<void> openAccessibilitySettings() async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('openAccessibilitySettings');
     } catch (_) {}
   }
 

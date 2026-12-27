@@ -39,6 +39,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
   bool _hasUsageAccess = false;
   LocalUsageSummary? _todayUsageSummary;
   Map<String, Uint8List?> _appIconsByPackage = {};
+  Map<String, dynamic> _shieldDiagnostics = const {};
 
   final List<int> _durations = [25, 45, 60, 90];
 
@@ -84,16 +85,25 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
         _usageLoading = false;
         _hasUsageAccess = false;
         _todayUsageSummary = null;
+        _shieldDiagnostics = const {};
       });
       return;
     }
 
-    final granted = await shield.hasUsageAccess();
+    var diag = await shield.getShieldDiagnostics();
+    if (shield.isShieldActive && diag['nativeShieldActive'] == false) {
+      await shield.syncNativeConfig();
+      await shield.startShield();
+      diag = await shield.getShieldDiagnostics();
+    }
+
+    final granted = diag['hasUsageAccess'] == true || await shield.hasUsageAccess();
     if (!mounted) return;
     if (!granted) {
       setState(() {
         _hasUsageAccess = false;
         _todayUsageSummary = null;
+        _shieldDiagnostics = diag;
         _usageLoading = false;
       });
       return;
@@ -117,8 +127,16 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
       _hasUsageAccess = true;
       _todayUsageSummary = LocalUsageSummary.fromMap(rawSummary, dateKey: dateKey);
       _appIconsByPackage = icons;
+      _shieldDiagnostics = diag;
       _usageLoading = false;
     });
+  }
+
+  Future<void> _openShieldPermissions() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const ShieldPermissionsScreen()),
+    );
+    if (mounted) await _loadScreenTime();
   }
 
   void _openScreenTime() {
@@ -227,6 +245,8 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
     }
 
     await shield.toggleShield(val);
+    if (!mounted) return;
+    await _loadScreenTime();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -824,6 +844,33 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                                         onChanged: _toggleShieldProtection,
                                       ),
                                       const SizedBox(width: 4),
+                                      IconButton(
+                                        onPressed: _openShieldPermissions,
+                                        tooltip: 'Shield permissions',
+                                        icon: Icon(
+                                          (_shieldDiagnostics['hasUsageAccess'] == true &&
+                                                  _shieldDiagnostics['hasOverlay'] == true &&
+                                                  _shieldDiagnostics['hasAccessibility'] == true)
+                                              ? Icons.verified_user_outlined
+                                              : Icons.gpp_maybe_outlined,
+                                          color: (_shieldDiagnostics['hasUsageAccess'] == true &&
+                                                  _shieldDiagnostics['hasOverlay'] == true &&
+                                                  _shieldDiagnostics['hasAccessibility'] == true)
+                                              ? theme.accent
+                                              : theme.danger,
+                                          size: 20,
+                                        ),
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: theme.surfaceHigh,
+                                          padding: const EdgeInsets.all(8),
+                                          minimumSize: const Size(36, 36),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
                                     ],
                                     IconButton(
                                       onPressed: _showInstalledAppsPicker,
@@ -843,6 +890,8 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                                 ),
                               ],
                             ),
+                            if (shield.isSupported && _shieldDiagnostics.isNotEmpty)
+                              _buildShieldStatusBanner(shield, theme),
                             const SizedBox(height: 12),
                             if (!shield.isSupported)
                               Padding(
@@ -906,12 +955,88 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
     );
   }
 
+  Widget _buildShieldStatusBanner(ShieldService shield, AppTheme theme) {
+    final hasUsage = _shieldDiagnostics['hasUsageAccess'] == true;
+    final hasOverlay = _shieldDiagnostics['hasOverlay'] == true;
+    final hasAccessibility = _shieldDiagnostics['hasAccessibility'] == true;
+    final nativeActive = _shieldDiagnostics['nativeShieldActive'] == true;
+    final limitsCount = (_shieldDiagnostics['limitsCount'] as num?)?.toInt() ?? 0;
+
+    final missing = <String>[];
+    if (!hasUsage) missing.add('Usage Access');
+    if (!hasOverlay) missing.add('Overlay');
+    if (!hasAccessibility) missing.add('Accessibility');
+
+    if (missing.isNotEmpty) {
+      return GestureDetector(
+        onTap: _openShieldPermissions,
+        child: Container(
+          margin: const EdgeInsets.only(top: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: theme.danger.withOpacity(0.10),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: theme.danger.withOpacity(0.35)),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.gpp_maybe_outlined, color: theme.danger, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Turn on ${missing.join(', ')} so apps get blocked.',
+                  style: theme.caption.copyWith(
+                    color: theme.danger,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Fix',
+                style: theme.caption.copyWith(
+                  color: theme.danger,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (!shield.isShieldActive || !nativeActive) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          'Shield paused — turn the switch ON to block apps.',
+          style: theme.caption.copyWith(color: theme.textSecondary),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(
+        'Shield active · Accessibility ON · $limitsCount rule${limitsCount == 1 ? '' : 's'} synced',
+        style: theme.caption.copyWith(
+          color: theme.accent,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
   Widget _buildAppRow(ShieldApp app, AppTheme theme) {
-    final double pct = app.usagePercent;
     final iconBytes = ShieldService.instance
         .decodeIcon(app.iconBase64, packageKey: app.id);
     final usedMinutes =
         _todayUsageSummary?.minutesByPackage[app.id] ?? app.usageMinutes;
+    final bool isOverLimit = app.isOverLimit ||
+        (app.dailyLimitMinutes > 0 && usedMinutes >= app.dailyLimitMinutes);
+    final double pct = app.dailyLimitMinutes > 0
+        ? (usedMinutes / app.dailyLimitMinutes).clamp(0.0, 1.0)
+        : 0.0;
 
     return GestureDetector(
       onTap: () => _showEditAppSheet(app),
@@ -935,11 +1060,11 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    app.isOverLimit
+                    isOverLimit
                         ? 'Over limit · ${formatScreenTimeMinutes(usedMinutes)} / ${formatScreenTimeMinutes(app.dailyLimitMinutes)}'
                         : 'Today: ${formatScreenTimeMinutes(usedMinutes)} · Limit ${formatScreenTimeMinutes(app.dailyLimitMinutes)}',
                     style: theme.caption.copyWith(
-                      color: app.isOverLimit ? theme.danger : theme.textSecondary,
+                      color: isOverLimit ? theme.danger : theme.textSecondary,
                     ),
                   ),
                 ],
@@ -960,7 +1085,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                       minHeight: 6,
                       backgroundColor: theme.surface,
                       valueColor: AlwaysStoppedAnimation<Color>(
-                        app.isOverLimit ? theme.danger : theme.accent,
+                        isOverLimit ? theme.danger : theme.accent,
                       ),
                     );
                   },

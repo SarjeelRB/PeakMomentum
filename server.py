@@ -16,6 +16,8 @@ DATA_DIR = os.path.join(ROOT_DIR, "backend")
 DATA_FILE = os.path.join(DATA_DIR, "habits.json")
 FLUTTER_WEB_DIR = os.path.join(ROOT_DIR, "mobile", "build", "web")
 _HABITS_MAX_BYTES = 1 * 1024 * 1024  # 1 MB
+_COACH_MAX_BYTES = 64 * 1024  # 64 KB
+_HABITS_LOCK = threading.Lock()
 
 os.makedirs(DATA_DIR, exist_ok=True)
 
@@ -72,8 +74,15 @@ class PeakMomentumHandler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _read_json_body(self):
-        length = int(self.headers.get("Content-Length", "0"))
+    def _read_json_body(self, max_bytes=None):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise ValueError("Invalid Content-Length")
+        if length < 0:
+            raise ValueError("Invalid Content-Length")
+        if max_bytes is not None and length > max_bytes:
+            raise OverflowError("Request body too large")
         raw = self.rfile.read(length) if length > 0 else b"{}"
         return json.loads(raw.decode("utf-8"))
 
@@ -181,10 +190,11 @@ class PeakMomentumHandler(http.server.SimpleHTTPRequestHandler):
                 if not isinstance(habits, list):
                     self._send_json(400, {"error": "Habits payload must be a JSON array"})
                     return
-                tmp_file = f"{DATA_FILE}.tmp"
-                with open(tmp_file, "w", encoding="utf-8") as f:
-                    json.dump(habits, f, indent=2)
-                os.replace(tmp_file, DATA_FILE)
+                with _HABITS_LOCK:
+                    tmp_file = f"{DATA_FILE}.tmp"
+                    with open(tmp_file, "w", encoding="utf-8") as f:
+                        json.dump(habits, f, indent=2)
+                    os.replace(tmp_file, DATA_FILE)
                 self._send_json(200, {"ok": True})
             except Exception as e:
                 self._send_json(400, {"error": f"Invalid JSON: {e}"})
@@ -214,9 +224,16 @@ class PeakMomentumHandler(http.server.SimpleHTTPRequestHandler):
             _COACH_RATE_LOG[client_ip] = timestamps
 
         try:
-            payload = self._read_json_body()
+            payload = self._read_json_body(max_bytes=_COACH_MAX_BYTES)
+        except OverflowError:
+            self._send_json(413, {"error": "Request body too large"})
+            return
         except Exception as e:
             self._send_json(400, {"error": f"Invalid JSON: {e}"})
+            return
+
+        if not isinstance(payload, dict):
+            self._send_json(400, {"error": "Request body must be a JSON object"})
             return
 
         message = str(payload.get("message", "")).strip()

@@ -40,6 +40,8 @@ class ShieldService : Service() {
     private var lastTickTime: Long = 0L
     private var lastBlockedTime: Long = 0L
     private var wasInteractive: Boolean = true
+    private var lastSystemUsageCheckMs: Long = 0L
+    private var lastCheckedSysPkg: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -133,14 +135,24 @@ class ShieldService : Service() {
         val studyParent = Prefs.getActiveStudyParentForPackage(this, fgPkg)
         val limit = Prefs.getLimit(this, fgPkg)
         val usageMap = Prefs.getUsageToday(this)[fgPkg]
-        val usageMins = usageMap?.get("usageMinutes") ?: 0
-        val opens = usageMap?.get("openCount") ?: 0
+        var usageMins = usageMap?.get("usageMinutes") ?: 0
+        var opens = usageMap?.get("openCount") ?: 0
+
+        val hitPrefsLimit = limit != null &&
+            (usageMins >= limit.dailyMinutes || opens >= limit.maxOpens)
+        if (limit != null && !hitPrefsLimit && (now - lastSystemUsageCheckMs > 5000L || fgPkg != lastCheckedSysPkg)) {
+            lastSystemUsageCheckMs = now
+            lastCheckedSysPkg = fgPkg
+            val sys = UsageHelper.getTodayAppUsage(this, fgPkg)
+            usageMins = maxOf(usageMins, sys.minutes)
+            opens = maxOf(opens, sys.opens)
+        }
 
         val isBlocked = blockedSet.contains(fgPkg) ||
             studyParent != null ||
             (limit != null && (usageMins >= limit.dailyMinutes || opens >= limit.maxOpens))
 
-        if (isBlocked && (now - lastBlockedTime > 1500L)) {
+        if (isBlocked && Prefs.tryAcquireBlockSlot(this, 1500L)) {
             lastBlockedTime = now
             Prefs.incrementBlockedAttempts(this)
             triggerBlock(fgPkg)
@@ -209,7 +221,13 @@ class ShieldService : Service() {
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
-        startActivity(blockIntent)
+        try {
+            android.util.Log.d("PMShield", "Blocking $pkg via ShieldService")
+            startActivity(blockIntent)
+        } catch (e: Exception) {
+            Prefs.releaseBlockSlot()
+            android.util.Log.e("PMShield", "ShieldService failed to launch BlockActivity for $pkg", e)
+        }
     }
 
     private fun hasUsageStatsPermission(): Boolean {

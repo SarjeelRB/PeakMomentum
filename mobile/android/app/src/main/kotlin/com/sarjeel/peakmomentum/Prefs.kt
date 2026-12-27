@@ -186,6 +186,31 @@ object Prefs {
         return next
     }
 
+    @Volatile
+    private var lastBlockTriggerMs: Long = 0L
+
+    @Synchronized
+    fun tryAcquireBlockSlot(context: Context, cooldownMs: Long = 1500L): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - lastBlockTriggerMs <= cooldownMs) return false
+        lastBlockTriggerMs = now
+        return true
+    }
+
+    @Synchronized
+    fun releaseBlockSlot() {
+        lastBlockTriggerMs = 0L
+    }
+
+    fun getLimitsCount(context: Context): Int {
+        val raw = prefs(context).getString(KEY_LIMITS, "{}") ?: "{}"
+        return try {
+            JSONObject(raw).length()
+        } catch (_: Exception) {
+            0
+        }
+    }
+
     fun getBlockedAttempts(context: Context): Int {
         ensureToday(context)
         return prefs(context).getInt(KEY_BLOCKED_ATTEMPTS, 0)

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/habit.dart';
 import '../l10n/app_localizations.dart';
 import '../services/auth_service.dart';
@@ -78,12 +79,15 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<void> _loadReminderState() async {
+    final prefs = await SharedPreferences.getInstance();
     final settings = await NotificationService.instance.loadSettings();
     final hasPerm = NotificationService.instance.isSupported
         ? await NotificationService.instance.hasNotificationPermission()
         : true;
     if (!mounted) return;
     setState(() {
+      _startSunday = prefs.getBool('pm_start_sunday') ?? false;
+      _use24HrClock = prefs.getBool('pm_use_24hr_clock') ?? true;
       _remindersEnabled = settings.enabled;
       _reminderTime = settings.time;
       _streakReminderEnabled = settings.streakReminderEnabled;
@@ -565,9 +569,17 @@ class _SettingsScreenState extends State<SettingsScreen>
                   title: AppLocalizations.of(context).general,
                   theme: theme,
                   children: [
-                    _buildToggleRow('Start week from Sunday', _startSunday, (v) => setState(() => _startSunday = v), theme),
+                    _buildToggleRow('Start week from Sunday', _startSunday, (v) async {
+                      setState(() => _startSunday = v);
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.setBool('pm_start_sunday', v);
+                    }, theme),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
-                    _buildToggleRow('Use 24hr clock', _use24HrClock, (v) => setState(() => _use24HrClock = v), theme),
+                    _buildToggleRow('Use 24hr clock', _use24HrClock, (v) async {
+                      setState(() => _use24HrClock = v);
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.setBool('pm_use_24hr_clock', v);
+                    }, theme),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
                     _buildNavigationRow(
                       AppLocalizations.of(context).language,

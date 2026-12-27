@@ -16,6 +16,7 @@ class _ShieldPermissionsScreenState extends State<ShieldPermissionsScreen>
   bool _overlay = false;
   bool _notifications = false;
   bool _batteryExempt = false;
+  bool _accessibility = false;
   bool _checking = true;
 
   @override
@@ -50,6 +51,7 @@ class _ShieldPermissionsScreenState extends State<ShieldPermissionsScreen>
       shield.hasOverlayPermission(),
       shield.hasNotificationPermission(),
       shield.isBatteryOptimizationIgnored(),
+      shield.hasAccessibilityPermission(),
     ]);
 
     if (!mounted) return;
@@ -58,6 +60,7 @@ class _ShieldPermissionsScreenState extends State<ShieldPermissionsScreen>
       _overlay = results[1];
       _notifications = results[2];
       _batteryExempt = results[3];
+      _accessibility = results[4];
       _checking = false;
     });
   }
@@ -156,6 +159,15 @@ class _ShieldPermissionsScreenState extends State<ShieldPermissionsScreen>
                     onPressed: shield.requestBatteryExemption,
                     theme: theme,
                   ),
+                  _buildStepCard(
+                    step: 5,
+                    title: 'Accessibility Service',
+                    description: 'PeakMomentum Shield blocks apps that passed their limit as soon as they open. On Android 13+, enable "Allow restricted settings" in App info if needed.',
+                    granted: _accessibility,
+                    onPressed: shield.openAccessibilitySettings,
+                    buttonLabel: 'Open Settings',
+                    theme: theme,
+                  ),
                 ],
                 const SizedBox(height: 16),
                 SizedBox(
@@ -186,6 +198,7 @@ class _ShieldPermissionsScreenState extends State<ShieldPermissionsScreen>
     required bool granted,
     required VoidCallback onPressed,
     required dynamic theme,
+    String buttonLabel = 'Grant',
   }) {
     const green = Color(0xFF22C55E);
     return Container(
@@ -265,7 +278,7 @@ class _ShieldPermissionsScreenState extends State<ShieldPermissionsScreen>
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
                         child: Text(
-                          'Grant',
+                          buttonLabel,
                           style: GoogleFonts.manrope(fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                       ),

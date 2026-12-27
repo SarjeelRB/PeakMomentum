@@ -48,7 +48,7 @@ class CoachException implements Exception {
       case CoachErrorType.network:
         return "Can't reach the coach. Check your connection.";
       case CoachErrorType.rateLimited:
-        return 'Daily limit reached, try later';
+        return 'Hourly limit reached, try again later';
       case CoachErrorType.notConfigured:
         return "Coach isn't set up yet";
       case CoachErrorType.server:

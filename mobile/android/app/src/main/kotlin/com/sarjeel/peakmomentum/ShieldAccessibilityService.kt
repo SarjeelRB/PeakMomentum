@@ -1,0 +1,109 @@
+package com.sarjeel.peakmomentum
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Log
+import android.view.accessibility.AccessibilityEvent
+
+class ShieldAccessibilityService : AccessibilityService() {
+
+    private var cachedHomePkg: String? = null
+    private var lastHomeRefreshMs: Long = 0L
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        refreshHomeLauncher()
+        Log.d("PMShield", "Accessibility service connected")
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+
+        val pkg = event.packageName?.toString() ?: return
+
+        if (pkg == packageName) return
+        if (pkg == "com.android.systemui") return
+        if (isHomeLauncher(pkg)) return
+
+        if (!Prefs.isShieldActive(this)) {
+            Log.d("PMShield", "Skip $pkg: shield_active is false")
+            return
+        }
+        if (Prefs.isTempAllowed(this, pkg)) {
+            Log.d("PMShield", "Skip $pkg: temp allowed")
+            return
+        }
+
+        if (!isPackageBlocked(pkg)) return
+
+        if (Prefs.tryAcquireBlockSlot(this, 1500L)) {
+            Prefs.incrementBlockedAttempts(this)
+            Log.d("PMShield", "Blocking $pkg via AccessibilityService")
+
+            val intent = Intent(this, BlockActivity::class.java).apply {
+                putExtra(BlockActivity.EXTRA_PACKAGE_NAME, pkg)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            try {
+                startActivity(intent)
+            } catch (e: Exception) {
+                Prefs.releaseBlockSlot()
+                Log.e("PMShield", "Failed to launch BlockActivity for $pkg", e)
+            }
+        }
+    }
+
+    private fun isPackageBlocked(pkg: String): Boolean {
+        if (Prefs.getBlockedApps(this).contains(pkg)) return true
+        if (Prefs.getActiveStudyParentForPackage(this, pkg) != null) return true
+
+        val limit = Prefs.getLimit(this, pkg) ?: return false
+        val usage = Prefs.getUsageToday(this)[pkg]
+
+        val prefsMins = usage?.get("usageMinutes") ?: 0
+        val prefsOpens = usage?.get("openCount") ?: 0
+        if (prefsMins >= limit.dailyMinutes || prefsOpens >= limit.maxOpens) {
+            return true
+        }
+
+        // Fallback to real Android UsageStatsManager data so apps already past
+        // their limit today are blocked even if ShieldService wasn't polling.
+        val sys = UsageHelper.getTodayAppUsage(this, pkg)
+        val effectiveMins = maxOf(prefsMins, sys.minutes)
+        val effectiveOpens = maxOf(prefsOpens, sys.opens)
+        return effectiveMins >= limit.dailyMinutes || effectiveOpens >= limit.maxOpens
+    }
+
+    private fun refreshHomeLauncher() {
+        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+        }
+        val resolveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.resolveActivity(
+                homeIntent,
+                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        }
+        cachedHomePkg = resolveInfo?.activityInfo?.packageName
+        lastHomeRefreshMs = System.currentTimeMillis()
+    }
+
+    private fun isHomeLauncher(pkg: String): Boolean {
+        val now = System.currentTimeMillis()
+        if (cachedHomePkg == null || now - lastHomeRefreshMs > 60_000L) {
+            refreshHomeLauncher()
+        }
+        return cachedHomePkg != null && cachedHomePkg == pkg
+    }
+
+    override fun onInterrupt() {
+    }
+}

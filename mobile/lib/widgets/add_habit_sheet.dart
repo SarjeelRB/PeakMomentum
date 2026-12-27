@@ -142,7 +142,7 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
       if (!_targetEdited && res.target != null && res.target! > 0) {
         _target = res.target!;
         if (_selectedUnit == 'STEP') {
-          final intVal = _target.round().clamp(1, 100);
+          final intVal = _target.round().clamp(1, 1000000);
           _target = intVal.toDouble();
           if (!_stepChips.contains(intVal)) {
             _stepChips.add(intVal);

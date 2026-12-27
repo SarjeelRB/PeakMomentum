@@ -53,6 +53,7 @@ class MainActivity : FlutterActivity() {
                     "hasUsageAccess" -> result.success(hasUsageAccess())
                     "hasOverlayPermission" -> result.success(hasOverlayPermission())
                     "hasNotificationPermission" -> result.success(hasNotificationPermission())
+                    "hasAccessibilityPermission" -> result.success(hasAccessibilityPermission())
                     "isBatteryOptimizationIgnored" -> result.success(isBatteryOptimizationIgnored())
                     "openUsageSettings" -> {
                         openUsageSettings()
@@ -64,6 +65,10 @@ class MainActivity : FlutterActivity() {
                     }
                     "openNotificationSettings" -> {
                         openNotificationSettings()
+                        result.success(true)
+                    }
+                    "openAccessibilitySettings" -> {
+                        openAccessibilitySettings()
                         result.success(true)
                     }
                     "requestBatteryExemption" -> {
@@ -82,12 +87,14 @@ class MainActivity : FlutterActivity() {
                         @Suppress("UNCHECKED_CAST")
                         val packages = call.arguments as? List<String> ?: emptyList()
                         Prefs.setBlockedApps(this, packages)
+                        android.util.Log.d("PMShield", "setBlockedApps: ${packages.size}")
                         result.success(true)
                     }
                     "setLimits" -> {
                         @Suppress("UNCHECKED_CAST")
                         val limits = call.arguments as? Map<String, Map<String, Any?>> ?: emptyMap()
                         Prefs.setLimits(this, limits)
+                        android.util.Log.d("PMShield", "setLimits: ${limits.size}")
                         result.success(true)
                     }
                     "setParentLimitSources" -> {
@@ -117,22 +124,43 @@ class MainActivity : FlutterActivity() {
                     }
                     "startShield" -> {
                         Prefs.setShieldActive(this, true)
-                        val intent = Intent(this, ShieldService::class.java)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            startForegroundService(intent)
-                        } else {
-                            startService(intent)
+                        try {
+                            val intent = Intent(this, ShieldService::class.java)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                startForegroundService(intent)
+                            } else {
+                                startService(intent)
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.e("PMShield", "Failed to start ShieldService", e)
                         }
+                        android.util.Log.d("PMShield", "startShield: shield_active=true")
                         result.success(true)
                     }
                     "stopShield" -> {
                         Prefs.setShieldActive(this, false)
                         stopService(Intent(this, ShieldService::class.java))
+                        android.util.Log.d("PMShield", "stopShield: shield_active=false")
                         result.success(true)
                     }
                     "getUsageToday" -> {
                         val usage = Prefs.getUsageToday(this)
                         result.success(usage)
+                    }
+                    "getShieldDiagnostics" -> {
+                        result.success(
+                            mapOf(
+                                "nativeShieldActive" to Prefs.isShieldActive(this),
+                                "hasUsageAccess" to hasUsageAccess(),
+                                "hasOverlay" to hasOverlayPermission(),
+                                "hasAccessibility" to hasAccessibilityPermission(),
+                                "hasNotifications" to hasNotificationPermission(),
+                                "batteryExempt" to isBatteryOptimizationIgnored(),
+                                "hardBlockedCount" to Prefs.getBlockedApps(this).size,
+                                "limitsCount" to Prefs.getLimitsCount(this),
+                                "nativeBlockedAttempts" to Prefs.getBlockedAttempts(this),
+                            )
+                        )
                     }
                     else -> result.notImplemented()
                 }
@@ -256,6 +284,35 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
         return pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    private fun hasAccessibilityPermission(): Boolean {
+        return try {
+            val enabled = Settings.Secure.getString(
+                contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ) ?: return false
+            val target = "$packageName/${ShieldAccessibilityService::class.java.name}"
+            val shortTarget = "$packageName/.ShieldAccessibilityService"
+            enabled.split(':').any {
+                it.equals(target, ignoreCase = true) ||
+                    it.equals(shortTarget, ignoreCase = true)
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun openAccessibilitySettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            })
+        } catch (_: Exception) {
+            startActivity(Intent(Settings.ACTION_SETTINGS).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            })
+        }
     }
 
     private fun openUsageSettings() {
