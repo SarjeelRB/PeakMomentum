@@ -7,11 +7,13 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../firebase_options.dart';
 import 'habit_storage_service.dart';
 import 'notification_service.dart';
+import 'rivals_service.dart';
 import 'shield_service.dart';
 
 const String _familySyncTaskName = 'pm_family_link_periodic_sync';
@@ -80,8 +82,11 @@ class FamilyLink {
   final String id;
   final String parentUid;
   final String parentName;
+  final String? parentUsername;
   final String? childUid;
   final String childName;
+  final String? invitedChildUid;
+  final String? invitedUsername;
   final FamilyLinkStatus status;
   final String inviteCode;
   final DateTime? expiresAt;
@@ -92,14 +97,20 @@ class FamilyLink {
     required this.id,
     required this.parentUid,
     required this.parentName,
+    this.parentUsername,
     this.childUid,
     required this.childName,
+    this.invitedChildUid,
+    this.invitedUsername,
     required this.status,
     required this.inviteCode,
     this.expiresAt,
     this.acceptedAt,
     this.createdAt,
   });
+
+  bool get isDirectInvite =>
+      invitedChildUid != null && invitedChildUid!.isNotEmpty;
 
   bool get isExpired =>
       status == FamilyLinkStatus.pending &&
@@ -114,8 +125,11 @@ class FamilyLink {
       id: doc.id,
       parentUid: data['parentUid'] as String? ?? '',
       parentName: data['parentName'] as String? ?? 'Parent',
+      parentUsername: data['parentUsername'] as String?,
       childUid: data['childUid'] as String?,
       childName: data['childName'] as String? ?? 'Child',
+      invitedChildUid: data['invitedChildUid'] as String?,
+      invitedUsername: data['invitedUsername'] as String?,
       status: FamilyLinkStatus.fromString(data['status'] as String?),
       inviteCode: data['inviteCode'] as String? ?? '',
       expiresAt: (data['expiresAt'] as Timestamp?)?.toDate(),
@@ -366,6 +380,7 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
 
   static const String _codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   static const int _retentionDays = 30;
+  static const String _seenInvitesPrefKey = 'pm_seen_family_invite_ids';
 
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -374,6 +389,7 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
   StreamSubscription<User?>? _authSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _parentLinksSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _childLinksSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _incomingInvitesSub;
   final Map<String, StreamSubscription<QuerySnapshot<Map<String, dynamic>>>>
       _childLimitSubs = {};
   final Map<String, StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>>
@@ -384,12 +400,18 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
 
   List<FamilyLink> _parentLinks = [];
   List<FamilyLink> _childLinks = [];
+  List<FamilyLink> _incomingInvites = [];
+  final Set<String> _seenInviteIds = {};
+  bool _seenInvitesLoaded = false;
   bool _isLoading = false;
   bool _needsUsageAccess = false;
   bool _workmanagerInitialized = false;
   String? _error;
 
   List<FamilyLink> get parentLinks => List.unmodifiable(_parentLinks);
+  List<FamilyLink> get incomingInvites => List.unmodifiable(
+        _incomingInvites.where((l) => !l.isExpired).toList(),
+      );
   List<FamilyLink> get childLinks => List.unmodifiable(
         _childLinks
             .where((l) =>
@@ -537,6 +559,70 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
       _syncChildWatchers();
       notifyListeners();
     }, onError: (_) {});
+
+    _incomingInvitesSub = _db
+        .collection('links')
+        .where('invitedChildUid', isEqualTo: uid)
+        .where('status', isEqualTo: 'pending')
+        .snapshots()
+        .listen((snap) {
+      _handleIncomingInvites(snap.docs.map(FamilyLink.fromDoc).toList());
+    }, onError: (_) {});
+  }
+
+  Future<void> _ensureSeenInvitesLoaded() async {
+    if (_seenInvitesLoaded) return;
+    _seenInvitesLoaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getStringList(_seenInvitesPrefKey) ?? const [];
+      _seenInviteIds.addAll(saved);
+    } catch (_) {}
+  }
+
+  Future<void> _saveSeenInviteIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      // Keep the most recent 100 IDs bounded
+      final list = _seenInviteIds.toList();
+      final trimmed =
+          list.length > 100 ? list.sublist(list.length - 100) : list;
+      await prefs.setStringList(_seenInvitesPrefKey, trimmed);
+    } catch (_) {}
+  }
+
+  Future<void> _handleIncomingInvites(List<FamilyLink> incoming) async {
+    await _ensureSeenInvitesLoaded();
+
+    final prevIds = _incomingInvites.map((l) => l.id).toSet();
+    final activeIncoming = incoming.where((l) => !l.isExpired).toList()
+      ..sort((a, b) => (b.createdAt ?? DateTime(2000))
+          .compareTo(a.createdAt ?? DateTime(2000)));
+    final nextIds = activeIncoming.map((l) => l.id).toSet();
+
+    // Cancel notifications for invites that are no longer pending
+    for (final goneId in prevIds.difference(nextIds)) {
+      await NotificationService.instance.cancelFamilyInviteNotification(goneId);
+    }
+
+    bool sawNew = false;
+    for (final invite in activeIncoming) {
+      if (!_seenInviteIds.contains(invite.id)) {
+        _seenInviteIds.add(invite.id);
+        sawNew = true;
+        await NotificationService.instance.showFamilyInviteNotification(
+          linkId: invite.id,
+          parentName: invite.parentName,
+          parentUsername: invite.parentUsername,
+        );
+      }
+    }
+    if (sawNew) {
+      await _saveSeenInviteIds();
+    }
+
+    _incomingInvites = activeIncoming;
+    notifyListeners();
   }
 
   void _syncChildWatchers() {
@@ -688,6 +774,134 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
     return 'Parent';
   }
 
+  static String normalizeUsernameInput(String raw) {
+    final trimmed = raw.trim().toLowerCase();
+    return trimmed.startsWith('@') ? trimmed.substring(1).trim() : trimmed;
+  }
+
+  Future<String?> _verifiedParentUsername(String uid) async {
+    final candidate = RivalsService.instance.username?.trim().toLowerCase();
+    if (candidate == null ||
+        candidate.isEmpty ||
+        !RivalsService.isValidUsername(candidate)) {
+      return null;
+    }
+    try {
+      final snap = await _db.collection('usernames').doc(candidate).get();
+      if (snap.exists && snap.data()?['uid']?.toString() == uid) {
+        return candidate;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<FamilyLink?> sendInviteByUsername(String rawUsername) async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) {
+      _setError('Sign in to send a Family Link invite.');
+      return null;
+    }
+
+    final targetUsername = normalizeUsernameInput(rawUsername);
+    if (!RivalsService.isValidUsername(targetUsername)) {
+      _setError(
+        'Enter an exact PeakMomentum ID (3–20 letters, numbers, or _).',
+      );
+      return null;
+    }
+
+    _setLoading(true);
+    _error = null;
+    try {
+      final unameDoc =
+          await _db.collection('usernames').doc(targetUsername).get();
+      if (!unameDoc.exists) {
+        _setError(
+          'No PeakMomentum account found with ID @$targetUsername. Ask them to set their ID in Family Link first.',
+        );
+        _setLoading(false);
+        return null;
+      }
+
+      final targetUid = unameDoc.data()?['uid']?.toString() ?? '';
+      if (targetUid.isEmpty) {
+        _setError('Could not resolve @$targetUsername.');
+        _setLoading(false);
+        return null;
+      }
+      if (targetUid == uid) {
+        _setError("You can't send a Family Link invite to yourself.");
+        _setLoading(false);
+        return null;
+      }
+
+      // Prevent duplicate active or pending invite to the same account
+      final alreadyExists = _parentLinks.any((l) {
+        final sameTarget =
+            l.childUid == targetUid || l.invitedChildUid == targetUid;
+        final isActiveOrLivePending = l.status == FamilyLinkStatus.active ||
+            l.status == FamilyLinkStatus.paused ||
+            (l.status == FamilyLinkStatus.pending && !l.isExpired);
+        return sameTarget && isActiveOrLivePending;
+      });
+      if (alreadyExists) {
+        _setError('You already have a pending or active link with @$targetUsername.');
+        _setLoading(false);
+        return null;
+      }
+
+      final parentName = _currentDisplayName();
+      final parentUsername = await _verifiedParentUsername(uid);
+      final code = _generateCode();
+      final linkRef = _db.collection('links').doc();
+      final expiresAt = DateTime.now().add(const Duration(days: 7));
+      final expiresTs = Timestamp.fromDate(expiresAt);
+
+      await linkRef.set({
+        'parentUid': uid,
+        'parentName': parentName,
+        'parentUsername': parentUsername,
+        'childUid': null,
+        'childName': '@$targetUsername',
+        'invitedChildUid': targetUid,
+        'invitedUsername': targetUsername,
+        'status': 'pending',
+        'inviteCode': code,
+        'expiresAt': expiresTs,
+        'acceptedAt': null,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      final created = FamilyLink(
+        id: linkRef.id,
+        parentUid: uid,
+        parentName: parentName,
+        parentUsername: parentUsername,
+        childUid: null,
+        childName: '@$targetUsername',
+        invitedChildUid: targetUid,
+        invitedUsername: targetUsername,
+        status: FamilyLinkStatus.pending,
+        inviteCode: code,
+        expiresAt: expiresAt,
+      );
+      _setLoading(false);
+      return created;
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        _setError('Permission denied by Firestore rules. Please deploy firestore.rules.');
+      } else {
+        _setError('Could not send invite (${e.code}).');
+      }
+      _setLoading(false);
+      return null;
+    } catch (_) {
+      _setError('Could not send invite. Check your connection and try again.');
+      _setLoading(false);
+      return null;
+    }
+  }
+
   Future<FamilyLink?> createInvite(String childName) async {
     final uid = _auth.currentUser?.uid;
     final trimmed = childName.trim();
@@ -709,7 +923,8 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
       final expiresTs = Timestamp.fromDate(expiresAt);
       final parentName = _currentDisplayName();
 
-      await linkRef.set({
+      final batch = _db.batch();
+      batch.set(linkRef, {
         'parentUid': uid,
         'parentName': parentName,
         'childUid': null,
@@ -720,11 +935,11 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
         'acceptedAt': null,
         'createdAt': FieldValue.serverTimestamp(),
       });
-
-      await _db.collection('inviteCodes').doc(code).set({
+      batch.set(_db.collection('inviteCodes').doc(code), {
         'linkId': linkRef.id,
         'expiresAt': expiresTs,
       });
+      await batch.commit();
 
       final created = FamilyLink(
         id: linkRef.id,
@@ -756,8 +971,8 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
   String buildInviteMessage(FamilyLink link) {
     return 'Hi ${link.childName}, ${link.parentName} wants to see your phone '
         'usage and study progress in PeakMomentum Family Link. You decide: '
-        'open PeakMomentum > Settings > Family Link > Join and enter code '
-        '${link.formattedCode}. Nothing is shared until you tap Allow.';
+        'open PeakMomentum > Settings > Parent Dashboard & Child Pairing > '
+        'Join with code and enter ${link.formattedCode}. Nothing is shared until you tap Allow.';
   }
 
   Future<bool> cancelInvite(FamilyLink link) async {
@@ -781,6 +996,11 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<FamilyLink?> recreateInvite(FamilyLink oldLink) async {
     await cancelInvite(oldLink);
+    if (oldLink.isDirectInvite &&
+        oldLink.invitedUsername != null &&
+        oldLink.invitedUsername!.isNotEmpty) {
+      return sendInviteByUsername(oldLink.invitedUsername!);
+    }
     return createInvite(oldLink.childName);
   }
 
@@ -849,6 +1069,14 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
 
       _setLoading(false);
       return link;
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        _setError('Invite code not found or expired.');
+      } else {
+        _setError('Could not verify invite code (${e.code}).');
+      }
+      _setLoading(false);
+      return null;
     } catch (_) {
       _setError('Could not verify invite code. Check your connection.');
       _setLoading(false);
@@ -875,6 +1103,8 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
         'status': allow ? 'active' : 'declined',
         'acceptedAt': allow ? FieldValue.serverTimestamp() : null,
       });
+
+      await NotificationService.instance.cancelFamilyInviteNotification(link.id);
 
       if (link.inviteCode.isNotEmpty) {
         try {
@@ -1195,6 +1425,8 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
     _parentLinksSub = null;
     _childLinksSub?.cancel();
     _childLinksSub = null;
+    _incomingInvitesSub?.cancel();
+    _incomingInvitesSub = null;
     for (final s in _childLimitSubs.values) {
       s.cancel();
     }
@@ -1209,8 +1441,12 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
 
   void _resetState() {
     _clearLinkSubscriptions();
+    for (final inv in _incomingInvites) {
+      NotificationService.instance.cancelFamilyInviteNotification(inv.id);
+    }
     _parentLinks = [];
     _childLinks = [];
+    _incomingInvites = [];
     _needsUsageAccess = false;
     _isLoading = false;
     _error = null;

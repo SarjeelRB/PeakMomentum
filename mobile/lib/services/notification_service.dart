@@ -41,6 +41,11 @@ class NotificationService {
   static const String _familyChannelDesc =
       'Persistent indicator while Family Link is actively sharing with a parent.';
 
+  static const String _familyInviteChannelId = 'pm_family_invites';
+  static const String _familyInviteChannelName = 'Family Link Requests';
+  static const String _familyInviteChannelDesc =
+      'Alerts when someone sends you an in-app Family Link request.';
+
   static const String _dailyChannelId = 'pm_daily_reminders';
   static const String _dailyChannelName = 'Daily Habit Reminders';
   static const String _dailyChannelDesc =
@@ -464,6 +469,53 @@ class NotificationService {
     if (!isSupported) return;
     try {
       await _plugin.cancel(id: familySharingNotificationId);
+    } catch (_) {}
+  }
+
+  int _familyInviteNotifId(String linkId) {
+    // Deterministic positive ID range separate from static IDs (1001..1003)
+    final hash = linkId.codeUnits.fold<int>(0, (acc, c) => (acc * 31 + c) & 0x7FFFFFFF);
+    return 2000 + (hash % 50000);
+  }
+
+  Future<void> showFamilyInviteNotification({
+    required String linkId,
+    required String parentName,
+    String? parentUsername,
+  }) async {
+    if (!isSupported) return;
+    if (!_initialized) await init();
+
+    final sender = (parentUsername != null && parentUsername.isNotEmpty)
+        ? '$parentName (@$parentUsername)'
+        : parentName;
+    const androidDetails = AndroidNotificationDetails(
+      _familyInviteChannelId,
+      _familyInviteChannelName,
+      channelDescription: _familyInviteChannelDesc,
+      importance: Importance.high,
+      priority: Priority.high,
+      icon: '@drawable/ic_stat_peakmomentum',
+    );
+    const darwinDetails = DarwinNotificationDetails();
+    const details = NotificationDetails(
+      android: androidDetails,
+      iOS: darwinDetails,
+    );
+    try {
+      await _plugin.show(
+        id: _familyInviteNotifId(linkId),
+        title: 'Family Link Request',
+        body: '$sender wants to see your screen time and progress. Open PeakMomentum to Allow or Decline.',
+        notificationDetails: details,
+      );
+    } catch (_) {}
+  }
+
+  Future<void> cancelFamilyInviteNotification(String linkId) async {
+    if (!isSupported) return;
+    try {
+      await _plugin.cancel(id: _familyInviteNotifId(linkId));
     } catch (_) {}
   }
 

@@ -123,6 +123,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         final theme = ThemeService.instance.current;
         final animEnabled = ThemeService.instance.animationsEnabled;
         final isChildLinked = FamilyService.instance.activeChildLinks.isNotEmpty;
+        final incomingInvites = FamilyService.instance.incomingInvites;
         final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
         final isCoach = _currentIndex == 4;
         final showNav =
@@ -184,7 +185,52 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
             children: [
               Column(
                 children: [
-                  if (isChildLinked)
+                  if (incomingInvites.isNotEmpty)
+                    Material(
+                      color: theme.accent.withOpacity(0.14),
+                      child: SafeArea(
+                        bottom: false,
+                        child: InkWell(
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (_) => const FamilyScreen()),
+                          ),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 10),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(
+                                    color: theme.accent.withOpacity(0.45)),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.notifications_active_rounded,
+                                    size: 16, color: theme.accent),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    incomingInvites.length == 1
+                                        ? '${incomingInvites.first.parentName} sent a Family Link request · Tap to review'
+                                        : '${incomingInvites.length} Family Link requests · Tap to review',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.caption.copyWith(
+                                      color: theme.text,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                Icon(Icons.chevron_right_outlined,
+                                    size: 18, color: theme.accent),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (isChildLinked)
                     Material(
                       color: theme.surface,
                       child: SafeArea(

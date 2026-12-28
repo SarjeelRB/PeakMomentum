@@ -5,6 +5,7 @@ import '../models/habit.dart';
 import '../l10n/app_localizations.dart';
 import '../services/app_settings_service.dart';
 import '../services/auth_service.dart';
+import '../services/family_service.dart';
 import '../services/locale_service.dart';
 import '../services/shield_service.dart';
 import '../services/theme_service.dart';
@@ -1062,46 +1063,93 @@ class _SettingsScreenState extends State<SettingsScreen>
                 const SizedBox(height: 16),
 
                 // ── FAMILY LINK & PARENT OVERSIGHT ──
-                _buildSectionCard(
-                  title: 'FAMILY LINK & PARENT OVERSIGHT',
-                  theme: theme,
-                  children: [
-                    InkWell(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const FamilyScreen()),
-                        );
-                      },
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Row(
-                                children: [
-                                  const Text('👨‍👩‍👧', style: TextStyle(fontSize: 20)),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text('Parent Dashboard & Child Pairing', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
-                                        Text('Track focus hours, habits & send high-fives', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
-                                      ],
+                AnimatedBuilder(
+                  animation: FamilyService.instance,
+                  builder: (context, _) {
+                    final pendingCount =
+                        FamilyService.instance.incomingInvites.length;
+                    return _buildSectionCard(
+                      title: 'FAMILY LINK & PARENT OVERSIGHT',
+                      theme: theme,
+                      children: [
+                        InkWell(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const FamilyScreen()),
+                            );
+                          },
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 8, horizontal: 4),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      const Text('👨‍👩‍👧',
+                                          style: TextStyle(fontSize: 20)),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                                'Parent Dashboard & Child Pairing',
+                                                style: GoogleFonts.manrope(
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 13,
+                                                    color: theme.text)),
+                                            Text(
+                                                pendingCount > 0
+                                                    ? '$pendingCount new request${pendingCount == 1 ? '' : 's'} waiting'
+                                                    : 'Track focus hours, habits & send high-fives',
+                                                style: GoogleFonts.manrope(
+                                                    fontSize: 11,
+                                                    color: pendingCount > 0
+                                                        ? theme.accent
+                                                        : theme.textSub,
+                                                    fontWeight: pendingCount > 0
+                                                        ? FontWeight.w700
+                                                        : FontWeight.normal)),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (pendingCount > 0) ...[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 2),
+                                    margin: const EdgeInsets.only(right: 6),
+                                    decoration: BoxDecoration(
+                                      color: theme.accent,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Text(
+                                      '$pendingCount',
+                                      style: GoogleFonts.manrope(
+                                        color: theme.onAccent,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w900,
+                                      ),
                                     ),
                                   ),
                                 ],
-                              ),
+                                Icon(Icons.chevron_right,
+                                    size: 20, color: theme.textSub),
+                              ],
                             ),
-                            Icon(Icons.chevron_right, size: 20, color: theme.textSub),
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
-                  ],
+                      ],
+                    );
+                  },
                 ),
 
                 const SizedBox(height: 16),

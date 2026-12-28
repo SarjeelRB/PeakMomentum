@@ -29,6 +29,9 @@ service cloud.firestore {
     //   - parentName: string (required, immutable, 1..100 chars)
     //   - childUid: string | null (null on create, immutable once accepted, != parentUid)
     //   - childName: string (required, 0..100 chars, parent-editable while non-terminal)
+    //   - invitedChildUid: string | null (optional, immutable, != parentUid; enables in-app invite delivery)
+    //   - invitedUsername: string | null (optional, immutable, ^[a-z0-9_]{3,20}$, must map to invitedChildUid)
+    //   - parentUsername: string | null (optional, immutable, ^[a-z0-9_]{3,20}$, must be owned by parentUid)
     //   - status: string (required, 'pending' | 'active' | 'paused' | 'declined' | 'ended')
     //   - inviteCode: string (required, immutable, ^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$)
     //   - expiresAt: timestamp (required, immutable, request.time < expiresAt <= request.time + 30d)
@@ -59,6 +62,16 @@ service cloud.firestore {
 
     function isInviteCode(code) {
       return code.matches('^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$');
+    }
+
+    function isUsernameFormat(name) {
+      return name is string && name.matches('^[a-z0-9_]{3,20}$');
+    }
+
+    function isTargetedToOther(data) {
+      return ('invitedChildUid' in data) &&
+        data.invitedChildUid != null &&
+        data.invitedChildUid != request.auth.uid;
     }
 
     function areImmutableFieldsUnchanged(fields) {
@@ -96,12 +109,17 @@ service cloud.firestore {
     }
 
     function isValidLinkData(data) {
-      let allowedKeys = [
+      let requiredKeys = [
         'parentUid', 'parentName', 'childUid', 'childName',
         'status', 'inviteCode', 'expiresAt', 'acceptedAt', 'createdAt'
       ];
+      let allowedKeys = [
+        'parentUid', 'parentName', 'childUid', 'childName',
+        'invitedChildUid', 'invitedUsername', 'parentUsername',
+        'status', 'inviteCode', 'expiresAt', 'acceptedAt', 'createdAt'
+      ];
       return data.keys().hasOnly(allowedKeys) &&
-        data.keys().hasAll(allowedKeys) &&
+        data.keys().hasAll(requiredKeys) &&
         data.parentUid is string &&
         data.parentUid.size() > 0 &&
         data.parentUid.size() <= 128 &&
@@ -116,6 +134,14 @@ service cloud.firestore {
         )) &&
         data.childName is string &&
         data.childName.size() <= 100 &&
+        (!('invitedChildUid' in data) || data.invitedChildUid == null || (
+          data.invitedChildUid is string &&
+          data.invitedChildUid.size() > 0 &&
+          data.invitedChildUid.size() <= 128 &&
+          data.invitedChildUid != data.parentUid
+        )) &&
+        (!('invitedUsername' in data) || data.invitedUsername == null || isUsernameFormat(data.invitedUsername)) &&
+        (!('parentUsername' in data) || data.parentUsername == null || isUsernameFormat(data.parentUsername)) &&
         data.status is string &&
         data.status in ['pending', 'active', 'paused', 'declined', 'ended'] &&
         data.inviteCode is string &&
@@ -125,6 +151,21 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidTargetedInviteCreate(data) {
+      let hasTarget = ('invitedChildUid' in data) && data.invitedChildUid != null;
+      let hasTargetName = ('invitedUsername' in data) && data.invitedUsername != null;
+      let hasParentName = ('parentUsername' in data) && data.parentUsername != null;
+      let targetValid = !hasTarget || (
+        hasTargetName &&
+        data.invitedChildUid != request.auth.uid &&
+        exists(/databases/$(database)/documents/usernames/$(data.invitedUsername)) &&
+        get(/databases/$(database)/documents/usernames/$(data.invitedUsername)).data.uid == data.invitedChildUid
+      );
+      let targetNameConsistent = hasTarget || !hasTargetName;
+      let parentNameValid = !hasParentName || ownsUsername(data.parentUsername);
+      return targetValid && targetNameConsistent && parentNameValid;
+    }
+
     function isValidChildLinkUpdate() {
       let prevStatus = resource.data.status;
       let nextStatus = request.resource.data.status;
@@ -132,6 +173,7 @@ service cloud.firestore {
         prevStatus == 'pending' &&
         nextStatus == 'active' &&
         resource.data.childUid == null &&
+        !isTargetedToOther(resource.data) &&
         request.resource.data.childUid == request.auth.uid &&
         request.auth.uid != resource.data.parentUid &&
         request.time < resource.data.expiresAt &&
@@ -141,6 +183,7 @@ service cloud.firestore {
         prevStatus == 'pending' &&
         nextStatus == 'declined' &&
         resource.data.childUid == null &&
+        !isTargetedToOther(resource.data) &&
         request.resource.data.childUid == request.auth.uid &&
         request.auth.uid != resource.data.parentUid &&
         request.resource.data.acceptedAt == null
@@ -258,11 +301,11 @@ service cloud.firestore {
         data.linkId.size() > 0 &&
         data.linkId.size() <= 128 &&
         data.expiresAt is timestamp &&
-        linkExists(data.linkId) &&
-        getLink(data.linkId).data.parentUid == request.auth.uid &&
-        getLink(data.linkId).data.status == 'pending' &&
-        getLink(data.linkId).data.inviteCode == code &&
-        getLink(data.linkId).data.expiresAt == data.expiresAt;
+        existsAfter(/databases/$(database)/documents/links/$(data.linkId)) &&
+        getAfter(/databases/$(database)/documents/links/$(data.linkId)).data.parentUid == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/links/$(data.linkId)).data.status == 'pending' &&
+        getAfter(/databases/$(database)/documents/links/$(data.linkId)).data.inviteCode == code &&
+        getAfter(/databases/$(database)/documents/links/$(data.linkId)).data.expiresAt == data.expiresAt;
     }
 
     function isTierConsistent(tier, pts) {
@@ -367,11 +410,14 @@ service cloud.firestore {
         resource.data.childUid == request.auth.uid ||
         (resource.data.status == 'pending' &&
           resource.data.childUid == null &&
+          !isTargetedToOther(resource.data) &&
           request.time < resource.data.expiresAt)
       );
       allow list: if isSignedIn() && (
         resource.data.parentUid == request.auth.uid ||
-        resource.data.childUid == request.auth.uid
+        resource.data.childUid == request.auth.uid ||
+        (resource.data.status == 'pending' &&
+          resource.data.invitedChildUid == request.auth.uid)
       );
       allow create: if isSignedIn() &&
         isValidLinkData(request.resource.data) &&
@@ -381,10 +427,15 @@ service cloud.firestore {
         request.resource.data.acceptedAt == null &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.expiresAt > request.time &&
-        request.resource.data.expiresAt <= request.time + duration.value(30, 'd');
+        request.resource.data.expiresAt <= request.time + duration.value(30, 'd') &&
+        isValidTargetedInviteCreate(request.resource.data);
       allow update: if isSignedIn() &&
         isValidLinkData(request.resource.data) &&
-        areImmutableFieldsUnchanged(['parentUid', 'parentName', 'inviteCode', 'expiresAt', 'createdAt']) &&
+        areImmutableFieldsUnchanged([
+          'parentUid', 'parentName', 'parentUsername',
+          'invitedChildUid', 'invitedUsername',
+          'inviteCode', 'expiresAt', 'createdAt'
+        ]) &&
         (isValidChildLinkUpdate() || isValidParentLinkUpdate());
       allow delete: if false;
 
