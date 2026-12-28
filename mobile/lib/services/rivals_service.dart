@@ -282,12 +282,13 @@ class RivalsService extends ChangeNotifier {
         final data = profileSnap.data();
         final uname = data?['username']?.toString();
         if (uname != null && uname.isNotEmpty) {
+          final show = data?['showOnLeaderboards'] == true;
           _username = uname;
           _hasOptedIn = true;
-          _showOnLeaderboards = true;
+          _showOnLeaderboards = show;
           final prefs = await SharedPreferences.getInstance();
           await prefs.setBool(_optInKey, true);
-          await prefs.setBool(_showKey, true);
+          await prefs.setBool(_showKey, show);
           await prefs.setString(_usernameKey, uname);
         }
       }

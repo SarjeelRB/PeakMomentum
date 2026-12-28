@@ -245,6 +245,53 @@ class AuthService extends ChangeNotifier {
       }
     }
 
+    // End active/pending Family Links created by this user and remove invite codes
+    try {
+      final parentLinks =
+          await _db.collection('links').where('parentUid', isEqualTo: uid).get();
+      for (final doc in parentLinks.docs) {
+        final data = doc.data();
+        final status = data['status']?.toString();
+        final code = data['inviteCode']?.toString() ?? '';
+        if (status == 'pending' || status == 'active' || status == 'paused') {
+          try {
+            await doc.reference.update({'status': 'ended'});
+          } catch (_) {}
+        }
+        if (code.isNotEmpty) {
+          try {
+            await _db.collection('inviteCodes').doc(code).delete();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+
+    // End active/paused Family Links where this user is the child and delete shared data
+    try {
+      final childLinks =
+          await _db.collection('links').where('childUid', isEqualTo: uid).get();
+      for (final doc in childLinks.docs) {
+        final status = doc.data()['status']?.toString();
+        if (status == 'active' || status == 'paused') {
+          try {
+            await doc.reference.update({'status': 'ended'});
+          } catch (_) {}
+        }
+        for (final sub in const ['usage', 'progress', 'limits', 'settings']) {
+          try {
+            final snap = await doc.reference.collection(sub).get();
+            if (snap.docs.isNotEmpty) {
+              final batch = _db.batch();
+              for (final subDoc in snap.docs) {
+                batch.delete(subDoc.reference);
+              }
+              await batch.commit();
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+
     for (final subcollection in const ['habits', 'history', 'devices', 'friends']) {
       final snap = await userRef.collection(subcollection).get();
       if (snap.docs.isNotEmpty) {
