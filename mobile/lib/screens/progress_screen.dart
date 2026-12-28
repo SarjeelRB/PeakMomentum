@@ -600,17 +600,25 @@ class _ProgressScreenState extends State<ProgressScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(AppLocalizations.of(context).activityDensity,
-                      style: theme.title),
-                  const SizedBox(height: 2),
-                  Text(AppLocalizations.of(context).last35Days,
-                      style: theme.caption),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(AppLocalizations.of(context).activityDensity,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.title),
+                    const SizedBox(height: 2),
+                    Text(AppLocalizations.of(context).last35Days,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.caption),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text('Less ', style: theme.caption.copyWith(fontSize: 10)),
                   _heatmapLegendBox(0.0, theme),

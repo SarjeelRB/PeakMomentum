@@ -646,14 +646,24 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  '+$_weeklyPoints pts this week',
-                                  style: theme.caption
-                                      .copyWith(color: theme.text),
+                                Expanded(
+                                  child: Text(
+                                    '+$_weeklyPoints pts this week',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.caption
+                                        .copyWith(color: theme.text),
+                                  ),
                                 ),
-                                Text(
-                                  _nextTierLabel(_momentumScore),
-                                  style: theme.caption,
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    _nextTierLabel(_momentumScore),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.right,
+                                    style: theme.caption,
+                                  ),
                                 ),
                               ],
                             ),
@@ -824,20 +834,30 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  nextLevel != null
-                                      ? '$_streak / ${nextLevel.streak} streak days'
-                                      : '$_streak streak days',
-                                  style: theme.caption.copyWith(
-                                    color: theme.accent,
-                                    fontWeight: FontWeight.w700,
+                                Expanded(
+                                  child: Text(
+                                    nextLevel != null
+                                        ? '$_streak / ${nextLevel.streak} streak days'
+                                        : '$_streak streak days',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.caption.copyWith(
+                                      color: theme.accent,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
-                                Text(
-                                  nextLevel != null
-                                      ? '$daysToNext to next level'
-                                      : 'MAX LEVEL!',
-                                  style: theme.caption,
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    nextLevel != null
+                                        ? '$daysToNext to next level'
+                                        : 'MAX LEVEL!',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.right,
+                                    style: theme.caption,
+                                  ),
                                 ),
                               ],
                             ),
@@ -969,13 +989,20 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              GradientHeading(
-                prefix: 'Your ',
-                highlighted: 'rival',
-                style: theme.title,
-                baseColor: theme.text,
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: GradientHeading(
+                    prefix: 'Your ',
+                    highlighted: 'rival',
+                    style: theme.title,
+                    baseColor: theme.text,
+                  ),
+                ),
               ),
-              if (matchup != null)
+              if (matchup != null) ...[
+                const SizedBox(width: 8),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -996,6 +1023,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                     ),
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 12),

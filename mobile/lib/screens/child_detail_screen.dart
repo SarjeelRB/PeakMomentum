@@ -1715,15 +1715,20 @@ class _LimitsTabState extends State<_LimitsTab> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'STUDY HOURS',
-                            style: GoogleFonts.manrope(
-                              color: theme.textSub,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.2,
+                          Expanded(
+                            child: Text(
+                              'STUDY HOURS',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.manrope(
+                                color: theme.textSub,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.2,
+                              ),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           TextButton(
                             onPressed: () => _showStudyHoursDialog(study),
                             child: Text(
@@ -1763,15 +1768,20 @@ class _LimitsTabState extends State<_LimitsTab> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'APP LIMITS',
-                            style: GoogleFonts.manrope(
-                              color: theme.textSub,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.2,
+                          Expanded(
+                            child: Text(
+                              'APP LIMITS',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.manrope(
+                                color: theme.textSub,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 1.2,
+                              ),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
                               backgroundColor: theme.accent,

@@ -267,15 +267,20 @@ class _FamilyScreenState extends State<FamilyScreen>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'PEOPLE I LOOK AFTER',
-                    style: GoogleFonts.manrope(
-                      color: theme.textSub,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.4,
+                  Expanded(
+                    child: Text(
+                      'PEOPLE I LOOK AFTER',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.manrope(
+                        color: theme.textSub,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.4,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: theme.accent,
@@ -311,15 +316,20 @@ class _FamilyScreenState extends State<FamilyScreen>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'PEOPLE WHO LOOK AFTER ME',
-                    style: GoogleFonts.manrope(
-                      color: theme.textSub,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.4,
+                  Expanded(
+                    child: Text(
+                      'PEOPLE WHO LOOK AFTER ME',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.manrope(
+                        color: theme.textSub,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.4,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                       foregroundColor: theme.accent,
@@ -455,7 +465,10 @@ class _FamilyScreenState extends State<FamilyScreen>
               style: GoogleFonts.manrope(color: theme.textSub, fontSize: 13),
             ),
             const SizedBox(height: 12),
-            Row(
+            Wrap(
+              spacing: 10,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (expired)
                   ElevatedButton(
@@ -485,7 +498,6 @@ class _FamilyScreenState extends State<FamilyScreen>
                         style:
                             GoogleFonts.manrope(fontWeight: FontWeight.w800)),
                   ),
-                const SizedBox(width: 10),
                 TextButton(
                   onPressed: () => family.cancelInvite(link),
                   child: Text(

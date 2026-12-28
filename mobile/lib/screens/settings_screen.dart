@@ -764,18 +764,22 @@ class _SettingsScreenState extends State<SettingsScreen>
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              children: [
-                                const Text('🌬️', style: TextStyle(fontSize: 18)),
-                                const SizedBox(width: 10),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Breathwork Exercise', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
-                                    Text('4-4-4 guided breathing for focus', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
-                                  ],
-                                ),
-                              ],
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  const Text('🌬️', style: TextStyle(fontSize: 18)),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('Breathwork Exercise', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
+                                        Text('4-4-4 guided breathing for focus', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                             Icon(Icons.chevron_right, size: 20, color: theme.textSub),
                           ],
@@ -796,18 +800,22 @@ class _SettingsScreenState extends State<SettingsScreen>
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              children: [
-                                const Text('📓', style: TextStyle(fontSize: 18)),
-                                const SizedBox(width: 10),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Habit Journal', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
-                                    Text('Daily reflections & mood tracking', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
-                                  ],
-                                ),
-                              ],
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  const Text('📓', style: TextStyle(fontSize: 18)),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('Habit Journal', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
+                                        Text('Daily reflections & mood tracking', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                             Icon(Icons.chevron_right, size: 20, color: theme.textSub),
                           ],
@@ -837,18 +845,22 @@ class _SettingsScreenState extends State<SettingsScreen>
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              children: [
-                                const Text('🛡️', style: TextStyle(fontSize: 18)),
-                                const SizedBox(width: 10),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('App Limits & Breathing Shield', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
-                                    Text('One Sec pause, quotas & locks', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
-                                  ],
-                                ),
-                              ],
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  const Text('🛡️', style: TextStyle(fontSize: 18)),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('App Limits & Breathing Shield', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
+                                        Text('One Sec pause, quotas & locks', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                             Icon(Icons.chevron_right, size: 20, color: theme.textSub),
                           ],
@@ -1067,18 +1079,22 @@ class _SettingsScreenState extends State<SettingsScreen>
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              children: [
-                                const Text('👨‍👩‍👧', style: TextStyle(fontSize: 20)),
-                                const SizedBox(width: 12),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Parent Dashboard & Child Pairing', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
-                                    Text('Track focus hours, habits & send high-fives', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
-                                  ],
-                                ),
-                              ],
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  const Text('👨‍👩‍👧', style: TextStyle(fontSize: 20)),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('Parent Dashboard & Child Pairing', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
+                                        Text('Track focus hours, habits & send high-fives', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                             Icon(Icons.chevron_right, size: 20, color: theme.textSub),
                           ],

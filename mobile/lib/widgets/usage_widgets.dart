@@ -569,12 +569,19 @@ class ScreenTimeSectionCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              GradientHeading(
-                prefix: 'Screen ',
-                highlighted: 'time',
-                style: theme.title,
-                baseColor: theme.text,
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: GradientHeading(
+                    prefix: 'Screen ',
+                    highlighted: 'time',
+                    style: theme.title,
+                    baseColor: theme.text,
+                  ),
+                ),
               ),
+              const SizedBox(width: 8),
               TextButton(
                 onPressed: onShowAll,
                 style: TextButton.styleFrom(

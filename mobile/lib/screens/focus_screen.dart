@@ -828,22 +828,34 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                GradientHeading(
-                                  prefix: 'Controlled ',
-                                  highlighted: 'apps',
-                                  style: theme.title,
-                                  baseColor: theme.text,
+                                Expanded(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: GradientHeading(
+                                      prefix: 'Controlled ',
+                                      highlighted: 'apps',
+                                      style: theme.title,
+                                      baseColor: theme.text,
+                                    ),
+                                  ),
                                 ),
+                                const SizedBox(width: 8),
                                 Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     if (shield.isSupported) ...[
-                                      Switch.adaptive(
-                                        value: shield.isShieldActive,
-                                        activeColor: theme.accent,
-                                        onChanged: _toggleShieldProtection,
+                                      Transform.scale(
+                                        scale: 0.85,
+                                        child: Switch.adaptive(
+                                          value: shield.isShieldActive,
+                                          activeColor: theme.accent,
+                                          materialTapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          onChanged: _toggleShieldProtection,
+                                        ),
                                       ),
-                                      const SizedBox(width: 4),
+                                      const SizedBox(width: 2),
                                       IconButton(
                                         onPressed: _openShieldPermissions,
                                         tooltip: 'Shield permissions',
@@ -858,12 +870,14 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                                                   _shieldDiagnostics['hasAccessibility'] == true)
                                               ? theme.accent
                                               : theme.danger,
-                                          size: 20,
+                                          size: 19,
                                         ),
                                         style: IconButton.styleFrom(
                                           backgroundColor: theme.surfaceHigh,
-                                          padding: const EdgeInsets.all(8),
-                                          minimumSize: const Size(36, 36),
+                                          padding: const EdgeInsets.all(6),
+                                          minimumSize: const Size(34, 34),
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
                                           shape: RoundedRectangleBorder(
                                             borderRadius:
                                                 BorderRadius.circular(10),
@@ -875,11 +889,13 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                                     IconButton(
                                       onPressed: _showInstalledAppsPicker,
                                       icon: Icon(Icons.add_outlined,
-                                          color: theme.accent, size: 20),
+                                          color: theme.accent, size: 19),
                                       style: IconButton.styleFrom(
                                         backgroundColor: theme.surfaceHigh,
-                                        padding: const EdgeInsets.all(8),
-                                        minimumSize: const Size(36, 36),
+                                        padding: const EdgeInsets.all(6),
+                                        minimumSize: const Size(34, 34),
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
                                         shape: RoundedRectangleBorder(
                                           borderRadius:
                                               BorderRadius.circular(10),

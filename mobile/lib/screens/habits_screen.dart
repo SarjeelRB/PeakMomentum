@@ -659,12 +659,19 @@ class _HabitsScreenState extends State<HabitsScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    GradientHeading(
-                      prefix: 'Your ',
-                      highlighted: 'habits',
-                      style: theme.title,
-                      baseColor: theme.text,
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: GradientHeading(
+                          prefix: 'Your ',
+                          highlighted: 'habits',
+                          style: theme.title,
+                          baseColor: theme.text,
+                        ),
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
                       '$totalCount total',
                       style: theme.caption,

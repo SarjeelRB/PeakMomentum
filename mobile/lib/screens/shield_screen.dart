@@ -217,44 +217,53 @@ class _ShieldScreenState extends State<ShieldScreen> with WidgetsBindingObserver
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: theme.primary.withOpacity(0.15),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                shield.isShieldActive ? Icons.shield : Icons.shield_outlined,
-                                color: theme.primary,
-                                size: 22,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  shield.isShieldActive ? 'SHIELD ACTIVE' : 'SHIELD PAUSED',
-                                  style: GoogleFonts.manrope(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 1.2,
-                                    color: theme.primary,
-                                  ),
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: theme.primary.withOpacity(0.15),
+                                  shape: BoxShape.circle,
                                 ),
-                                Text(
-                                  'Digital Wellbeing & Friction',
-                                  style: GoogleFonts.manrope(
-                                    fontSize: 12,
-                                    color: theme.textSub,
-                                  ),
+                                child: Icon(
+                                  shield.isShieldActive ? Icons.shield : Icons.shield_outlined,
+                                  color: theme.primary,
+                                  size: 22,
                                 ),
-                              ],
-                            ),
-                          ],
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      shield.isShieldActive ? 'SHIELD ACTIVE' : 'SHIELD PAUSED',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.manrope(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 1.2,
+                                        color: theme.primary,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Digital Wellbeing & Friction',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.manrope(
+                                        fontSize: 12,
+                                        color: theme.textSub,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
+                        const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
@@ -348,15 +357,20 @@ class _ShieldScreenState extends State<ShieldScreen> with WidgetsBindingObserver
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'CONTROLLED APPS',
-                    style: GoogleFonts.manrope(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.5,
-                      color: theme.textSub,
+                  Expanded(
+                    child: Text(
+                      'CONTROLLED APPS',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.manrope(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.5,
+                        color: theme.textSub,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   TextButton.icon(
                     onPressed: () => _showAddAppDialog(context),
                     icon: Icon(Icons.add, size: 16, color: theme.primary),
@@ -568,14 +582,19 @@ class _ShieldScreenState extends State<ShieldScreen> with WidgetsBindingObserver
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                '${app.delaySeconds}s delay · ${app.sessionLimitMinutes}m limit',
-                style: GoogleFonts.manrope(
-                  fontSize: 11,
-                  color: theme.textSub,
-                  fontWeight: FontWeight.w600,
+              Expanded(
+                child: Text(
+                  '${app.delaySeconds}s delay · ${app.sessionLimitMinutes}m limit',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.manrope(
+                    fontSize: 11,
+                    color: theme.textSub,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               ElevatedButton.icon(
                 onPressed: () => BreathingShieldModal.show(context, app),
                 icon: const Icon(Icons.play_arrow, size: 14),
