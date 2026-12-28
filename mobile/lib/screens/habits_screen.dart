@@ -39,7 +39,7 @@ class _HabitsScreenState extends State<HabitsScreen>
   bool _isLoading = true;
   String? _dailyBrief;
   bool _briefLoading = false;
-  bool _briefError = false;
+  bool _briefIsLocal = false;
   late int _selectedDayIndex;
   late List<Map<String, String>> _weekDays;
   late String _dateLabel;
@@ -153,22 +153,28 @@ class _HabitsScreenState extends State<HabitsScreen>
         if (mounted) {
           setState(() {
             _dailyBrief = cached;
-            _briefError = false;
+            _briefIsLocal = false;
+            _briefLoading = false;
           });
         }
         return;
       }
     }
 
-    if (mounted) {
+    final ctx = await CoachContext.fromStorage();
+    if (_dailyBrief == null && mounted) {
+      setState(() {
+        _dailyBrief = CoachService.buildLocalDailyBrief(ctx);
+        _briefIsLocal = true;
+        _briefLoading = true;
+      });
+    } else if (mounted) {
       setState(() {
         _briefLoading = true;
-        _briefError = false;
       });
     }
 
     try {
-      final ctx = await CoachContext.fromStorage();
       final reply = await CoachService.sendMessage(
         'Give me a punchy 1-2 sentence daily brief based on my habits, streak, and time of day.',
         const [],
@@ -179,13 +185,16 @@ class _HabitsScreenState extends State<HabitsScreen>
       if (!mounted) return;
       setState(() {
         _dailyBrief = reply;
+        _briefIsLocal = false;
         _briefLoading = false;
       });
     } catch (_) {
+      final localBrief = CoachService.buildLocalDailyBrief(ctx);
       if (!mounted) return;
       setState(() {
+        _dailyBrief = localBrief;
+        _briefIsLocal = true;
         _briefLoading = false;
-        _briefError = true;
       });
     }
   }
@@ -617,7 +626,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                         ],
                       ),
                       const SizedBox(height: 8),
-                      if (_briefLoading)
+                      if (_briefLoading && (_dailyBrief == null || _dailyBrief!.isEmpty))
                         Row(
                           children: [
                             SizedBox(
@@ -633,22 +642,22 @@ class _HabitsScreenState extends State<HabitsScreen>
                             ),
                           ],
                         )
-                      else if (_briefError)
-                        GestureDetector(
-                          onTap: () => _loadDailyBrief(forceRefresh: true),
-                          child: Text(
-                            "Couldn't load your brief · Tap to retry",
-                            style: theme.body.copyWith(
-                              color: theme.danger,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                        )
-                      else
+                      else ...[
                         Text(
                           _dailyBrief ?? '',
                           style: theme.body.copyWith(fontSize: 14),
                         ),
+                        if (_briefIsLocal) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'On-device brief · AI server not connected',
+                            style: theme.caption.copyWith(
+                              fontSize: 11,
+                              color: theme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ],
                     ],
                   ),
                 ),

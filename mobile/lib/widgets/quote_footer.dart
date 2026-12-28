@@ -92,7 +92,7 @@ class _QuoteFooterState extends State<QuoteFooter> {
                   '"${_quotes[_quoteIndex]}"',
                   textAlign: TextAlign.center,
                   style: theme.body.copyWith(
-                    color: AppStatsColors.coral,
+                    color: theme.accent,
                     fontStyle: FontStyle.italic,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,

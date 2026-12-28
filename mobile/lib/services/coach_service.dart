@@ -190,4 +190,89 @@ class CoachService {
       throw const CoachException(CoachErrorType.network, 'Network error');
     }
   }
+
+  /// Generates a real-data on-device daily brief when the Gemini backend is
+  /// unreachable or not deployed yet. Does not fabricate cloud AI responses.
+  static String buildLocalDailyBrief(CoachContext ctx) {
+    final hour = ctx.hourOfDay;
+    final greeting = hour < 12
+        ? 'Good morning.'
+        : hour < 17
+            ? 'Good afternoon.'
+            : hour < 21
+                ? 'Good evening.'
+                : 'Late-night check-in.';
+
+    final streakPart = ctx.streak > 0
+        ? "You're on a ${ctx.streak}-day streak"
+        : 'Today is a fresh start';
+
+    final remaining = (ctx.habitsTotal - ctx.habitsDone).clamp(0, ctx.habitsTotal);
+    String progressPart;
+    if (ctx.habitsTotal == 0) {
+      progressPart = 'add your first habit to build momentum.';
+    } else if (remaining == 0) {
+      progressPart =
+          'all ${ctx.habitsTotal} habits are done today — keep the win!';
+    } else if (ctx.habitsDone == 0) {
+      progressPart = '$remaining habits waiting — start with the easiest one.';
+    } else {
+      progressPart =
+          '${ctx.habitsDone}/${ctx.habitsTotal} habits done — $remaining left to lock in today.';
+    }
+
+    final extras = <String>[];
+    if (ctx.focusMinsToday > 0) {
+      extras.add('${ctx.focusMinsToday}m focused');
+    }
+    if (ctx.blockedAttempts > 0) {
+      extras.add(
+        '${ctx.blockedAttempts} distraction${ctx.blockedAttempts == 1 ? '' : 's'} blocked',
+      );
+    }
+
+    final extraText = extras.isEmpty ? '' : ' (${extras.join(', ')}).';
+    return '$greeting $streakPart — $progressPart$extraText';
+  }
+
+  /// Generates a real-data on-device weekly review when the Gemini backend is
+  /// unreachable or not deployed yet.
+  static String buildLocalWeeklyReview({
+    required String dateRangeLabel,
+    required int streak,
+    required int avgCompletionPct,
+    required int completedTargets,
+    required int totalTargets,
+    required int focusMinutes,
+    required int blockedAttempts,
+  }) {
+    final tone = avgCompletionPct >= 80
+        ? 'Strong consistency'
+        : avgCompletionPct >= 50
+            ? 'Solid progress'
+            : 'Building momentum';
+
+    final targetText = totalTargets > 0
+        ? '$completedTargets/$totalTargets targets completed'
+        : 'no habit targets logged yet';
+
+    final focusHours = focusMinutes ~/ 60;
+    final focusRem = focusMinutes % 60;
+    final focusText = focusMinutes == 0
+        ? '0m of focus time'
+        : focusHours > 0
+            ? '${focusHours}h ${focusRem}m focused'
+            : '${focusMinutes}m focused';
+
+    final shieldText = blockedAttempts > 0
+        ? ' Shield blocked $blockedAttempts distraction attempt${blockedAttempts == 1 ? '' : 's'}.'
+        : '';
+
+    final nextStep = avgCompletionPct >= 80
+        ? 'Keep your rhythm steady and protect your morning routine next week.'
+        : 'Pick one easy win each morning to lift completion above ${(avgCompletionPct + 15).clamp(20, 95)}%.';
+
+    return '$tone for $dateRangeLabel: $avgCompletionPct% avg completion with $targetText, '
+        '${streak}d streak, and $focusText.$shieldText $nextStep';
+  }
 }

@@ -81,17 +81,21 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
         _analysis = reply;
         _loadingAnalysis = false;
       });
-    } on CoachException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _loadingAnalysis = false;
-        _analysisError = e.userMessage;
-      });
     } catch (_) {
+      final fallback = CoachService.buildLocalWeeklyReview(
+        dateRangeLabel: stats.dateRangeLabel,
+        streak: stats.streak,
+        avgCompletionPct: stats.avgCompletionPct,
+        completedTargets: stats.completedTargets,
+        totalTargets: stats.totalTargets,
+        focusMinutes: stats.focusMinutes,
+        blockedAttempts: stats.blockedAttempts,
+      );
       if (!mounted) return;
       setState(() {
+        _analysis = fallback;
         _loadingAnalysis = false;
-        _analysisError = "Couldn't load weekly analysis.";
+        _analysisError = null;
       });
     }
   }

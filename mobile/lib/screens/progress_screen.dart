@@ -186,17 +186,21 @@ class _ProgressScreenState extends State<ProgressScreen> {
         _aiReport = reply;
         _aiLoading = false;
       });
-    } on CoachException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _aiLoading = false;
-        _aiError = e.userMessage;
-      });
     } catch (_) {
+      final fallback = CoachService.buildLocalWeeklyReview(
+        dateRangeLabel: stats.dateRangeLabel,
+        streak: stats.streak,
+        avgCompletionPct: stats.avgCompletionPct,
+        completedTargets: stats.completedTargets,
+        totalTargets: stats.totalTargets,
+        focusMinutes: stats.focusMinutes,
+        blockedAttempts: stats.blockedAttempts,
+      );
       if (!mounted) return;
       setState(() {
+        _aiReport = fallback;
         _aiLoading = false;
-        _aiError = "Couldn't load weekly AI report.";
+        _aiError = null;
       });
     }
   }
