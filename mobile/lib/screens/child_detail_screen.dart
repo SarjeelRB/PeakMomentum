@@ -113,34 +113,56 @@ class _ChildDetailScreenState extends State<ChildDetailScreen>
           appBar: AppBar(
             backgroundColor: Colors.transparent,
             elevation: 0,
-            leading: IconButton(
-              icon: Icon(Icons.arrow_back_ios_new_rounded, color: theme.text),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-            title: Text(
-              link.childName,
-              style: GoogleFonts.epilogue(
-                color: theme.text,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
+            scrolledUnderElevation: 0,
+            leadingWidth: 64,
+            leading: Padding(
+              padding: const EdgeInsets.only(left: 16, top: 8, bottom: 8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => Navigator.of(context).pop(),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: theme.surface,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color: theme.text,
+                    size: 16,
+                  ),
+                ),
               ),
             ),
             actions: [
               Container(
                 margin: const EdgeInsets.only(right: 16),
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
                 decoration: BoxDecoration(
-                  color: _statusColor(link.status, theme).withOpacity(0.16),
+                  color: _statusColor(link.status, theme).withOpacity(0.15),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: Text(
-                  _statusLabel(link),
-                  style: GoogleFonts.manrope(
-                    color: _statusColor(link.status, theme),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: _statusColor(link.status, theme),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      _statusLabel(link),
+                      style: GoogleFonts.manrope(
+                        color: _statusColor(link.status, theme),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -161,6 +183,14 @@ class _ChildDetailScreenState extends State<ChildDetailScreen>
                         final progress = progSnap.data;
                         final lastUpdated =
                             usage?.updatedAt ?? progress?.updatedAt;
+                        final screenSummary = usage != null
+                            ? _formatMinutes(usage.totalScreenMinutes)
+                            : '--';
+                        final streakSummary =
+                            progress != null ? '${progress.streak}-day streak' : 'Streak --';
+                        final habitsSummary = progress != null
+                            ? '${progress.habitsDone}/${progress.habitsTotal} habits'
+                            : 'Habits --';
 
                         return Column(
                           children: [
@@ -170,37 +200,39 @@ class _ChildDetailScreenState extends State<ChildDetailScreen>
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.sync_rounded,
-                                        size: 14,
-                                        color: _isStale(lastUpdated)
-                                            ? AppStatsColors.yellow
-                                            : theme.textSub,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        _relativeTime(lastUpdated),
-                                        style: GoogleFonts.manrope(
-                                          color: _isStale(lastUpdated)
-                                              ? AppStatsColors.yellow
-                                              : theme.textSub,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
+                                  Text(
+                                    'FAMILY LINK · ${_relativeTime(lastUpdated).toUpperCase()}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.overline.copyWith(
+                                      color: _isStale(lastUpdated)
+                                          ? AppStatsColors.yellow
+                                          : theme.textSub,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  GradientHeading(
+                                    prefix: "${link.childName}'s ",
+                                    highlighted: 'Momentum',
+                                    style: theme.display,
+                                    baseColor: theme.text,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '$screenSummary screen time · $streakSummary · $habitsSummary',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.caption.copyWith(fontSize: 13),
                                   ),
                                   if (_isStale(lastUpdated)) ...[
-                                    const SizedBox(height: 8),
+                                    const SizedBox(height: 10),
                                     Container(
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 12, vertical: 8),
                                       decoration: BoxDecoration(
                                         color: AppStatsColors.yellow
                                             .withOpacity(0.14),
-                                        borderRadius: BorderRadius.circular(10),
+                                        borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Row(
                                         children: [
@@ -223,12 +255,14 @@ class _ChildDetailScreenState extends State<ChildDetailScreen>
                                       ),
                                     ),
                                   ],
+                                  const SizedBox(height: 14),
+                                  _buildDayStrip(theme),
                                   const SizedBox(height: 12),
                                   _buildSummaryStrip(theme, usage, progress),
                                   const SizedBox(height: 12),
                                   Container(
-                                    decoration: BoxDecoration(
-                                      color: theme.surfaceVariant,
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: theme.highCardDecoration.copyWith(
                                       borderRadius: BorderRadius.circular(12),
                                     ),
                                     child: TabBar(
@@ -382,6 +416,63 @@ class _ChildDetailScreenState extends State<ChildDetailScreen>
     );
   }
 
+  Widget _buildDayStrip(AppTheme theme) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final selected =
+        DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day);
+    const shortDays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    final days = List.generate(7, (i) => today.subtract(Duration(days: 6 - i)));
+
+    return Row(
+      children: days.asMap().entries.map((entry) {
+        final idx = entry.key;
+        final d = entry.value;
+        final isSelected = d == selected;
+        return Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(right: idx < 6 ? 6 : 0),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => setState(() => _selectedDate = d),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(
+                  color: isSelected ? theme.accent : theme.surface,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      shortDays[d.weekday - 1],
+                      style: GoogleFonts.manrope(
+                        color: isSelected
+                            ? theme.onAccent.withOpacity(0.8)
+                            : theme.textSub,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${d.day}',
+                      style: GoogleFonts.epilogue(
+                        color: isSelected ? theme.onAccent : theme.text,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
   Widget _buildSummaryStrip(
       AppTheme theme, DailyUsage? usage, DailyProgress? progress) {
     final screenText =
@@ -392,19 +483,15 @@ class _ChildDetailScreenState extends State<ChildDetailScreen>
         : '--';
 
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
-      decoration: BoxDecoration(
-        color: theme.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.border.withOpacity(0.5)),
-      ),
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
+      decoration: theme.cardDecoration,
       child: Row(
         children: [
-          _summaryCell(theme, 'Screen time', screenText, AppStatsColors.coral),
+          _summaryCell(theme, 'Screen', screenText, theme.accent),
           _divider(theme),
           _summaryCell(theme, 'Streak', streakText, AppStatsColors.yellow),
           _divider(theme),
-          _summaryCell(theme, 'Habits done', habitsText, AppStatsColors.mint),
+          _summaryCell(theme, 'Done', habitsText, AppStatsColors.mint),
         ],
       ),
     );
@@ -426,11 +513,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen>
           const SizedBox(height: 2),
           Text(
             label,
-            style: GoogleFonts.manrope(
-              color: theme.textSub,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-            ),
+            style: theme.caption,
           ),
         ],
       ),
@@ -441,7 +524,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen>
     return Container(
       width: 1,
       height: 28,
-      color: theme.border.withOpacity(0.5),
+      color: theme.hairline,
     );
   }
 
@@ -528,15 +611,13 @@ class _UsageTab extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 14, vertical: 8),
                             decoration: BoxDecoration(
-                              color: theme.cardBg,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                  color: theme.border.withOpacity(0.5)),
+                              color: theme.surface,
+                              borderRadius: BorderRadius.circular(12),
                             ),
                             child: Row(
                               children: [
-                                const Icon(Icons.calendar_today_rounded,
-                                    size: 14, color: AppStatsColors.coral),
+                                Icon(Icons.calendar_today_rounded,
+                                    size: 14, color: theme.accent),
                                 const SizedBox(width: 8),
                                 Text(
                                   isToday ? 'Today ($dateKey)' : dateKey,
@@ -610,11 +691,7 @@ class _UsageTab extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: theme.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.border.withOpacity(0.5)),
-      ),
+      decoration: theme.cardDecoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -712,11 +789,7 @@ class _UsageTab extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: theme.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.border.withOpacity(0.5)),
-      ),
+      decoration: theme.cardDecoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -807,11 +880,7 @@ class _UsageTab extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: theme.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.border.withOpacity(0.5)),
-      ),
+      decoration: theme.cardDecoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -935,11 +1004,7 @@ class _UsageTab extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: theme.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.border.withOpacity(0.5)),
-      ),
+      decoration: theme.cardDecoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1025,11 +1090,7 @@ class _UsageTab extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: theme.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.border.withOpacity(0.5)),
-      ),
+      decoration: theme.cardDecoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1051,6 +1112,7 @@ class _UsageTab extends StatelessWidget {
                 final mins = entry.value;
                 final frac = mins == 0 ? 0.06 : (mins / maxVal).clamp(0.1, 1.0);
                 final label = shortDays[entry.key.weekday - 1];
+                final isSelected = FamilyService.todayDateKey(entry.key) == dateKey;
                 return Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.end,
@@ -1058,8 +1120,10 @@ class _UsageTab extends StatelessWidget {
                       Text(
                         mins > 0 ? formatMinutes(mins) : '-',
                         style: GoogleFonts.manrope(
-                          color: theme.textSub,
+                          color: isSelected ? theme.text : theme.textSub,
                           fontSize: 10,
+                          fontWeight:
+                              isSelected ? FontWeight.w800 : FontWeight.w500,
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -1071,9 +1135,9 @@ class _UsageTab extends StatelessWidget {
                             child: Container(
                               width: 18,
                               decoration: BoxDecoration(
-                                color: mins == 0
-                                    ? theme.surfaceVariant
-                                    : AppStatsColors.coral,
+                                color: isSelected
+                                    ? theme.accent
+                                    : theme.surfaceHigh,
                                 borderRadius: BorderRadius.circular(6),
                               ),
                             ),
@@ -1084,9 +1148,10 @@ class _UsageTab extends StatelessWidget {
                       Text(
                         label,
                         style: GoogleFonts.manrope(
-                          color: theme.textSub,
+                          color: isSelected ? theme.text : theme.textSub,
                           fontSize: 11,
-                          fontWeight: FontWeight.w700,
+                          fontWeight:
+                              isSelected ? FontWeight.w900 : FontWeight.w700,
                         ),
                       ),
                     ],
@@ -1103,11 +1168,7 @@ class _UsageTab extends StatelessWidget {
   Widget _emptyCard(AppTheme theme, String message, IconData icon) {
     return Container(
       padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: theme.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.border.withOpacity(0.5)),
-      ),
+      decoration: theme.cardDecoration,
       child: Column(
         children: [
           Icon(icon, size: 32, color: theme.textSub),
@@ -1148,11 +1209,7 @@ class _HabitsTab extends StatelessWidget {
             if (progress == null)
               Container(
                 padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: theme.cardBg,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: theme.border.withOpacity(0.5)),
-                ),
+                decoration: theme.cardDecoration,
                 child: Text(
                   'No habit progress shared yet.',
                   textAlign: TextAlign.center,
@@ -1166,8 +1223,8 @@ class _HabitsTab extends StatelessWidget {
                     child: _metricCard(
                       theme,
                       'CURRENT STREAK',
-                      '${progress!.streak} days',
-                      AppStatsColors.coral,
+                      '${progress!.streak}d',
+                      theme.accent,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -1175,7 +1232,7 @@ class _HabitsTab extends StatelessWidget {
                     child: _metricCard(
                       theme,
                       'BEST STREAK',
-                      '${progress!.bestStreak} days',
+                      '${progress!.bestStreak}d',
                       AppStatsColors.mint,
                     ),
                   ),
@@ -1184,22 +1241,31 @@ class _HabitsTab extends StatelessWidget {
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: theme.cardBg,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: theme.border.withOpacity(0.5)),
-                ),
+                decoration: theme.cardDecoration,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'TODAY\'S HABITS (${progress!.habitsDone}/${progress!.habitsTotal})',
-                      style: GoogleFonts.manrope(
-                        color: theme.textSub,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.2,
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          "TODAY'S HABITS",
+                          style: GoogleFonts.manrope(
+                            color: theme.textSub,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
+                        Text(
+                          '${progress!.habitsDone} / ${progress!.habitsTotal} done',
+                          style: GoogleFonts.manrope(
+                            color: theme.accent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 10),
                     if (progress!.habits.isEmpty)
@@ -1209,15 +1275,21 @@ class _HabitsTab extends StatelessWidget {
                             color: theme.textSub, fontSize: 13),
                       )
                     else
-                      ...progress!.habits.map((h) => Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
+                      ...progress!.habits.map((h) => Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: theme.surfaceHigh,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                             child: Row(
                               children: [
                                 Icon(
                                   h.done
                                       ? Icons.check_circle_rounded
                                       : Icons.radio_button_unchecked_rounded,
-                                  size: 18,
+                                  size: 19,
                                   color: h.done
                                       ? AppStatsColors.mint
                                       : theme.textSub,
@@ -1230,7 +1302,7 @@ class _HabitsTab extends StatelessWidget {
                                       color: h.done
                                           ? theme.text
                                           : theme.textSub,
-                                      fontSize: 14,
+                                      fontSize: 13.5,
                                       fontWeight: h.done
                                           ? FontWeight.w700
                                           : FontWeight.w500,
@@ -1247,11 +1319,7 @@ class _HabitsTab extends StatelessWidget {
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: theme.cardBg,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: theme.border.withOpacity(0.5)),
-              ),
+              decoration: theme.cardDecoration,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1331,11 +1399,7 @@ class _HabitsTab extends StatelessWidget {
       AppTheme theme, String label, String value, Color accent) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: theme.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.border.withOpacity(0.5)),
-      ),
+      decoration: theme.cardDecoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1698,17 +1762,16 @@ class _LimitsTabState extends State<_LimitsTab> {
           builder: (context, studySnap) {
             final limits = limitsSnap.data ?? const <ParentAppLimit>[];
             final study = studySnap.data ?? const StudySettings();
+            final labelsByPkg = {
+              for (final a in widget.knownApps) a.package: a.label,
+            };
 
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
               children: [
                 Container(
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: theme.cardBg,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: theme.border.withOpacity(0.5)),
-                  ),
+                  decoration: theme.cardDecoration,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1741,15 +1804,57 @@ class _LimitsTabState extends State<_LimitsTab> {
                           ),
                         ],
                       ),
-                      Text(
-                        study.enabled
-                            ? '${study.start} – ${study.end} (${study.blockedPackages.length} apps blocked)'
-                            : 'Off — tap Configure to set daily study hours',
-                        style: GoogleFonts.manrope(
-                          color: study.enabled ? theme.text : theme.textSub,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  study.enabled
+                                      ? '${study.start} – ${study.end}'
+                                      : 'Not active',
+                                  style: GoogleFonts.epilogue(
+                                    color: study.enabled
+                                        ? theme.text
+                                        : theme.textSub,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  study.enabled
+                                      ? '${study.blockedPackages.length} apps blocked automatically'
+                                      : 'Tap Configure to set daily study hours',
+                                  style: theme.caption,
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: (study.enabled
+                                      ? AppStatsColors.mint
+                                      : theme.surfaceHigh)
+                                  .withOpacity(study.enabled ? 0.16 : 1),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              study.enabled ? 'ON' : 'OFF',
+                              style: GoogleFonts.manrope(
+                                color: study.enabled
+                                    ? AppStatsColors.mint
+                                    : theme.textSub,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -1757,11 +1862,7 @@ class _LimitsTabState extends State<_LimitsTab> {
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: theme.cardBg,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: theme.border.withOpacity(0.5)),
-                  ),
+                  decoration: theme.cardDecoration,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1786,6 +1887,10 @@ class _LimitsTabState extends State<_LimitsTab> {
                             style: ElevatedButton.styleFrom(
                               backgroundColor: theme.accent,
                               foregroundColor: theme.onAccent,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 12, vertical: 8),
                             ),
@@ -1797,7 +1902,7 @@ class _LimitsTabState extends State<_LimitsTab> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
                       if (limits.isEmpty)
                         Text(
                           'No app limits set yet. Changes sync straight to ${widget.link.childName}\'s Shield.',
@@ -1805,47 +1910,95 @@ class _LimitsTabState extends State<_LimitsTab> {
                               color: theme.textSub, fontSize: 13),
                         )
                       else
-                        ...limits.map((lim) => ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(
-                                lim.packageName,
-                                style: GoogleFonts.manrope(
-                                  color: theme.text,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              subtitle: Text(
-                                lim.blocked
-                                    ? 'Always blocked'
-                                    : '${lim.dailyMinutes}m / day · ${lim.maxOpens} opens',
-                                style: GoogleFonts.manrope(
-                                  color: lim.blocked
-                                      ? AppStatsColors.rose
-                                      : theme.textSub,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    icon: Icon(Icons.edit_outlined,
-                                        color: theme.textSub, size: 18),
-                                    onPressed: () =>
-                                        _showAddOrEditLimitDialog(existing: lim),
+                        ...limits.map((lim) {
+                          final displayLabel =
+                              labelsByPkg[lim.packageName] ?? lim.packageName;
+                          final badgeLetter = displayLabel.isNotEmpty
+                              ? displayLabel[0].toUpperCase()
+                              : '?';
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: theme.surfaceHigh,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 34,
+                                  height: 34,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: theme.surface,
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
-                                  IconButton(
-                                    icon: const Icon(Icons.delete_outline_rounded,
-                                        color: AppStatsColors.rose, size: 18),
-                                    onPressed: () => family.deleteChildAppLimit(
-                                      widget.link.id,
-                                      lim.packageName,
+                                  child: Text(
+                                    badgeLetter,
+                                    style: GoogleFonts.epilogue(
+                                      color: lim.blocked
+                                          ? AppStatsColors.rose
+                                          : theme.accent,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 14,
                                     ),
                                   ),
-                                ],
-                              ),
-                            )),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        displayLabel,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.manrope(
+                                          color: theme.text,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 1),
+                                      Text(
+                                        lim.blocked
+                                            ? 'Always blocked'
+                                            : '${lim.dailyMinutes}m / day · ${lim.maxOpens} opens',
+                                        style: GoogleFonts.manrope(
+                                          color: lim.blocked
+                                              ? AppStatsColors.rose
+                                              : theme.textSub,
+                                          fontSize: 12,
+                                          fontWeight: lim.blocked
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  icon: Icon(Icons.edit_outlined,
+                                      color: theme.accent, size: 18),
+                                  onPressed: () =>
+                                      _showAddOrEditLimitDialog(existing: lim),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.delete_outline_rounded,
+                                      color: AppStatsColors.rose, size: 18),
+                                  onPressed: () => family.deleteChildAppLimit(
+                                    widget.link.id,
+                                    lim.packageName,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
                     ],
                   ),
                 ),
