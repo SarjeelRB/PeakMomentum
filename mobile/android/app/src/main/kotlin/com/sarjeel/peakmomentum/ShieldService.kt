@@ -117,8 +117,20 @@ class ShieldService : Service() {
         lastTickTime = now
 
         val fgPkg = queryLatestForegroundPackage(now) ?: lastForegroundPkg ?: return
-        if (shouldIgnorePackage(fgPkg)) {
-            BlockOverlayManager.dismiss()
+        if (isSystemOrImePackage(fgPkg)) {
+            return
+        }
+        if (fgPkg == packageName) {
+            if (BlockOverlayManager.isOwnAppInForeground) {
+                BlockOverlayManager.dismiss()
+            }
+            lastForegroundPkg = null
+            return
+        }
+        if (isHomeLauncherPackage(fgPkg)) {
+            if (BlockOverlayManager.isShowing() && BlockOverlayManager.elapsedSinceShownMs() > 800L) {
+                BlockOverlayManager.dismiss()
+            }
             lastForegroundPkg = null
             return
         }
@@ -130,7 +142,12 @@ class ShieldService : Service() {
 
         Prefs.addUsageMs(this, fgPkg, deltaMs)
 
-        if (Prefs.isTempAllowed(this, fgPkg)) return
+        if (Prefs.isTempAllowed(this, fgPkg)) {
+            if (BlockOverlayManager.isShowingFor(fgPkg)) {
+                BlockOverlayManager.dismiss()
+            }
+            return
+        }
 
         val blockedSet = Prefs.getBlockedApps(this)
         val studyParent = Prefs.getActiveStudyParentForPackage(this, fgPkg)
@@ -154,7 +171,19 @@ class ShieldService : Service() {
             Prefs.isFocusGuardActiveForPackage(this, fgPkg) ||
             (limit != null && (usageMins >= limit.dailyMinutes || opens >= limit.maxOpens))
 
-        if (isBlocked && Prefs.tryAcquireBlockSlot(this, 1500L)) {
+        if (!isBlocked) {
+            if (BlockOverlayManager.isShowing() &&
+                !BlockOverlayManager.isShowingFor(fgPkg) &&
+                BlockOverlayManager.elapsedSinceShownMs() > 800L
+            ) {
+                BlockOverlayManager.dismiss()
+            }
+            return
+        }
+
+        if (BlockOverlayManager.isShowingFor(fgPkg)) return
+
+        if (Prefs.tryAcquireBlockSlot(this, 1500L)) {
             lastBlockedTime = now
             Prefs.incrementBlockedAttempts(this)
             triggerBlock(fgPkg)
@@ -201,8 +230,15 @@ class ShieldService : Service() {
         return bestPkg
     }
 
-    private fun shouldIgnorePackage(pkg: String): Boolean {
-        if (pkg == packageName || pkg == "com.android.systemui") return true
+    private fun isSystemOrImePackage(pkg: String): Boolean {
+        if (pkg == "com.android.systemui") return true
+        val lower = pkg.lowercase()
+        return lower.contains("inputmethod") ||
+            lower.contains("keyboard") ||
+            lower == "android"
+    }
+
+    private fun isHomeLauncherPackage(pkg: String): Boolean {
         val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val resolveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             packageManager.resolveActivity(

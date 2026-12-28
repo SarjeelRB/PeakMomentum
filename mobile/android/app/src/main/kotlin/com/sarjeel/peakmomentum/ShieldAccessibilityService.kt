@@ -25,22 +25,52 @@ class ShieldAccessibilityService : AccessibilityService() {
 
         val pkg = event.packageName?.toString() ?: return
 
-        if (pkg == packageName || isHomeLauncher(pkg)) {
-            BlockOverlayManager.dismiss()
+        // Ignore our own overlay window firing TYPE_WINDOW_STATE_CHANGED; only
+        // dismiss if the user actually opened MainActivity or BlockActivity.
+        if (pkg == packageName) {
+            if (BlockOverlayManager.isOwnAppActivity(event.className) ||
+                BlockOverlayManager.isOwnAppInForeground
+            ) {
+                BlockOverlayManager.dismiss()
+            }
             return
         }
-        if (pkg == "com.android.systemui") return
+
+        if (isSystemOrImePackage(pkg)) return
+
+        if (isHomeLauncher(pkg)) {
+            if (BlockOverlayManager.isShowing() &&
+                BlockOverlayManager.elapsedSinceShownMs() > 600L
+            ) {
+                BlockOverlayManager.dismiss()
+            }
+            return
+        }
 
         if (!Prefs.isShieldActive(this)) {
+            BlockOverlayManager.dismiss()
             Log.d("PMShield", "Skip $pkg: shield_active is false")
             return
         }
         if (Prefs.isTempAllowed(this, pkg)) {
+            if (BlockOverlayManager.isShowingFor(pkg)) {
+                BlockOverlayManager.dismiss()
+            }
             Log.d("PMShield", "Skip $pkg: temp allowed")
             return
         }
 
-        if (!isPackageBlocked(pkg)) return
+        if (!isPackageBlocked(pkg)) {
+            // Only dismiss if the user genuinely switched to another full-screen allowed app
+            if (BlockOverlayManager.isShowing() &&
+                !BlockOverlayManager.isShowingFor(pkg) &&
+                event.isFullScreen &&
+                BlockOverlayManager.elapsedSinceShownMs() > 500L
+            ) {
+                BlockOverlayManager.dismiss()
+            }
+            return
+        }
 
         if (BlockOverlayManager.isShowingFor(pkg)) return
 
@@ -69,6 +99,14 @@ class ShieldAccessibilityService : AccessibilityService() {
                 Log.e("PMShield", "Failed to launch BlockActivity for $pkg", e)
             }
         }
+    }
+
+    private fun isSystemOrImePackage(pkg: String): Boolean {
+        if (pkg == "com.android.systemui") return true
+        val lower = pkg.lowercase()
+        return lower.contains("inputmethod") ||
+            lower.contains("keyboard") ||
+            lower == "android"
     }
 
     private fun isPackageBlocked(pkg: String): Boolean {
@@ -119,5 +157,10 @@ class ShieldAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
+    }
+
+    override fun onDestroy() {
+        BlockOverlayManager.dismiss()
+        super.onDestroy()
     }
 }

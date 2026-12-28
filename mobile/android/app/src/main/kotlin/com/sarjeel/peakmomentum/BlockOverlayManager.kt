@@ -36,7 +36,30 @@ object BlockOverlayManager {
     private var currentPkg: String? = null
     private var timer: CountDownTimer? = null
 
+    @Volatile
+    var isOwnAppInForeground: Boolean = false
+
+    @Volatile
+    private var lastShownAtMs: Long = 0L
+
+    fun isShowing(): Boolean = currentView != null
+
     fun isShowingFor(pkg: String): Boolean = currentView != null && currentPkg == pkg
+
+    fun currentPackage(): String? = currentPkg
+
+    fun elapsedSinceShownMs(): Long {
+        val shownAt = lastShownAtMs
+        return if (shownAt == 0L) Long.MAX_VALUE else (System.currentTimeMillis() - shownAt).coerceAtLeast(0L)
+    }
+
+    fun isOwnAppActivity(className: CharSequence?): Boolean {
+        val cls = className?.toString() ?: return false
+        return cls == MainActivity::class.java.name ||
+            cls == BlockActivity::class.java.name ||
+            cls.endsWith(".MainActivity") ||
+            cls.endsWith(".BlockActivity")
+    }
 
     fun show(context: Context, pkg: String): Boolean {
         val isAccessibility = context is AccessibilityService
@@ -83,6 +106,7 @@ object BlockOverlayManager {
                 currentView = view
                 currentWindowManager = wm
                 currentPkg = pkg
+                lastShownAtMs = System.currentTimeMillis()
                 shown = true
                 Log.d("PMShield", "Overlay shown for $pkg (a11y=$isAccessibility)")
             } catch (e: Exception) {
@@ -118,14 +142,33 @@ object BlockOverlayManager {
         timer = null
         val view = currentView
         val wm = currentWindowManager
+        val dismissedPkg = currentPkg
         currentView = null
         currentWindowManager = null
         currentPkg = null
         if (view != null && wm != null) {
             try {
                 wm.removeView(view)
+                Log.d("PMShield", "Overlay dismissed for $dismissedPkg")
             } catch (_: Exception) {
             }
+        }
+    }
+
+    private fun navigateHome(context: Context) {
+        dismissInternal()
+        if (context is AccessibilityService) {
+            if (context.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) {
+                return
+            }
+        }
+        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        try {
+            context.startActivity(homeIntent)
+        } catch (_: Exception) {
         }
     }
 
@@ -149,6 +192,18 @@ object BlockOverlayManager {
             setPadding(64, 96, 64, 96)
             isClickable = true
             isFocusable = true
+            isFocusableInTouchMode = true
+            setOnKeyListener { _, keyCode, event ->
+                if (keyCode == android.view.KeyEvent.KEYCODE_BACK &&
+                    event.action == android.view.KeyEvent.ACTION_UP
+                ) {
+                    navigateHome(context)
+                    true
+                } else {
+                    false
+                }
+            }
+            requestFocus()
         }
 
         val badge = TextView(context).apply {
@@ -199,15 +254,7 @@ object BlockOverlayManager {
             }
             setPadding(48, 32, 48, 32)
             setOnClickListener {
-                dismissInternal()
-                val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                    addCategory(Intent.CATEGORY_HOME)
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                }
-                try {
-                    context.startActivity(homeIntent)
-                } catch (_: Exception) {
-                }
+                navigateHome(context)
             }
         }
 

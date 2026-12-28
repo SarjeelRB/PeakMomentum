@@ -51,6 +51,17 @@ class MainActivity : FlutterActivity() {
     private var pendingVoiceLocale: String = "en-IN"
     private var pendingSecurityResult: MethodChannel.Result? = null
 
+    override fun onResume() {
+        super.onResume()
+        BlockOverlayManager.isOwnAppInForeground = true
+        BlockOverlayManager.dismiss()
+    }
+
+    override fun onPause() {
+        BlockOverlayManager.isOwnAppInForeground = false
+        super.onPause()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 

@@ -34,6 +34,17 @@ class BlockActivity : Activity() {
         renderUi(intent?.getStringExtra(EXTRA_PACKAGE_NAME) ?: "")
     }
 
+    override fun onResume() {
+        super.onResume()
+        BlockOverlayManager.isOwnAppInForeground = true
+        BlockOverlayManager.dismiss()
+    }
+
+    override fun onPause() {
+        BlockOverlayManager.isOwnAppInForeground = false
+        super.onPause()
+    }
+
     override fun onDestroy() {
         timer?.cancel()
         super.onDestroy()
