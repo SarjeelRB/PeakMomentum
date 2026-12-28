@@ -2,12 +2,18 @@ services:
   - type: web
     name: peakmomentum-api
     runtime: python
-    buildCommand: "python3 -m py_compile server.py"
+    buildCommand: "pip install -r requirements.txt && python3 -m py_compile server.py"
     startCommand: "HOST=0.0.0.0 python3 server.py"
     healthCheckPath: /api/health
     envVars:
       - key: HOST
         value: "0.0.0.0"
+      - key: PUBLIC_MODE
+        value: "true"
+      - key: FIREBASE_PROJECT_ID
+        value: "peakmomentum-194c9"
+      - key: GEMINI_MODEL
+        value: "gemini-3.5-flash-lite"
       - key: GEMINI_API_KEY
         sync: false
       - key: CORS_ORIGIN

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,7 +36,7 @@ class ChatMessage {
       );
 }
 
-enum CoachErrorType { network, rateLimited, notConfigured, server }
+enum CoachErrorType { network, rateLimited, notConfigured, auth, server }
 
 class CoachException implements Exception {
   final CoachErrorType type;
@@ -51,6 +52,10 @@ class CoachException implements Exception {
         return 'Hourly limit reached, try again later';
       case CoachErrorType.notConfigured:
         return "Coach isn't set up yet";
+      case CoachErrorType.auth:
+        return message.isNotEmpty
+            ? message
+            : 'Please sign in to chat with Peak Coach.';
       case CoachErrorType.server:
         return message.isNotEmpty ? message : 'Coach returned an error.';
     }
@@ -114,17 +119,73 @@ class CoachContext {
 }
 
 class CoachService {
+  static const Duration coldStartTimeout = Duration(seconds: 90);
+  static const Duration warmTimeout = Duration(seconds: 30);
+  static const Duration _idleResetWindow = Duration(minutes: 10);
+  static DateTime? _lastSuccessAt;
+
   static String get _endpoint {
     final base = kIsWeb ? Uri.base.origin : AppConfig.serverUrl;
     return '$base/api/coach';
+  }
+
+  /// Uses a 90-second timeout for the first reply (or after 10 min idle) so
+  /// free-tier hosts like Render have time to wake up from cold start.
+  static Duration timeoutForRequest({DateTime? now, DateTime? lastSuccessAt}) {
+    final last = lastSuccessAt ?? _lastSuccessAt;
+    if (last == null) return coldStartTimeout;
+    final ref = now ?? DateTime.now();
+    return ref.difference(last) > _idleResetWindow
+        ? coldStartTimeout
+        : warmTimeout;
+  }
+
+  static Future<String> _getIdToken({bool forceRefresh = false}) async {
+    User? user;
+    try {
+      user = FirebaseAuth.instance.currentUser;
+    } catch (_) {
+      throw const CoachException(
+        CoachErrorType.auth,
+        'Please sign in to chat with Peak Coach.',
+      );
+    }
+    if (user == null) {
+      throw const CoachException(
+        CoachErrorType.auth,
+        'Please sign in to chat with Peak Coach.',
+      );
+    }
+    String? token;
+    try {
+      token = await user.getIdToken(forceRefresh);
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'network-request-failed') {
+        throw const CoachException(CoachErrorType.network, 'Network error');
+      }
+      throw const CoachException(
+        CoachErrorType.auth,
+        'Please sign in again to chat with Peak Coach.',
+      );
+    } catch (_) {
+      throw const CoachException(CoachErrorType.network, 'Network error');
+    }
+    if (token == null || token.isEmpty) {
+      throw const CoachException(
+        CoachErrorType.auth,
+        'Please sign in again to chat with Peak Coach.',
+      );
+    }
+    return token;
   }
 
   static Future<bool?> checkStatus() async {
     try {
       final res = await http
           .get(Uri.parse('$_endpoint/status'))
-          .timeout(const Duration(seconds: 5));
+          .timeout(const Duration(seconds: 10));
       if (res.statusCode == 200) {
+        _lastSuccessAt = DateTime.now();
         final decoded = jsonDecode(res.body) as Map<String, dynamic>;
         return decoded['configured'] == true;
       }
@@ -151,44 +212,65 @@ class CoachService {
       'context': ctx.toJson(),
     });
 
-    try {
-      final res = await http
-          .post(
-            Uri.parse(_endpoint),
-            headers: {'Content-Type': 'application/json'},
-            body: body,
-          )
-          .timeout(const Duration(seconds: 20));
+    final timeout = timeoutForRequest();
 
-      if (res.statusCode == 200) {
-        final decoded = jsonDecode(res.body) as Map<String, dynamic>;
-        final reply = (decoded['reply'] as String? ?? '').trim();
-        if (reply.isEmpty) {
-          throw const CoachException(CoachErrorType.server, 'Empty reply from coach.');
-        }
-        return reply;
-      }
-
-      if (res.statusCode == 429) {
-        throw const CoachException(CoachErrorType.rateLimited, 'Rate limit exceeded');
-      }
-      if (res.statusCode == 503) {
-        throw const CoachException(CoachErrorType.notConfigured, 'Coach not configured');
-      }
-
-      String errMsg = 'Server error (${res.statusCode})';
+    for (int attempt = 0; attempt < 2; attempt++) {
+      final token = await _getIdToken(forceRefresh: attempt == 1);
       try {
-        final decoded = jsonDecode(res.body) as Map<String, dynamic>;
-        if (decoded['error'] is String) errMsg = decoded['error'] as String;
-      } catch (_) {}
-      throw CoachException(CoachErrorType.server, errMsg);
-    } on CoachException {
-      rethrow;
-    } on TimeoutException {
-      throw const CoachException(CoachErrorType.network, 'Request timed out');
-    } catch (_) {
-      throw const CoachException(CoachErrorType.network, 'Network error');
+        final res = await http
+            .post(
+              Uri.parse(_endpoint),
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer $token',
+              },
+              body: body,
+            )
+            .timeout(timeout);
+
+        if (res.statusCode == 200) {
+          _lastSuccessAt = DateTime.now();
+          final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+          final reply = (decoded['reply'] as String? ?? '').trim();
+          if (reply.isEmpty) {
+            throw const CoachException(CoachErrorType.server, 'Empty reply from coach.');
+          }
+          return reply;
+        }
+
+        if (res.statusCode == 401) {
+          if (attempt == 0) continue; // Refresh expired token once and retry
+          throw const CoachException(
+            CoachErrorType.auth,
+            'Please sign in again to chat with Peak Coach.',
+          );
+        }
+        if (res.statusCode == 429) {
+          throw const CoachException(CoachErrorType.rateLimited, 'Rate limit exceeded');
+        }
+        if (res.statusCode == 503) {
+          throw const CoachException(CoachErrorType.notConfigured, 'Coach not configured');
+        }
+
+        String errMsg = 'Server error (${res.statusCode})';
+        try {
+          final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+          if (decoded['error'] is String) errMsg = decoded['error'] as String;
+        } catch (_) {}
+        throw CoachException(CoachErrorType.server, errMsg);
+      } on CoachException {
+        rethrow;
+      } on TimeoutException {
+        throw const CoachException(CoachErrorType.network, 'Request timed out');
+      } catch (_) {
+        throw const CoachException(CoachErrorType.network, 'Network error');
+      }
     }
+
+    throw const CoachException(
+      CoachErrorType.auth,
+      'Please sign in again to chat with Peak Coach.',
+    );
   }
 
   /// Generates a real-data on-device daily brief when the Gemini backend is

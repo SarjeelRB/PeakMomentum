@@ -68,5 +68,32 @@ void main() {
       expect(review, contains('2h 15m focused'));
       expect(review, contains('4 distraction attempts'));
     });
+
+    test('timeoutForRequest allows 90s on first request and after idle', () {
+      final now = DateTime(2026, 12, 28, 12, 0);
+      expect(
+        CoachService.timeoutForRequest(now: now, lastSuccessAt: null),
+        const Duration(seconds: 90),
+      );
+      expect(
+        CoachService.timeoutForRequest(
+          now: now,
+          lastSuccessAt: now.subtract(const Duration(minutes: 2)),
+        ),
+        const Duration(seconds: 30),
+      );
+      expect(
+        CoachService.timeoutForRequest(
+          now: now,
+          lastSuccessAt: now.subtract(const Duration(minutes: 15)),
+        ),
+        const Duration(seconds: 90),
+      );
+    });
+
+    test('CoachErrorType.auth returns friendly sign-in message', () {
+      const err = CoachException(CoachErrorType.auth, '');
+      expect(err.userMessage, contains('sign in'));
+    });
   });
 }
