@@ -41,54 +41,15 @@ class _FamilyScreenState extends State<FamilyScreen>
   }
 
   Future<void> _showAddSomeoneDialog() async {
-    final theme = ThemeService.instance.current;
-    final ctrl = TextEditingController();
     final name = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: theme.cardBg,
-        title: Text(
-          'Add someone',
-          style: GoogleFonts.epilogue(
-            color: theme.text,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          style: GoogleFonts.manrope(color: theme.text),
-          decoration: InputDecoration(
-            labelText: 'Their name (e.g. Rahul)',
-            labelStyle: GoogleFonts.manrope(color: theme.textSub),
-            filled: true,
-            fillColor: theme.surfaceVariant,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child:
-                Text('Cancel', style: GoogleFonts.manrope(color: theme.textSub)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: theme.accent,
-              foregroundColor: theme.onAccent,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
-            child: Text('Create invite',
-                style: GoogleFonts.manrope(fontWeight: FontWeight.w800)),
-          ),
-        ],
+      builder: (_) => const _TextPromptDialog(
+        title: 'Add someone',
+        labelText: 'Their name (e.g. Rahul)',
+        confirmLabel: 'Create invite',
+        textCapitalization: TextCapitalization.words,
       ),
     );
-    ctrl.dispose();
 
     if (name == null || name.isEmpty || !mounted) return;
     final link = await FamilyService.instance.createInvite(name);
@@ -98,58 +59,17 @@ class _FamilyScreenState extends State<FamilyScreen>
   }
 
   Future<void> _showJoinWithCodeDialog() async {
-    final theme = ThemeService.instance.current;
-    final ctrl = TextEditingController();
     final code = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: theme.cardBg,
-        title: Text(
-          'Join with code',
-          style: GoogleFonts.epilogue(
-            color: theme.text,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          textCapitalization: TextCapitalization.characters,
-          style: GoogleFonts.manrope(
-            color: theme.text,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.5,
-          ),
-          decoration: InputDecoration(
-            labelText: 'Invite code (e.g. ABCD-2345)',
-            labelStyle: GoogleFonts.manrope(color: theme.textSub),
-            filled: true,
-            fillColor: theme.surfaceVariant,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child:
-                Text('Cancel', style: GoogleFonts.manrope(color: theme.textSub)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: theme.accent,
-              foregroundColor: theme.onAccent,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
-            child: Text('Continue',
-                style: GoogleFonts.manrope(fontWeight: FontWeight.w800)),
-          ),
-        ],
+      builder: (_) => const _TextPromptDialog(
+        title: 'Join with code',
+        labelText: 'Invite code (e.g. ABCD-2345)',
+        confirmLabel: 'Continue',
+        textCapitalization: TextCapitalization.characters,
+        letterSpacing: 1.5,
+        boldInput: true,
       ),
     );
-    ctrl.dispose();
 
     if (code == null || code.isEmpty || !mounted) return;
     final link = await FamilyService.instance.lookupInvite(code);
@@ -1013,6 +933,88 @@ class _WhatIsSharedScreen extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _TextPromptDialog extends StatefulWidget {
+  final String title;
+  final String labelText;
+  final String confirmLabel;
+  final TextCapitalization textCapitalization;
+  final double? letterSpacing;
+  final bool boldInput;
+
+  const _TextPromptDialog({
+    required this.title,
+    required this.labelText,
+    required this.confirmLabel,
+    this.textCapitalization = TextCapitalization.none,
+    this.letterSpacing,
+    this.boldInput = false,
+  });
+
+  @override
+  State<_TextPromptDialog> createState() => _TextPromptDialogState();
+}
+
+class _TextPromptDialogState extends State<_TextPromptDialog> {
+  final TextEditingController _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ThemeService.instance.current;
+    return AlertDialog(
+      backgroundColor: theme.cardBg,
+      title: Text(
+        widget.title,
+        style: GoogleFonts.epilogue(
+          color: theme.text,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+      content: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        textCapitalization: widget.textCapitalization,
+        style: GoogleFonts.manrope(
+          color: theme.text,
+          fontWeight: widget.boldInput ? FontWeight.w800 : null,
+          letterSpacing: widget.letterSpacing,
+        ),
+        decoration: InputDecoration(
+          labelText: widget.labelText,
+          labelStyle: GoogleFonts.manrope(color: theme.textSub),
+          filled: true,
+          fillColor: theme.surfaceVariant,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide.none,
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child:
+              Text('Cancel', style: GoogleFonts.manrope(color: theme.textSub)),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: theme.accent,
+            foregroundColor: theme.onAccent,
+          ),
+          onPressed: () => Navigator.of(context).pop(_ctrl.text.trim()),
+          child: Text(widget.confirmLabel,
+              style: GoogleFonts.manrope(fontWeight: FontWeight.w800)),
+        ),
+      ],
     );
   }
 }

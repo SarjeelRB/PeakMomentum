@@ -738,6 +738,14 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
       );
       _setLoading(false);
       return created;
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        _setError('Permission denied by Firestore rules. Please deploy firestore.rules.');
+      } else {
+        _setError('Could not create invite (${e.code}).');
+      }
+      _setLoading(false);
+      return null;
     } catch (e) {
       _setError('Could not create invite. Check your connection and try again.');
       _setLoading(false);
