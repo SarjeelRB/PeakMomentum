@@ -6,24 +6,19 @@ service cloud.firestore {
     // Assumed Data Model
     // ===============================================================
     //
-    // Collection: users/{uid}/{document=**}
+    // Collection: users/{uid} (+ subcollections habits, history, devices, friends)
     //   Owner-only private user data.
-    //
-    // Subcollection: users/{uid}/friends/{friendUid}
-    //   Owner-only friends list (covered by users/{uid}/{document=**}):
-    //   - username: string (3..20 chars, lowercase alphanumeric/underscore)
-    //   - addedAt: timestamp
     //
     // Collection: publicProfiles/{uid}
     //   Opt-in public leaderboard profile (no email, no real name):
-    //   - username: string (required, ^[a-z0-9_]{3,20}$)
-    //   - level: int (required, 1..100)
+    //   - username: string (required, ^[a-z0-9_]{3,20}$, must be owned by uid in /usernames/{name})
+    //   - level: int (required, 1..5)
     //   - streak: int (required, 0..100000)
     //   - weeklyPoints: int (required, 0..1000000)
-    //   - weekId: string (required, 6..16 chars)
-    //   - tier: string (required, 'Bronze' | 'Silver' | 'Gold' | 'Platinum')
-    //   - showOnLeaderboards: bool (required, must be true to appear in list queries)
-    //   - updatedAt: timestamp (required)
+    //   - weekId: string (required, ^[0-9]{4}-[0-9]{2}-[0-9]{2}$)
+    //   - tier: string (required, consistent with weeklyPoints thresholds)
+    //   - showOnLeaderboards: bool (required, must be true to appear in list/others' get)
+    //   - updatedAt: timestamp (required, == request.time)
     //
     // Collection: usernames/{name}
     //   Unique username claim registry (name matches ^[a-z0-9_]{3,20}$):
@@ -33,31 +28,37 @@ service cloud.firestore {
     //   - parentUid: string (required, immutable, == creator auth.uid)
     //   - parentName: string (required, immutable, 1..100 chars)
     //   - childUid: string | null (null on create, immutable once accepted, != parentUid)
-    //   - childName: string (required, 0..100 chars, parent-editable)
+    //   - childName: string (required, 0..100 chars, parent-editable while non-terminal)
     //   - status: string (required, 'pending' | 'active' | 'paused' | 'declined' | 'ended')
-    //   - inviteCode: string (required, immutable, 1..64 chars)
-    //   - expiresAt: timestamp (required, immutable)
-    //   - acceptedAt: timestamp | null (null on create, child-editable)
-    //   - createdAt: timestamp (required, immutable)
+    //   - inviteCode: string (required, immutable, ^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$)
+    //   - expiresAt: timestamp (required, immutable, request.time < expiresAt <= request.time + 30d)
+    //   - acceptedAt: timestamp | null (null on create, == request.time on pending->active, immutable thereafter)
+    //   - createdAt: timestamp (required, immutable, == request.time on create)
     //
     // Subcollections under links/{linkId}:
-    //   - usage/{date}: child-written daily usage (when active), readable by child or active parent; deletable by child
-    //   - progress/{date}: child-written daily progress (when active), readable by child or active parent; deletable by child
-    //   - limits/{pkg}: parent-written app limits (when active), readable by parent or child; deletable by active parent or ended child
-    //   - settings/{settingId}: parent-written settings (when active), readable by parent or child; deletable by active parent or ended child
+    //   - usage/{date}: YYYY-MM-DD, child-written daily usage (when active), readable by child or active parent
+    //   - progress/{date}: YYYY-MM-DD, child-written daily progress (when active), readable by child or active parent
+    //   - limits/{pkg}: parent-written app limits (when active), readable by parent or child
+    //   - settings/study: parent-written study schedule (when active), readable by parent or child
     //
     // Collection: inviteCodes/{code}
-    //   - linkId: string (required, 1..128 chars)
-    //   - expiresAt: timestamp (required)
+    //   - linkId: string (required, must reference parent's pending link with matching inviteCode & expiresAt)
+    //   - expiresAt: timestamp (required, must match link.expiresAt)
     //
-    // ===============================================================
-
     // ===============================================================
     // Helper Functions
     // ===============================================================
 
     function isSignedIn() {
       return request.auth != null;
+    }
+
+    function isDateKey(key) {
+      return key.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isInviteCode(code) {
+      return code.matches('^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$');
     }
 
     function areImmutableFieldsUnchanged(fields) {
@@ -118,8 +119,7 @@ service cloud.firestore {
         data.status is string &&
         data.status in ['pending', 'active', 'paused', 'declined', 'ended'] &&
         data.inviteCode is string &&
-        data.inviteCode.size() > 0 &&
-        data.inviteCode.size() <= 64 &&
+        isInviteCode(data.inviteCode) &&
         data.expiresAt is timestamp &&
         (data.acceptedAt == null || data.acceptedAt is timestamp) &&
         data.createdAt is timestamp;
@@ -128,40 +128,153 @@ service cloud.firestore {
     function isValidChildLinkUpdate() {
       let prevStatus = resource.data.status;
       let nextStatus = request.resource.data.status;
-      let validIdentity = (
-        resource.data.childUid == null &&
+      let accepting = (
         prevStatus == 'pending' &&
+        nextStatus == 'active' &&
+        resource.data.childUid == null &&
         request.resource.data.childUid == request.auth.uid &&
-        request.auth.uid != resource.data.parentUid
-      ) || (
-        resource.data.childUid == request.auth.uid &&
-        request.resource.data.childUid == resource.data.childUid
+        request.auth.uid != resource.data.parentUid &&
+        request.time < resource.data.expiresAt &&
+        request.resource.data.acceptedAt == request.time
       );
-      let validTransition = (prevStatus == 'pending' && nextStatus == 'active' && request.time < resource.data.expiresAt) ||
-        (prevStatus == 'pending' && nextStatus == 'declined') ||
-        (prevStatus == 'active' && nextStatus == 'paused') ||
-        (prevStatus == 'paused' && nextStatus == 'active') ||
-        (nextStatus == 'ended');
+      let declining = (
+        prevStatus == 'pending' &&
+        nextStatus == 'declined' &&
+        resource.data.childUid == null &&
+        request.resource.data.childUid == request.auth.uid &&
+        request.auth.uid != resource.data.parentUid &&
+        request.resource.data.acceptedAt == null
+      );
+      let memberTransition = (
+        resource.data.childUid == request.auth.uid &&
+        request.resource.data.childUid == resource.data.childUid &&
+        request.resource.data.acceptedAt == resource.data.acceptedAt &&
+        prevStatus in ['active', 'paused'] && (
+          (prevStatus == 'active' && nextStatus == 'paused') ||
+          (prevStatus == 'paused' && nextStatus == 'active') ||
+          (nextStatus == 'ended')
+        )
+      );
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['childUid', 'status', 'acceptedAt']) &&
-        validIdentity &&
-        validTransition;
+        (accepting || declining || memberTransition);
     }
 
     function isValidParentLinkUpdate() {
+      let prevStatus = resource.data.status;
+      let nextStatus = request.resource.data.status;
       return resource.data.parentUid == request.auth.uid &&
+        prevStatus in ['pending', 'active', 'paused'] &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['childName', 'status']) &&
-        (request.resource.data.status == resource.data.status || request.resource.data.status == 'ended');
+        (nextStatus == prevStatus || nextStatus == 'ended');
     }
 
-    function isValidInviteCodeData(data, code) {
-      return code.size() > 0 &&
-        code.size() <= 64 &&
+    function isValidUsageData(data) {
+      let allowedKeys = [
+        'totalScreenMinutes', 'pickups', 'hourly',
+        'lateNightMinutes', 'categories', 'apps', 'updatedAt'
+      ];
+      return data.keys().hasOnly(allowedKeys) &&
+        data.keys().hasAll(allowedKeys) &&
+        data.totalScreenMinutes is int &&
+        data.totalScreenMinutes >= 0 &&
+        data.totalScreenMinutes <= 1440 &&
+        data.pickups is int &&
+        data.pickups >= 0 &&
+        data.pickups <= 10000 &&
+        data.hourly is list &&
+        data.hourly.size() == 24 &&
+        data.lateNightMinutes is int &&
+        data.lateNightMinutes >= 0 &&
+        data.lateNightMinutes <= 1440 &&
+        data.categories is map &&
+        data.categories.size() <= 10 &&
+        data.apps is list &&
+        data.apps.size() <= 100 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidProgressData(data) {
+      let allowedKeys = [
+        'streak', 'bestStreak', 'habitsDone', 'habitsTotal',
+        'pct', 'focusMins', 'habits', 'updatedAt'
+      ];
+      return data.keys().hasOnly(allowedKeys) &&
+        data.keys().hasAll(allowedKeys) &&
+        data.streak is int &&
+        data.streak >= 0 &&
+        data.streak <= 100000 &&
+        data.bestStreak is int &&
+        data.bestStreak >= 0 &&
+        data.bestStreak <= 100000 &&
+        data.habitsDone is int &&
+        data.habitsDone >= 0 &&
+        data.habitsDone <= 200 &&
+        data.habitsTotal is int &&
+        data.habitsTotal >= 0 &&
+        data.habitsTotal <= 200 &&
+        data.pct is int &&
+        data.pct >= 0 &&
+        data.pct <= 100 &&
+        data.focusMins is int &&
+        data.focusMins >= 0 &&
+        data.focusMins <= 1440 &&
+        data.habits is list &&
+        data.habits.size() <= 200 &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidLimitData(data) {
+      let allowedKeys = ['dailyMinutes', 'maxOpens', 'blocked', 'updatedAt'];
+      return data.keys().hasOnly(allowedKeys) &&
+        data.keys().hasAll(allowedKeys) &&
+        data.dailyMinutes is int &&
+        data.dailyMinutes >= 0 &&
+        data.dailyMinutes <= 1440 &&
+        data.maxOpens is int &&
+        data.maxOpens >= 0 &&
+        data.maxOpens <= 500 &&
+        data.blocked is bool &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidStudySettingsData(data) {
+      let allowedKeys = ['enabled', 'start', 'end', 'blockedPackages'];
+      return data.keys().hasOnly(allowedKeys) &&
+        data.keys().hasAll(allowedKeys) &&
+        data.enabled is bool &&
+        data.start is string &&
+        data.start.matches('^[0-9]{2}:[0-9]{2}$') &&
+        data.end is string &&
+        data.end.matches('^[0-9]{2}:[0-9]{2}$') &&
+        data.blockedPackages is list &&
+        data.blockedPackages.size() <= 200;
+    }
+
+    function isValidInviteCodeCreate(data, code) {
+      return isInviteCode(code) &&
         data.keys().hasOnly(['linkId', 'expiresAt']) &&
         data.keys().hasAll(['linkId', 'expiresAt']) &&
         data.linkId is string &&
         data.linkId.size() > 0 &&
         data.linkId.size() <= 128 &&
-        data.expiresAt is timestamp;
+        data.expiresAt is timestamp &&
+        linkExists(data.linkId) &&
+        getLink(data.linkId).data.parentUid == request.auth.uid &&
+        getLink(data.linkId).data.status == 'pending' &&
+        getLink(data.linkId).data.inviteCode == code &&
+        getLink(data.linkId).data.expiresAt == data.expiresAt;
+    }
+
+    function isTierConsistent(tier, pts) {
+      return (tier == 'Bronze' && pts >= 0 && pts < 150) ||
+        (tier == 'Silver' && pts >= 150 && pts < 400) ||
+        (tier == 'Gold' && pts >= 400 && pts < 800) ||
+        (tier == 'Platinum' && pts >= 800);
+    }
+
+    function ownsUsername(name) {
+      return exists(/databases/$(database)/documents/usernames/$(name)) &&
+        get(/databases/$(database)/documents/usernames/$(name)).data.uid == request.auth.uid;
     }
 
     function isValidPublicProfile(data) {
@@ -170,9 +283,10 @@ service cloud.firestore {
         data.keys().hasAll(allowedKeys) &&
         data.username is string &&
         data.username.matches('^[a-z0-9_]{3,20}$') &&
+        ownsUsername(data.username) &&
         data.level is int &&
         data.level >= 1 &&
-        data.level <= 100 &&
+        data.level <= 5 &&
         data.streak is int &&
         data.streak >= 0 &&
         data.streak <= 100000 &&
@@ -180,12 +294,11 @@ service cloud.firestore {
         data.weeklyPoints >= 0 &&
         data.weeklyPoints <= 1000000 &&
         data.weekId is string &&
-        data.weekId.size() >= 6 &&
-        data.weekId.size() <= 16 &&
+        isDateKey(data.weekId) &&
         data.tier is string &&
-        data.tier in ['Bronze', 'Silver', 'Gold', 'Platinum'] &&
+        isTierConsistent(data.tier, data.weeklyPoints) &&
         data.showOnLeaderboards is bool &&
-        data.updatedAt is timestamp;
+        data.updatedAt == request.time;
     }
 
     function isValidUsernameCreate(data, name) {
@@ -197,11 +310,51 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // Existing User Data Rule (Do Not Loosen)
+    // Owner-Only User Data Rule
     // ===============================================================
 
-    match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+    match /users/{uid} {
+      allow read, delete: if isSignedIn() && request.auth.uid == uid;
+      allow create, update: if isSignedIn() &&
+        request.auth.uid == uid &&
+        request.resource.data.keys().size() <= 50;
+
+      match /habits/{habitId} {
+        allow read, delete: if isSignedIn() && request.auth.uid == uid;
+        allow create, update: if isSignedIn() &&
+          request.auth.uid == uid &&
+          habitId.size() > 0 &&
+          habitId.size() <= 64 &&
+          request.resource.data.keys().size() <= 30;
+      }
+
+      match /history/{date} {
+        allow read, delete: if isSignedIn() && request.auth.uid == uid;
+        allow create, update: if isSignedIn() &&
+          request.auth.uid == uid &&
+          isDateKey(date) &&
+          request.resource.data.keys().size() <= 20;
+      }
+
+      match /devices/{token} {
+        allow read, delete: if isSignedIn() && request.auth.uid == uid;
+        allow create, update: if isSignedIn() &&
+          request.auth.uid == uid &&
+          token.size() > 0 &&
+          token.size() <= 512 &&
+          request.resource.data.keys().size() <= 20;
+      }
+
+      match /friends/{friendUid} {
+        allow read, delete: if isSignedIn() && request.auth.uid == uid;
+        allow create, update: if isSignedIn() &&
+          request.auth.uid == uid &&
+          friendUid.size() > 0 &&
+          friendUid.size() <= 128 &&
+          request.resource.data.keys().hasOnly(['username', 'addedAt']) &&
+          request.resource.data.username is string &&
+          request.resource.data.username.matches('^[a-z0-9_]{3,20}$');
+      }
     }
 
     // ===============================================================
@@ -212,7 +365,9 @@ service cloud.firestore {
       allow get: if isSignedIn() && (
         resource.data.parentUid == request.auth.uid ||
         resource.data.childUid == request.auth.uid ||
-        (resource.data.status == 'pending' && resource.data.childUid == null)
+        (resource.data.status == 'pending' &&
+          resource.data.childUid == null &&
+          request.time < resource.data.expiresAt)
       );
       allow list: if isSignedIn() && (
         resource.data.parentUid == request.auth.uid ||
@@ -223,7 +378,10 @@ service cloud.firestore {
         request.resource.data.parentUid == request.auth.uid &&
         request.resource.data.status == 'pending' &&
         request.resource.data.childUid == null &&
-        request.resource.data.acceptedAt == null;
+        request.resource.data.acceptedAt == null &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.expiresAt > request.time &&
+        request.resource.data.expiresAt <= request.time + duration.value(30, 'd');
       allow update: if isSignedIn() &&
         isValidLinkData(request.resource.data) &&
         areImmutableFieldsUnchanged(['parentUid', 'parentName', 'inviteCode', 'expiresAt', 'createdAt']) &&
@@ -234,9 +392,8 @@ service cloud.firestore {
         allow read: if isLinkChild(linkId) || (isLinkParent(linkId) && isLinkActive(linkId));
         allow create, update: if isLinkChild(linkId) &&
           isLinkActive(linkId) &&
-          date.size() > 0 &&
-          date.size() <= 32 &&
-          request.resource.data.keys().size() <= 50;
+          isDateKey(date) &&
+          isValidUsageData(request.resource.data);
         allow delete: if isLinkChild(linkId);
       }
 
@@ -244,9 +401,8 @@ service cloud.firestore {
         allow read: if isLinkChild(linkId) || (isLinkParent(linkId) && isLinkActive(linkId));
         allow create, update: if isLinkChild(linkId) &&
           isLinkActive(linkId) &&
-          date.size() > 0 &&
-          date.size() <= 32 &&
-          request.resource.data.keys().size() <= 50;
+          isDateKey(date) &&
+          isValidProgressData(request.resource.data);
         allow delete: if isLinkChild(linkId);
       }
 
@@ -256,7 +412,7 @@ service cloud.firestore {
           isLinkActive(linkId) &&
           pkg.size() > 0 &&
           pkg.size() <= 200 &&
-          request.resource.data.keys().size() <= 20;
+          isValidLimitData(request.resource.data);
         allow delete: if (isLinkParent(linkId) && isLinkActive(linkId)) ||
           (isLinkChild(linkId) && isLinkEnded(linkId));
       }
@@ -265,20 +421,20 @@ service cloud.firestore {
         allow read: if isLinkParent(linkId) || isLinkChild(linkId);
         allow create, update: if isLinkParent(linkId) &&
           isLinkActive(linkId) &&
-          settingId.size() > 0 &&
-          settingId.size() <= 64 &&
-          request.resource.data.keys().size() <= 30;
+          settingId == 'study' &&
+          isValidStudySettingsData(request.resource.data);
         allow delete: if (isLinkParent(linkId) && isLinkActive(linkId)) ||
           (isLinkChild(linkId) && isLinkEnded(linkId));
       }
     }
 
     match /inviteCodes/{code} {
-      allow get: if isSignedIn();
+      allow get: if isSignedIn() &&
+        isInviteCode(code) &&
+        request.time < resource.data.expiresAt;
       allow list: if false;
       allow create: if isSignedIn() &&
-        isValidInviteCodeData(request.resource.data, code) &&
-        isLinkParent(request.resource.data.linkId);
+        isValidInviteCodeCreate(request.resource.data, code);
       allow update: if false;
       allow delete: if isSignedIn() &&
         linkExists(resource.data.linkId) && (
@@ -292,9 +448,13 @@ service cloud.firestore {
     // ===============================================================
 
     match /publicProfiles/{uid} {
-      allow get: if isSignedIn();
+      allow get: if isSignedIn() && (
+        request.auth.uid == uid ||
+        resource.data.showOnLeaderboards == true
+      );
       allow list: if isSignedIn() &&
         resource.data.showOnLeaderboards == true &&
+        request.query.limit != null &&
         request.query.limit <= 20;
       allow create, update: if isSignedIn() &&
         request.auth.uid == uid &&
