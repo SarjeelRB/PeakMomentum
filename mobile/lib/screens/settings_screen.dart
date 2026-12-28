@@ -13,13 +13,11 @@ import '../services/habit_storage_service.dart';
 import '../services/notification_service.dart';
 import '../services/rivals_service.dart';
 import '../services/sync_service.dart';
-import '../services/coach_service.dart';
 import '../services/export_service.dart';
 import '../widgets/rivals_sheets.dart';
 import '../widgets/theme_sheet.dart';
 import 'shield_screen.dart';
 import 'family_screen.dart';
-import 'landing_screen.dart';
 import 'breathing_screen.dart';
 import 'journal_screen.dart';
 
@@ -53,9 +51,6 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _addingFriend = false;
   String? _friendError;
 
-  bool? _coachConfigured;
-  bool _checkingCoach = true;
-
   @override
   void initState() {
     super.initState();
@@ -68,7 +63,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     _focusGuardWindow = appSettings.focusGuardWindow;
     _defaultDelaySecs = appSettings.defaultDelaySecs;
     _defaultSessionMins = appSettings.defaultSessionMins;
-    _checkCoachStatus();
     _loadReminderState();
     RivalsService.instance.refreshFriends();
   }
@@ -170,16 +164,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     final h12 = time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod;
     final m = time.minute.toString().padLeft(2, '0');
     return '$h12:$m $period';
-  }
-
-  Future<void> _checkCoachStatus() async {
-    if (mounted) setState(() => _checkingCoach = true);
-    final configured = await CoachService.checkStatus();
-    if (!mounted) return;
-    setState(() {
-      _coachConfigured = configured;
-      _checkingCoach = false;
-    });
   }
 
   void _editProfileName() {
@@ -733,15 +717,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                       setState(() => _animations = v);
                       ThemeService.instance.setAnimationsEnabled(v);
                     }, theme),
-                    Divider(color: theme.border.withOpacity(0.3), height: 1),
-                    _buildNavigationRow(
-                      'Landing Page',
-                      'Preview',
-                      () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const LandingScreen()),
-                      ),
-                      theme,
-                    ),
                   ],
                 ),
 
@@ -1039,22 +1014,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                           ),
                         );
                       },
-                      theme,
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 16),
-
-                // ── DATA & ARCHIVE ──
-                _buildSectionCard(
-                  title: AppLocalizations.of(context).dataArchive,
-                  theme: theme,
-                  children: [
-                    _buildNavigationRow(
-                      AppLocalizations.of(context).exportArchive,
-                      'JSON',
-                      _exportData,
                       theme,
                     ),
                   ],
@@ -1411,47 +1370,6 @@ class _SettingsScreenState extends State<SettingsScreen>
 
                 const SizedBox(height: 16),
 
-                // ── AI SETTINGS ──
-                _buildSectionCard(
-                  title: 'AI SETTINGS',
-                  theme: theme,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.psychology,
-                              color: _coachConfigured == true ? const Color(0xFF22C55E) : theme.textSub,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              _checkingCoach
-                                  ? 'AI Coach: Checking...'
-                                  : (_coachConfigured == true
-                                      ? 'AI Coach: Connected'
-                                      : 'AI Coach: Not configured'),
-                              style: GoogleFonts.manrope(
-                                color: theme.text,
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                        IconButton(
-                          icon: Icon(Icons.refresh, size: 18, color: theme.textSub),
-                          onPressed: _checkingCoach ? null : _checkCoachStatus,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 16),
-
                 // ── DATA & BACKUP ──
                 _buildSectionCard(
                   title: 'DATA MANAGEMENT',
@@ -1459,49 +1377,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                   children: [
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: Icon(Icons.dns_outlined, color: theme.text),
-                      title: Text('Sync Server URL', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 14, color: theme.text)),
-                      subtitle: Text(SyncService.baseUrl, style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
-                      trailing: Icon(Icons.edit, color: theme.textSub, size: 16),
-                      onTap: () {
-                        final ctrl = TextEditingController(text: SyncService.baseUrl);
-                        showDialog(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            backgroundColor: theme.cardBg,
-                            title: Text('Sync Server URL', style: GoogleFonts.epilogue(fontWeight: FontWeight.w900, color: theme.text)),
-                            content: TextField(
-                              controller: ctrl,
-                              style: TextStyle(color: theme.text, fontSize: 13),
-                              decoration: InputDecoration(
-                                hintText: 'http://192.168.1.10:8080',
-                                hintStyle: TextStyle(color: theme.textSub),
-                                filled: true,
-                                fillColor: theme.surfaceVariant,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                              ),
-                            ),
-                            actions: [
-                              TextButton(onPressed: () => Navigator.pop(ctx), child: Text('Cancel', style: TextStyle(color: theme.textSub))),
-                              ElevatedButton(
-                                style: ElevatedButton.styleFrom(backgroundColor: theme.primary, foregroundColor: theme.primaryDark),
-                                onPressed: () async {
-                                  await SyncService.setBaseUrl(ctrl.text);
-                                  if (ctx.mounted) Navigator.pop(ctx);
-                                  if (mounted) setState(() {});
-                                },
-                                child: const Text('Save'),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                    Divider(color: theme.border.withOpacity(0.3), height: 1),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
                       leading: Icon(Icons.cloud_sync, color: theme.primary),
-                      title: Text('☁️ Sync with Web App', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 14, color: theme.primary)),
+                      title: Text('Sync now', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 14, color: theme.primary)),
+                      subtitle: Text('Back up your habits to cloud', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
                       trailing: Icon(Icons.chevron_right, color: theme.textSub, size: 18),
                       onTap: _syncWithServer,
                     ),
@@ -1509,7 +1387,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(Icons.download, color: theme.text),
-                      title: Text('Export my data', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 14, color: theme.text)),
+                      title: Text(
+                        AppLocalizations.of(context).exportArchive,
+                        style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 14, color: theme.text),
+                      ),
+                      subtitle: Text('JSON backup', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
                       trailing: Icon(Icons.chevron_right, color: theme.textSub, size: 18),
                       onTap: _exportData,
                     ),
@@ -1555,7 +1437,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 // Footer
                 Center(
                   child: Text(
-                    'PeakMomentum · v2.5 · Built by Sameer\nObsidian OS Edition',
+                    'PeakMomentum · v1.0.9',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.manrope(color: theme.textSub, fontSize: 11, fontWeight: FontWeight.bold, height: 1.5),
                   ),
