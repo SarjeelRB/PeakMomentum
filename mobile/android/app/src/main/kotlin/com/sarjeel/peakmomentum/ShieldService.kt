@@ -294,7 +294,8 @@ class ShieldService : Service() {
         return builder
             .setContentTitle("PeakMomentum Shield Active")
             .setContentText("Protecting your focus and app limits")
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(R.drawable.ic_stat_peakmomentum)
+            .setColor(resources.getColor(R.color.notification_accent, theme))
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .build()
