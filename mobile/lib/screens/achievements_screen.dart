@@ -10,7 +10,6 @@ import '../services/theme_service.dart';
 import '../widgets/app_states.dart';
 import '../widgets/brand_header.dart';
 import '../widgets/nav_visibility.dart';
-import '../widgets/quote_footer.dart';
 import 'settings_screen.dart';
 
 class BadgeItem {
@@ -1047,11 +1046,18 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                           ],
                         ),
                       ),
-                      QuoteFooter(
-                        dataLine: _weeklyPoints == 0
-                            ? 'Complete your first habit today to start building your Momentum Score.'
-                            : 'You logged $_weeklyPoints habit wins in the last 7 days.',
-                        bottomPadding: 16,
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 14, 8, 16),
+                        child: Text(
+                          _weeklyPoints == 0
+                              ? 'Complete your first habit today to start building your Momentum Score.'
+                              : 'You logged $_weeklyPoints habit wins in the last 7 days.',
+                          textAlign: TextAlign.center,
+                          style: theme.caption.copyWith(
+                            color: theme.textSecondary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -1903,7 +1909,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       );
     } else if (legends.profiles.isEmpty) {
       body = Text(
-        'No opted-in legends yet. Join the leaderboard from Momentum Arena to appear first.',
+        'No opted-in legends yet. Join the leaderboard from Settings → Challenge & Compete to appear first.',
         style: theme.caption.copyWith(fontSize: 13),
       );
     } else {
