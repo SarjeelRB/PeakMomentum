@@ -9,7 +9,6 @@ import '../widgets/app_states.dart';
 import '../widgets/brand_header.dart';
 import '../widgets/breathing_shield_modal.dart';
 import '../widgets/nav_visibility.dart';
-import '../widgets/quote_footer.dart';
 import '../widgets/usage_widgets.dart';
 import '../models/shield_app.dart';
 import 'settings_screen.dart';
@@ -945,12 +944,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                         ),
                       ),
 
-                      QuoteFooter(
-                        dataLine: shield.blockedAttempts > 0
-                            ? 'You stopped ${shield.blockedAttempts} impulsive opens this week. That\'s time back.'
-                            : 'Every scroll you skip is a minute back.',
-                        bottomPadding: 16,
-                      ),
+                      const SizedBox(height: AppSpacing.cardGap),
 
                       // Momentum Shield AI card (last on Focus page, based on real usage patterns)
                       MomentumShieldAiCard(

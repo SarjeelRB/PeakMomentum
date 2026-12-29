@@ -61,7 +61,18 @@ class _ProgressScreenState extends State<ProgressScreen> {
   @override
   void initState() {
     super.initState();
+    FocusStorage.focusDataVersion.addListener(_onFocusDataChanged);
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    FocusStorage.focusDataVersion.removeListener(_onFocusDataChanged);
+    super.dispose();
+  }
+
+  void _onFocusDataChanged() {
+    if (mounted) _loadData();
   }
 
   Future<void> _loadData() async {
@@ -732,19 +743,31 @@ class _ProgressScreenState extends State<ProgressScreen> {
         .map((d) => d.minutes)
         .fold<int>(0, (prev, m) => m > prev ? m : prev)
         .clamp(1, 1440);
-    return SizedBox(
-      height: 88,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: _weekFocusDays
-            .map((d) => _buildWeekBar(
-                  d.singleLabel,
-                  d.minutes / maxMins,
-                  d.minutes,
-                  theme,
-                ))
-            .toList(),
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          height: 100,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: _weekFocusDays
+                .map((d) => _buildWeekBar(
+                      d.singleLabel,
+                      d.minutes / maxMins,
+                      d.minutes,
+                      theme,
+                    ))
+                .toList(),
+          ),
+        ),
+        if (_weekFocusMinutes == 0) ...[
+          const SizedBox(height: 10),
+          Text(
+            'Complete a focus timer session on the Focus page to fill this chart.',
+            style: theme.caption.copyWith(fontSize: 11.5),
+          ),
+        ],
+      ],
     );
   }
 

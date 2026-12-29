@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/habit.dart';
 import 'habit_detector.dart';
@@ -283,6 +284,10 @@ class FocusStorage {
   static const String _dateKey = 'pm_focus_date';
   static const String _focusHistoryKey = 'pm_focus_history';
 
+  /// Incremented whenever a focus session is saved so live tabs like
+  /// Progress Snapshot refresh automatically inside IndexedStack.
+  static final ValueNotifier<int> focusDataVersion = ValueNotifier<int>(0);
+
   static String _todayString() => DateTime.now().toIso8601String().substring(0, 10);
 
   static Future<FocusStats> loadToday() async {
@@ -326,6 +331,7 @@ class FocusStorage {
           rawHist != null && rawHist.isNotEmpty ? Map<String, dynamic>.from(json.decode(rawHist)) : {};
       hist[today] = nextMins;
       await prefs.setString(_focusHistoryKey, json.encode(hist));
+      focusDataVersion.value++;
       RivalsService.instance.scheduleProfileSync();
 
       return FocusStats(minutes: nextMins, sessions: nextSessions);
