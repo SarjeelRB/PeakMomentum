@@ -19,6 +19,9 @@ service cloud.firestore {
     //   - tier: string (required, consistent with weeklyPoints thresholds)
     //   - showOnLeaderboards: bool (required, must be true to appear in list/others' get)
     //   - updatedAt: timestamp (required, == request.time)
+    //   - totalHabitsDone: int (optional, 0..1000000)
+    //   - forgedBadgesCount: int (optional, 0..100)
+    //   - bestStreak: int (optional, 0..100000)
     //
     // Collection: usernames/{name}
     //   Unique username claim registry (name matches ^[a-z0-9_]{3,20}$):
@@ -321,9 +324,14 @@ service cloud.firestore {
     }
 
     function isValidPublicProfile(data) {
-      let allowedKeys = ['username', 'level', 'streak', 'weeklyPoints', 'weekId', 'tier', 'showOnLeaderboards', 'updatedAt'];
+      let requiredKeys = ['username', 'level', 'streak', 'weeklyPoints', 'weekId', 'tier', 'showOnLeaderboards', 'updatedAt'];
+      let allowedKeys = [
+        'username', 'level', 'streak', 'weeklyPoints', 'weekId', 'tier',
+        'showOnLeaderboards', 'updatedAt',
+        'totalHabitsDone', 'forgedBadgesCount', 'bestStreak'
+      ];
       return data.keys().hasOnly(allowedKeys) &&
-        data.keys().hasAll(allowedKeys) &&
+        data.keys().hasAll(requiredKeys) &&
         data.username is string &&
         data.username.matches('^[a-z0-9_]{3,20}$') &&
         ownsUsername(data.username) &&
@@ -341,7 +349,10 @@ service cloud.firestore {
         data.tier is string &&
         isTierConsistent(data.tier, data.weeklyPoints) &&
         data.showOnLeaderboards is bool &&
-        data.updatedAt == request.time;
+        data.updatedAt == request.time &&
+        (!('totalHabitsDone' in data) || (data.totalHabitsDone is int && data.totalHabitsDone >= 0 && data.totalHabitsDone <= 1000000)) &&
+        (!('forgedBadgesCount' in data) || (data.forgedBadgesCount is int && data.forgedBadgesCount >= 0 && data.forgedBadgesCount <= 100)) &&
+        (!('bestStreak' in data) || (data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 100000));
     }
 
     function isValidUsernameCreate(data, name) {

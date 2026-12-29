@@ -1,15 +1,62 @@
 import 'package:flutter/material.dart';
 
 enum BadgeRarity {
-  iron('IRON', Color(0xFF8A8A93)),
-  steel('STEEL', Color(0xFF9DB4D6)),
-  gold('GOLD', Color(0xFFFFC857)),
-  diamond('DIAMOND', Color(0xFF6CC5FF)),
-  obsidian('OBSIDIAN', Color(0xFFE4A0F7));
+  iron(
+    label: 'IRON',
+    color: Color(0xFF969AA6),
+    iconStart: Color(0xFF4A4D56),
+    iconEnd: Color(0xFF2D2F36),
+    cardStart: Color(0xFF1A1A1D),
+    cardEnd: Color(0xFF202026),
+  ),
+  steel(
+    label: 'STEEL',
+    color: Color(0xFFAAB4D4),
+    iconStart: Color(0xFF6B7894),
+    iconEnd: Color(0xFF434C61),
+    cardStart: Color(0xFF1A1A20),
+    cardEnd: Color(0xFF20232C),
+  ),
+  gold(
+    label: 'GOLD',
+    color: Color(0xFFFFB43C),
+    iconStart: Color(0xFFFF906A),
+    iconEnd: Color(0xFFFF6B35),
+    cardStart: Color(0xFF1F1A0E),
+    cardEnd: Color(0xFF282010),
+  ),
+  diamond(
+    label: 'DIAMOND',
+    color: Color(0xFF64C8FF),
+    iconStart: Color(0xFF64C8FF),
+    iconEnd: Color(0xFF0072FF),
+    cardStart: Color(0xFF0E1A1F),
+    cardEnd: Color(0xFF11222C),
+  ),
+  obsidian(
+    label: 'OBSIDIAN',
+    color: Color(0xFFC084FC),
+    iconStart: Color(0xFFB464FF),
+    iconEnd: Color(0xFF7C3AED),
+    cardStart: Color(0xFF12091F),
+    cardEnd: Color(0xFF1C0F30),
+  );
 
   final String label;
   final Color color;
-  const BadgeRarity(this.label, this.color);
+  final Color iconStart;
+  final Color iconEnd;
+  final Color cardStart;
+  final Color cardEnd;
+
+  const BadgeRarity({
+    required this.label,
+    required this.color,
+    required this.iconStart,
+    required this.iconEnd,
+    required this.cardStart,
+    required this.cardEnd,
+  });
 }
 
 enum BadgeMetric {
@@ -158,3 +205,57 @@ const List<BadgeDefinition> badgesConfig = [
     icon: Icons.shield_rounded,
   ),
 ];
+
+int badgeMetricValue(
+  BadgeMetric metric, {
+  required int todayDone,
+  required int streak,
+  required int focusWeekMins,
+  required int focusTotalMins,
+  required int totalHabitsDone,
+  required int perfectDays,
+  required int blockedAttempts,
+}) {
+  switch (metric) {
+    case BadgeMetric.firstHabit:
+      return (todayDone >= 1 || totalHabitsDone >= 1) ? 1 : 0;
+    case BadgeMetric.streakDays:
+      return streak;
+    case BadgeMetric.focusWeekMinutes:
+      return focusWeekMins;
+    case BadgeMetric.focusTotalMinutes:
+      return focusTotalMins;
+    case BadgeMetric.totalHabitsDone:
+      return totalHabitsDone;
+    case BadgeMetric.perfectDays:
+      return perfectDays;
+    case BadgeMetric.blockedOpens:
+      return blockedAttempts;
+  }
+}
+
+int countForgedBadges({
+  required int todayDone,
+  required int streak,
+  required int focusWeekMins,
+  required int focusTotalMins,
+  required int totalHabitsDone,
+  required int perfectDays,
+  required int blockedAttempts,
+}) {
+  int count = 0;
+  for (final def in badgesConfig) {
+    final val = badgeMetricValue(
+      def.metric,
+      todayDone: todayDone,
+      streak: streak,
+      focusWeekMins: focusWeekMins,
+      focusTotalMins: focusTotalMins,
+      totalHabitsDone: totalHabitsDone,
+      perfectDays: perfectDays,
+      blockedAttempts: blockedAttempts,
+    );
+    if (val >= def.target) count++;
+  }
+  return count;
+}

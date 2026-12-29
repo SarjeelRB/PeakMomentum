@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'auth_service.dart';
 import 'habit_storage_service.dart';
+import 'shield_service.dart';
+import '../config/badges_config.dart';
 import '../theme/app_theme.dart';
 
 class ArenaTierConfig {
@@ -52,6 +54,9 @@ class PublicProfile {
   final String tier;
   final bool showOnLeaderboards;
   final DateTime? updatedAt;
+  final int? totalHabitsDone;
+  final int? forgedBadgesCount;
+  final int? bestStreak;
 
   const PublicProfile({
     required this.uid,
@@ -63,6 +68,9 @@ class PublicProfile {
     required this.tier,
     this.showOnLeaderboards = false,
     this.updatedAt,
+    this.totalHabitsDone,
+    this.forgedBadgesCount,
+    this.bestStreak,
   });
 
   factory PublicProfile.fromMap(String uid, Map<String, dynamic> map) {
@@ -77,6 +85,9 @@ class PublicProfile {
       tier: map['tier']?.toString() ?? 'Bronze',
       showOnLeaderboards: map['showOnLeaderboards'] == true,
       updatedAt: ts is Timestamp ? ts.toDate() : null,
+      totalHabitsDone: (map['totalHabitsDone'] as num?)?.toInt(),
+      forgedBadgesCount: (map['forgedBadgesCount'] as num?)?.toInt(),
+      bestStreak: (map['bestStreak'] as num?)?.toInt(),
     );
   }
 }
@@ -102,6 +113,10 @@ class ArenaEntry {
   final String tier;
   final bool isMe;
   final bool isHidden;
+  final int? totalHabitsDone;
+  final int? forgedBadgesCount;
+  final int? bestStreak;
+  final DateTime? updatedAt;
 
   const ArenaEntry({
     required this.uid,
@@ -112,6 +127,10 @@ class ArenaEntry {
     required this.tier,
     required this.isMe,
     this.isHidden = false,
+    this.totalHabitsDone,
+    this.forgedBadgesCount,
+    this.bestStreak,
+    this.updatedAt,
   });
 }
 
@@ -211,8 +230,16 @@ class RivalsService extends ChangeNotifier {
   ///
   /// NOTE: Client-side points can be cheated and should later be verified
   /// by a Cloud Function.
-  static Future<({int points, int streak, int level, String weekId, String tier})>
-      computeWeeklyStats() async {
+  static Future<({
+    int points,
+    int streak,
+    int level,
+    String weekId,
+    String tier,
+    int totalHabitsDone,
+    int forgedBadgesCount,
+    int bestStreak,
+  })> computeWeeklyStats() async {
     final now = DateTime.now();
     final weekId = currentWeekId(now);
     final todayStr = now.toIso8601String().substring(0, 10);
@@ -221,8 +248,14 @@ class RivalsService extends ChangeNotifier {
 
     final habits = await HabitStorageService.loadHabits();
     final streak = await HabitStorageService.loadStreak();
+    final loadedBestStreak = await HabitStorageService.loadBestStreak();
     final history = await HabitStorageService.loadHistory();
     final focusMinsSinceMonday = await FocusStorage.loadMinutesSinceMonday();
+    final focusWeekMins = await FocusStorage.loadWeekMinutes();
+    final focusTotalMins = await FocusStorage.loadTotalMinutes();
+    final totalHabitsDone = await HabitStorageService.loadTotalHabitsDone();
+    final perfectDays = await HabitStorageService.loadPerfectDaysCount();
+    final blockedAttempts = ShieldService.instance.blockedAttempts;
 
     final todayDone = habits.where((h) => h.done).length;
     final todayTotal = habits.length;
@@ -251,6 +284,17 @@ class RivalsService extends ChangeNotifier {
     final totalPoints = (habitPoints + focusPoints + streakBonus).clamp(0, 1000000);
     final level = levelForStreak(streak);
     final tier = ArenaTierConfig.forPoints(totalPoints).name;
+    final forgedBadgesCount = countForgedBadges(
+      todayDone: todayDone,
+      streak: streak,
+      focusWeekMins: focusWeekMins,
+      focusTotalMins: focusTotalMins,
+      totalHabitsDone: totalHabitsDone,
+      perfectDays: perfectDays,
+      blockedAttempts: blockedAttempts,
+    ).clamp(0, 100);
+    final bestStreak =
+        (loadedBestStreak < streak ? streak : loadedBestStreak).clamp(0, 100000);
 
     return (
       points: totalPoints,
@@ -258,6 +302,9 @@ class RivalsService extends ChangeNotifier {
       level: level,
       weekId: weekId,
       tier: tier,
+      totalHabitsDone: totalHabitsDone.clamp(0, 1000000),
+      forgedBadgesCount: forgedBadgesCount,
+      bestStreak: bestStreak,
     );
   }
 
@@ -449,6 +496,9 @@ class RivalsService extends ChangeNotifier {
         'weekId': stats.weekId,
         'tier': stats.tier,
         'showOnLeaderboards': true,
+        'totalHabitsDone': stats.totalHabitsDone.clamp(0, 1000000),
+        'forgedBadgesCount': stats.forgedBadgesCount.clamp(0, 100),
+        'bestStreak': stats.bestStreak.clamp(0, 100000),
         'updatedAt': FieldValue.serverTimestamp(),
       });
     } catch (_) {
@@ -561,6 +611,10 @@ class RivalsService extends ChangeNotifier {
       weeklyPoints: myStats.points,
       tier: myStats.tier,
       isMe: true,
+      totalHabitsDone: myStats.totalHabitsDone,
+      forgedBadgesCount: myStats.forgedBadgesCount,
+      bestStreak: myStats.bestStreak,
+      updatedAt: DateTime.now(),
     );
 
     if (user == null) {
@@ -605,6 +659,10 @@ class RivalsService extends ChangeNotifier {
           weeklyPoints: pts,
           tier: ArenaTierConfig.forPoints(pts).name,
           isMe: false,
+          totalHabitsDone: p.totalHabitsDone,
+          forgedBadgesCount: p.forgedBadgesCount,
+          bestStreak: p.bestStreak,
+          updatedAt: p.updatedAt,
         ));
       }
     }

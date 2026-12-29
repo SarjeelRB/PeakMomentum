@@ -109,7 +109,10 @@ String nextLevelMotivation(int streak) {
 
 class _AchievementsScreenState extends State<AchievementsScreen> {
   bool _isLoading = true;
+  bool _showAllForged = false;
+  bool _showAllUnforged = false;
   int _streak = 0;
+  int _bestStreak = 0;
   int _weeklyPoints = 0;
   int _momentumScore = 0;
   int _focusWeekMins = 0;
@@ -130,6 +133,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   Future<void> _loadStats() async {
     final habits = await HabitStorageService.loadHabits();
     final streak = await HabitStorageService.loadStreak();
+    final loadedBestStreak = await HabitStorageService.loadBestStreak();
     final history = await HabitStorageService.loadHistory();
     final focusWeekMins = await FocusStorage.loadWeekMinutes();
     final focusTotalMins = await FocusStorage.loadTotalMinutes();
@@ -179,6 +183,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     if (!mounted) return;
     setState(() {
       _streak = streak;
+      _bestStreak = loadedBestStreak < streak ? streak : loadedBestStreak;
       _weeklyPoints = weeklyPoints;
       _momentumScore = score;
       _focusWeekMins = focusWeekMins;
@@ -323,24 +328,16 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     );
   }
 
-  int _metricValue(BadgeMetric metric) {
-    switch (metric) {
-      case BadgeMetric.firstHabit:
-        return (_todayDone >= 1 || _totalHabitsDone >= 1) ? 1 : 0;
-      case BadgeMetric.streakDays:
-        return _streak;
-      case BadgeMetric.focusWeekMinutes:
-        return _focusWeekMins;
-      case BadgeMetric.focusTotalMinutes:
-        return _focusTotalMins;
-      case BadgeMetric.totalHabitsDone:
-        return _totalHabitsDone;
-      case BadgeMetric.perfectDays:
-        return _perfectDays;
-      case BadgeMetric.blockedOpens:
-        return _blockedAttempts;
-    }
-  }
+  int _metricValue(BadgeMetric metric) => badgeMetricValue(
+        metric,
+        todayDone: _todayDone,
+        streak: _streak,
+        focusWeekMins: _focusWeekMins,
+        focusTotalMins: _focusTotalMins,
+        totalHabitsDone: _totalHabitsDone,
+        perfectDays: _perfectDays,
+        blockedAttempts: _blockedAttempts,
+      );
 
   void _triggerConfettiBurst(Color accent) {
     AppSettingsService.instance.lightImpact();
@@ -356,13 +353,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     overlay.insert(entry);
   }
 
-  static const ColorFilter _desaturateFilter = ColorFilter.matrix(<double>[
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0.2126, 0.7152, 0.0722, 0, 0,
-    0, 0, 0, 1, 0,
-  ]);
-
   Widget _buildRarityTile(
     BadgeItem badge,
     AppTheme theme, {
@@ -376,22 +366,18 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
         gradient: LinearGradient(
-          colors: [
-            c,
-            Color.lerp(c, Colors.white, 0.24) ?? c,
-          ],
+          colors: [badge.rarity.iconStart, badge.rarity.iconEnd],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        boxShadow: badge.isUnlocked
-            ? [
-                BoxShadow(
-                  color: c.withOpacity(0.30),
-                  blurRadius: 14,
-                  spreadRadius: 1,
-                ),
-              ]
-            : null,
+        boxShadow: [
+          BoxShadow(
+            color: c.withOpacity(badge.isUnlocked ? 0.42 : 0.22),
+            blurRadius: badge.isUnlocked ? 16 : 10,
+            spreadRadius: badge.isUnlocked ? 1 : 0,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       alignment: Alignment.center,
       child: Icon(badge.icon, size: iconSize, color: Colors.white),
@@ -399,113 +385,166 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   }
 
   Widget _buildBadgeCard(BadgeItem b, AppTheme theme) {
-    final card = Material(
-      color: Color.alphaBlend(
-        b.color.withOpacity(b.isUnlocked ? 0.08 : 0.04),
-        theme.surface,
-      ),
-      borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-      child: InkWell(
+    final cardGradient = theme.isDark
+        ? LinearGradient(
+            colors: [b.rarity.cardStart, b.rarity.cardEnd],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          )
+        : LinearGradient(
+            colors: [
+              Color.alphaBlend(
+                b.color.withOpacity(b.isUnlocked ? 0.16 : 0.09),
+                theme.surface,
+              ),
+              Color.alphaBlend(
+                b.color.withOpacity(b.isUnlocked ? 0.07 : 0.03),
+                theme.surface,
+              ),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          );
+
+    final card = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: cardGradient,
         borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-        onTap: () {
-          if (b.isUnlocked) {
-            _triggerConfettiBurst(b.color);
-          } else {
-            _showBadgeSheet(context, b, theme);
-          }
-        },
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-            border: Border.all(
-              color: b.isUnlocked
-                  ? b.color.withOpacity(0.28)
-                  : theme.hairline,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: b.color.withOpacity(0.16),
-                    borderRadius: BorderRadius.circular(6),
+        border: Border.all(
+          color: b.color.withOpacity(b.isUnlocked ? 0.48 : 0.24),
+          width: b.isUnlocked ? 1.2 : 1.0,
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+          onTap: () {
+            if (b.isUnlocked) {
+              _triggerConfettiBurst(b.color);
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(
+                    content: Text('✦ ${b.title} forged!'),
+                    duration: const Duration(milliseconds: 1400),
+                    behavior: SnackBarBehavior.floating,
                   ),
-                  child: Text(
-                    b.rarity.label,
-                    style: theme.caption.copyWith(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.7,
-                      color: b.color,
+                );
+            } else {
+              _showBadgeSheet(context, b, theme);
+            }
+          },
+          onLongPress: () => _showBadgeSheet(context, b, theme),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 2.5),
+                      decoration: BoxDecoration(
+                        color: b.color.withOpacity(0.18),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        b.rarity.label,
+                        style: theme.caption.copyWith(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.7,
+                          color: b.color,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (!b.isUnlocked)
+                      Container(
+                        width: 22,
+                        height: 22,
+                        decoration: BoxDecoration(
+                          color: b.color.withOpacity(0.14),
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          Icons.lock_rounded,
+                          size: 12,
+                          color: b.color,
+                        ),
+                      )
+                    else
+                      Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 15,
+                        color: b.color,
+                      ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 6),
-              _buildRarityTile(b, theme, size: 48, iconSize: 24),
-              const SizedBox(height: 10),
-              Text(
-                b.title,
-                style: theme.bodyStrong.copyWith(
-                  fontSize: 13,
-                  height: 1.2,
-                  color: theme.text,
-                ),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 3),
-              Text(
-                b.desc,
-                style: theme.caption.copyWith(
-                  fontSize: 11,
-                  color: theme.textSecondary,
-                ),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const Spacer(),
-              if (b.isUnlocked)
+                const SizedBox(height: 8),
+                _buildRarityTile(b, theme, size: 48, iconSize: 24),
+                const SizedBox(height: 10),
                 Text(
-                  '✦ Forged',
-                  style: theme.caption.copyWith(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.6,
-                    color: b.color,
+                  b.title,
+                  style: theme.bodyStrong.copyWith(
+                    fontSize: 13.5,
+                    height: 1.18,
+                    color: theme.text,
                   ),
-                )
-              else ...[
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: LinearProgressIndicator(
-                    value: b.progress,
-                    minHeight: 5,
-                    backgroundColor: Colors.white.withOpacity(0.14),
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      b.color.withOpacity(0.85),
-                    ),
-                  ),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 3),
                 Text(
-                  b.shortProgressLabel,
+                  b.desc,
                   style: theme.caption.copyWith(
                     fontSize: 11,
                     color: theme.textSecondary,
-                    fontWeight: FontWeight.w700,
                   ),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
+                const Spacer(),
+                if (b.isUnlocked)
+                  Text(
+                    '✦ Forged',
+                    style: theme.caption.copyWith(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                      color: b.color,
+                    ),
+                  )
+                else ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      value: b.progress,
+                      minHeight: 5,
+                      backgroundColor: theme.isDark
+                          ? Colors.white.withOpacity(0.12)
+                          : b.color.withOpacity(0.16),
+                      valueColor: AlwaysStoppedAnimation<Color>(b.color),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    b.shortProgressLabel,
+                    style: theme.caption.copyWith(
+                      fontSize: 11,
+                      color: b.color.withOpacity(0.95),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -513,11 +552,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
 
     if (b.isUnlocked) return card;
     return Opacity(
-      opacity: 0.72,
-      child: ColorFiltered(
-        colorFilter: _desaturateFilter,
-        child: card,
-      ),
+      opacity: theme.isDark ? 0.84 : 0.90,
+      child: card,
     );
   }
 
@@ -866,67 +902,128 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                       ),
                       const SizedBox(height: 20),
 
-                      // Forged & Unforged Badges (matching HTML Forge layout)
-                      GradientHeading(
-                        prefix: 'Forge ',
-                        highlighted: 'badges',
-                        style: theme.title,
-                        baseColor: theme.text,
+                      // Forged & Unforged Badges (4-card preview, tap to expand)
+                      Builder(
+                        builder: (context) {
+                          final sortedLocked = [...lockedBadges]
+                            ..sort((a, b) {
+                              final p = b.progress.compareTo(a.progress);
+                              if (p != 0) return p;
+                              return a.rarity.index.compareTo(b.rarity.index);
+                            });
+                          final visibleForged = _showAllForged
+                              ? unlockedBadges
+                              : unlockedBadges.take(4).toList();
+                          final visibleUnforged = _showAllUnforged
+                              ? sortedLocked
+                              : sortedLocked.take(4).toList();
+                          final hasMoreForged = unlockedBadges.length > 4;
+                          final hasMoreUnforged = sortedLocked.length > 4;
+
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              GradientHeading(
+                                prefix: 'Forge ',
+                                highlighted: 'badges',
+                                style: theme.title,
+                                baseColor: theme.text,
+                              ),
+                              const SizedBox(height: AppSpacing.cardGap),
+                              _buildBadgeSectionHeader(
+                                label:
+                                    '⚒ ${AppLocalizations.of(context).forgedBadges} (${unlockedBadges.length})',
+                                count: unlockedBadges.length,
+                                isExpanded: _showAllForged,
+                                showToggle: hasMoreForged,
+                                theme: theme,
+                                onToggle: () => setState(
+                                    () => _showAllForged = !_showAllForged),
+                              ),
+                              const SizedBox(height: 10),
+                              if (unlockedBadges.isEmpty)
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(20),
+                                  decoration: theme.cardDecoration,
+                                  child: Text(
+                                    'Complete habits to forge your first badge!',
+                                    textAlign: TextAlign.center,
+                                    style: theme.caption.copyWith(fontSize: 13),
+                                  ),
+                                )
+                              else ...[
+                                GridView.builder(
+                                  shrinkWrap: true,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  gridDelegate:
+                                      const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 2,
+                                    crossAxisSpacing: AppSpacing.cardGap,
+                                    mainAxisSpacing: AppSpacing.cardGap,
+                                    mainAxisExtent: 184,
+                                  ),
+                                  itemCount: visibleForged.length,
+                                  itemBuilder: (context, i) =>
+                                      _buildBadgeCard(visibleForged[i], theme),
+                                ),
+                                if (hasMoreForged) ...[
+                                  const SizedBox(height: 10),
+                                  _buildExpandBadgesButton(
+                                    label: _showAllForged
+                                        ? 'Show fewer forged badges'
+                                        : 'View all ${unlockedBadges.length} forged badges',
+                                    isExpanded: _showAllForged,
+                                    theme: theme,
+                                    onTap: () => setState(() =>
+                                        _showAllForged = !_showAllForged),
+                                  ),
+                                ],
+                              ],
+                              const SizedBox(height: 18),
+                              if (sortedLocked.isNotEmpty) ...[
+                                _buildBadgeSectionHeader(
+                                  label:
+                                      '🔒 ${AppLocalizations.of(context).unforged} (${sortedLocked.length})',
+                                  count: sortedLocked.length,
+                                  isExpanded: _showAllUnforged,
+                                  showToggle: hasMoreUnforged,
+                                  theme: theme,
+                                  onToggle: () => setState(() =>
+                                      _showAllUnforged = !_showAllUnforged),
+                                ),
+                                const SizedBox(height: 10),
+                                GridView.builder(
+                                  shrinkWrap: true,
+                                  physics: const NeverScrollableScrollPhysics(),
+                                  gridDelegate:
+                                      const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 2,
+                                    crossAxisSpacing: AppSpacing.cardGap,
+                                    mainAxisSpacing: AppSpacing.cardGap,
+                                    mainAxisExtent: 184,
+                                  ),
+                                  itemCount: visibleUnforged.length,
+                                  itemBuilder: (context, i) => _buildBadgeCard(
+                                      visibleUnforged[i], theme),
+                                ),
+                                if (hasMoreUnforged) ...[
+                                  const SizedBox(height: 10),
+                                  _buildExpandBadgesButton(
+                                    label: _showAllUnforged
+                                        ? 'Show fewer unforged badges'
+                                        : 'View all ${sortedLocked.length} unforged badges',
+                                    isExpanded: _showAllUnforged,
+                                    theme: theme,
+                                    onTap: () => setState(() =>
+                                        _showAllUnforged = !_showAllUnforged),
+                                  ),
+                                ],
+                              ],
+                            ],
+                          );
+                        },
                       ),
-                      const SizedBox(height: AppSpacing.cardGap),
-                      Text(
-                        '⚒ ${AppLocalizations.of(context).forgedBadges} (${unlockedBadges.length})',
-                        style: theme.overline,
-                      ),
-                      const SizedBox(height: 10),
-                      if (unlockedBadges.isEmpty)
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(20),
-                          decoration: theme.cardDecoration,
-                          child: Text(
-                            'Complete habits to forge your first badge!',
-                            textAlign: TextAlign.center,
-                            style: theme.caption.copyWith(fontSize: 13),
-                          ),
-                        )
-                      else
-                        GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            crossAxisSpacing: AppSpacing.cardGap,
-                            mainAxisSpacing: AppSpacing.cardGap,
-                            mainAxisExtent: 174,
-                          ),
-                          itemCount: unlockedBadges.length,
-                          itemBuilder: (context, i) =>
-                              _buildBadgeCard(unlockedBadges[i], theme),
-                        ),
-                      const SizedBox(height: 16),
-                      if (lockedBadges.isNotEmpty) ...[
-                        Text(
-                          '${AppLocalizations.of(context).unforged} (${lockedBadges.length})',
-                          style: theme.overline,
-                        ),
-                        const SizedBox(height: 10),
-                        GridView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            crossAxisSpacing: AppSpacing.cardGap,
-                            mainAxisSpacing: AppSpacing.cardGap,
-                            mainAxisExtent: 174,
-                          ),
-                          itemCount: lockedBadges.length,
-                          itemBuilder: (context, i) =>
-                              _buildBadgeCard(lockedBadges[i], theme),
-                        ),
-                      ],
                       const SizedBox(height: 20),
 
                       // Your Rival & Momentum Arena
@@ -974,6 +1071,492 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 ),
         );
       },
+    );
+  }
+
+  Widget _buildBadgeSectionHeader({
+    required String label,
+    required int count,
+    required bool isExpanded,
+    required bool showToggle,
+    required AppTheme theme,
+    required VoidCallback onToggle,
+  }) {
+    final row = Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: theme.overline,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (showToggle)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                isExpanded ? 'Show less' : 'See all $count',
+                style: theme.caption.copyWith(
+                  color: theme.accent,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Icon(
+                isExpanded
+                    ? Icons.keyboard_arrow_up_rounded
+                    : Icons.keyboard_arrow_down_rounded,
+                size: 18,
+                color: theme.accent,
+              ),
+            ],
+          ),
+      ],
+    );
+    if (!showToggle) return row;
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onToggle,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: row,
+      ),
+    );
+  }
+
+  Widget _buildExpandBadgesButton({
+    required String label,
+    required bool isExpanded,
+    required AppTheme theme,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: theme.surfaceHigh,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: theme.accent.withOpacity(0.28)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                label,
+                style: theme.bodyStrong.copyWith(
+                  fontSize: 13,
+                  color: theme.accent,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                isExpanded
+                    ? Icons.keyboard_arrow_up_rounded
+                    : Icons.keyboard_arrow_down_rounded,
+                size: 18,
+                color: theme.accent,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showPlayerDetailSheet({
+    required BuildContext context,
+    required AppTheme theme,
+    required String sourceLabel,
+    required int rank,
+    required String username,
+    required int level,
+    required int streak,
+    required int weeklyPoints,
+    required String tierName,
+    required bool isMe,
+    bool isHidden = false,
+    bool isGlobalTopLegend = false,
+    int? totalHabitsDone,
+    int? forgedBadgesCount,
+    int? bestStreak,
+    String? standingNote,
+  }) {
+    final totalBadgesCount = badgesConfig.length;
+    final unforgedCount = forgedBadgesCount == null
+        ? null
+        : (totalBadgesCount - forgedBadgesCount).clamp(0, totalBadgesCount);
+    final levelInfo = forgeLevelForStreak(streak);
+    final rankColor = isGlobalTopLegend || rank == 1
+        ? const Color(0xFFFFB43C)
+        : rank == 2
+            ? const Color(0xFFC0C7D4)
+            : rank == 3
+                ? const Color(0xFFD98A54)
+                : theme.accent;
+    final rankLabel = isGlobalTopLegend
+        ? '🥇 #1 Top Legend'
+        : rank == 1
+            ? '🥇 #1'
+            : rank == 2
+                ? '🥈 #2'
+                : rank == 3
+                    ? '🥉 #3'
+                    : '#$rank';
+    final initials = username.length >= 2
+        ? username.substring(0, 2).toUpperCase()
+        : (username.isNotEmpty ? username[0].toUpperCase() : '?');
+    final tierColor = ArenaTierConfig.forPoints(weeklyPoints).color;
+
+    String summary;
+    if (standingNote != null && standingNote.isNotEmpty) {
+      summary = standingNote;
+    } else if (isHidden) {
+      summary =
+          'Leaderboard sharing is off for @$username, so only their username is visible right now.';
+    } else if (isGlobalTopLegend) {
+      summary =
+          '@$username leads Global Legends at Level ${levelInfo.current.level} (${levelInfo.current.name}) with a $streak-day streak'
+          '${totalHabitsDone != null ? ', $totalHabitsDone habits done' : ''}'
+          '${forgedBadgesCount != null ? ', and $forgedBadgesCount/$totalBadgesCount forged badges' : ''}.';
+    } else if (isMe) {
+      final forgedText = forgedBadgesCount != null
+          ? '$forgedBadgesCount forged and $unforgedCount unforged left'
+          : 'keep forging badges';
+      summary =
+          'You\'re ranked #$rank in $sourceLabel with $weeklyPoints pts this week — $forgedText.';
+    } else {
+      summary =
+          '@$username holds #$rank in $sourceLabel at Level ${levelInfo.current.level} (${levelInfo.current.name}) with a $streak-day streak and $weeklyPoints pts this week.';
+    }
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => Container(
+        decoration: BoxDecoration(
+          color: theme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border(top: BorderSide(color: theme.hairline)),
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 26),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: theme.textSecondary.withOpacity(0.32),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: rankColor.withOpacity(0.16),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: rankColor.withOpacity(0.38)),
+                      ),
+                      child: Text(
+                        '$rankLabel · $sourceLabel',
+                        style: theme.caption.copyWith(
+                          color: rankColor,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  width: 68,
+                  height: 68,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: [
+                        rankColor.withOpacity(0.28),
+                        rankColor.withOpacity(0.10),
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    border: Border.all(color: rankColor, width: 2),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    initials,
+                    style: theme.title.copyWith(
+                      color: rankColor,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  isMe ? '@$username (You)' : '@$username',
+                  style: theme.title.copyWith(color: theme.text),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 6),
+                if (!isHidden)
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: theme.accent.withOpacity(0.14),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          'Level $level — ${levelInfo.current.name}',
+                          style: theme.caption.copyWith(
+                            color: theme.accent,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: tierColor.withOpacity(0.14),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '$tierName Tier',
+                          style: theme.caption.copyWith(
+                            color: tierColor,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: theme.highCardDecoration,
+                  child: Text(
+                    summary,
+                    style: theme.body.copyWith(
+                      fontSize: 13.5,
+                      color: theme.text,
+                      height: 1.4,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                if (!isHidden) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildPlayerStatBox(
+                          label: 'HABITS DONE',
+                          value: totalHabitsDone?.toString() ?? '—',
+                          sub: totalHabitsDone != null
+                              ? 'All-time completed'
+                              : 'Not synced yet',
+                          color: AppStatsColors.mint,
+                          theme: theme,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _buildPlayerStatBox(
+                          label: 'FORGED BADGES',
+                          value: forgedBadgesCount != null
+                              ? '$forgedBadgesCount/$totalBadgesCount'
+                              : '—',
+                          sub: unforgedCount != null
+                              ? '$unforgedCount unforged left'
+                              : 'Not synced yet',
+                          color: const Color(0xFFFFB43C),
+                          theme: theme,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildPlayerStatBox(
+                          label: 'STREAK',
+                          value: '${streak}d',
+                          sub: bestStreak != null
+                              ? 'Best: ${bestStreak}d'
+                              : 'Active streak',
+                          color: AppStatsColors.coral,
+                          theme: theme,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _buildPlayerStatBox(
+                          label: 'WEEKLY PTS',
+                          value: '$weeklyPoints',
+                          sub: '$tierName Tier',
+                          color: AppStatsColors.sky,
+                          theme: theme,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: theme.highCardDecoration,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('FORGE LEVEL LADDER', style: theme.overline),
+                            Text(
+                              levelInfo.next != null
+                                  ? '${(levelInfo.next!.streak - streak).clamp(1, 999)}d to L${levelInfo.next!.level}'
+                                  : 'MAX · Legendary',
+                              style: theme.caption.copyWith(
+                                color: theme.accent,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: forgeLevels.map((lvl) {
+                            final reached = streak >= lvl.streak;
+                            final current = lvl.level == levelInfo.current.level;
+                            return Expanded(
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 2),
+                                child: Container(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: current
+                                        ? theme.accent.withOpacity(0.18)
+                                        : reached
+                                            ? theme.accent.withOpacity(0.08)
+                                            : theme.surface,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: current
+                                        ? Border.all(
+                                            color: theme.accent, width: 1.2)
+                                        : null,
+                                  ),
+                                  child: Text(
+                                    'L${lvl.level}',
+                                    textAlign: TextAlign.center,
+                                    style: theme.caption.copyWith(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: current
+                                          ? theme.accent
+                                          : reached
+                                              ? theme.text
+                                              : theme.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (totalHabitsDone == null || forgedBadgesCount == null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      'Habits done and forged badge totals appear once this user syncs on the latest app version.',
+                      style: theme.caption.copyWith(fontSize: 11.5),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ],
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Close'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlayerStatBox({
+    required String label,
+    required String value,
+    required String sub,
+    required Color color,
+    required AppTheme theme,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(color.withOpacity(0.08), theme.surfaceHigh),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withOpacity(0.24)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: theme.overline.copyWith(fontSize: 9.5, color: color),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: theme.title.copyWith(fontSize: 20, color: theme.text),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            sub,
+            style: theme.caption.copyWith(fontSize: 11),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
     );
   }
 
@@ -1042,55 +1625,93 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               ),
             ),
           ] else ...[
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: theme.highCardDecoration,
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 20,
-                    backgroundColor: AppStatsColors.coral.withOpacity(0.18),
-                    child: Text(
-                      matchup.rival.username.isNotEmpty
-                          ? matchup.rival.username[0].toUpperCase()
-                          : 'R',
-                      style: theme.bodyStrong
-                          .copyWith(color: AppStatsColors.coral),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '@${matchup.rival.username}',
-                          style: theme.bodyStrong,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          matchup.rival.isHidden
-                              ? 'Hidden from leaderboards'
-                              : 'Level ${matchup.rival.level} · ${matchup.rival.streak}d streak',
-                          style: theme.caption,
-                        ),
-                      ],
-                    ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () {
+                  final r = matchup.rival;
+                  final rivalRank =
+                      arena.leaderboard.indexWhere((e) => e.uid == r.uid) + 1;
+                  final note = r.isHidden
+                      ? null
+                      : matchup.isAhead
+                          ? (matchup.delta == 0
+                              ? 'You\'re tied with @${r.username} at ${r.weeklyPoints} pts this week!'
+                              : 'You\'re ${matchup.delta} pts ahead of @${r.username} this week. Keep completing habits to stay on top!')
+                          : '@${r.username} is ${-matchup.delta} pts ahead of you this week. Complete habits and focus sessions to overtake them!';
+                  _showPlayerDetailSheet(
+                    context: context,
+                    theme: theme,
+                    sourceLabel: 'Momentum Arena',
+                    rank: rivalRank > 0 ? rivalRank : 1,
+                    username: r.username,
+                    level: r.level,
+                    streak: r.streak,
+                    weeklyPoints: r.weeklyPoints,
+                    tierName: ArenaTierConfig.forPoints(r.weeklyPoints).name,
+                    isMe: false,
+                    isHidden: r.isHidden,
+                    totalHabitsDone: r.totalHabitsDone,
+                    forgedBadgesCount: r.forgedBadgesCount,
+                    bestStreak: r.bestStreak,
+                    standingNote: note,
+                  );
+                },
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: theme.highCardDecoration,
+                  child: Row(
                     children: [
-                      Text(
-                        '${matchup.rival.weeklyPoints}',
-                        style: theme.title
-                            .copyWith(color: AppStatsColors.yellow),
+                      CircleAvatar(
+                        radius: 20,
+                        backgroundColor: AppStatsColors.coral.withOpacity(0.18),
+                        child: Text(
+                          matchup.rival.username.isNotEmpty
+                              ? matchup.rival.username[0].toUpperCase()
+                              : 'R',
+                          style: theme.bodyStrong
+                              .copyWith(color: AppStatsColors.coral),
+                        ),
                       ),
-                      Text('pts', style: theme.caption),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '@${matchup.rival.username}',
+                              style: theme.bodyStrong,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              matchup.rival.isHidden
+                                  ? 'Hidden from leaderboards'
+                                  : 'Level ${matchup.rival.level} · ${matchup.rival.streak}d streak',
+                              style: theme.caption,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            '${matchup.rival.weeklyPoints}',
+                            style: theme.title
+                                .copyWith(color: AppStatsColors.yellow),
+                          ),
+                          Text('pts', style: theme.caption),
+                        ],
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(Icons.chevron_right_rounded,
+                          size: 18, color: theme.textSecondary),
                     ],
                   ),
-                ],
+                ),
               ),
             ),
           ],
@@ -1154,11 +1775,14 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                'Rank #${arena.myRank} · ${arena.me.weeklyPoints} pts',
-                style: theme.caption.copyWith(color: theme.text),
+              Expanded(
+                child: Text(
+                  'Rank #${arena.myRank} · ${arena.me.weeklyPoints} pts',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.caption.copyWith(color: theme.text),
+                ),
               ),
-              const Spacer(),
               if (nextTier != null)
                 Text(
                   '${nextTier.minPoints - arena.me.weeklyPoints} to ${nextTier.name}',
@@ -1168,6 +1792,150 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
           ),
           const SizedBox(height: 12),
           if (arena.friends.isEmpty) ...[
+            Text(
+              'Tap yourself anytime to see your Arena breakdown, or add friends to compete weekly.',
+              style: theme.caption,
+            ),
+            const SizedBox(height: 10),
+          ],
+          Column(
+            children: arena.leaderboard.asMap().entries.map((entry) {
+              final rank = entry.key + 1;
+              final item = entry.value;
+              final itemTier = ArenaTierConfig.forPoints(item.weeklyPoints);
+              final rankColor = rank == 1
+                  ? const Color(0xFFFFB43C)
+                  : rank == 2
+                      ? const Color(0xFFC0C7D4)
+                      : rank == 3
+                          ? const Color(0xFFD98A54)
+                          : theme.textSecondary;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                  color: item.isMe
+                      ? theme.accent.withOpacity(0.12)
+                      : theme.surfaceHigh,
+                  borderRadius: BorderRadius.circular(12),
+                  border: item.isMe
+                      ? Border.all(color: theme.accent.withOpacity(0.45))
+                      : null,
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () {
+                      final diff = item.weeklyPoints - arena.me.weeklyPoints;
+                      String? note;
+                      if (!item.isMe && !item.isHidden) {
+                        if (diff > 0) {
+                          note =
+                              '@${item.username} is ranked #$rank — $diff pts ahead of you this week in ${itemTier.name} Tier.';
+                        } else if (diff < 0) {
+                          note =
+                              '@${item.username} is ranked #$rank — ${-diff} pts behind you this week in ${itemTier.name} Tier.';
+                        } else {
+                          note =
+                              '@${item.username} is tied with you at ${item.weeklyPoints} pts this week!';
+                        }
+                      }
+                      _showPlayerDetailSheet(
+                        context: context,
+                        theme: theme,
+                        sourceLabel: 'Momentum Arena',
+                        rank: rank,
+                        username: item.username,
+                        level: item.level,
+                        streak: item.streak,
+                        weeklyPoints: item.weeklyPoints,
+                        tierName: itemTier.name,
+                        isMe: item.isMe,
+                        isHidden: item.isHidden,
+                        totalHabitsDone: item.totalHabitsDone,
+                        forgedBadgesCount: item.forgedBadgesCount,
+                        bestStreak: item.bestStreak,
+                        standingNote: note,
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 28,
+                            child: Text(
+                              rank <= 3
+                                  ? ['🥇', '🥈', '🥉'][rank - 1]
+                                  : '#$rank',
+                              style: theme.bodyStrong.copyWith(
+                                color: rankColor,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.isMe
+                                      ? '@${item.username} (You)'
+                                      : '@${item.username}',
+                                  style:
+                                      theme.bodyStrong.copyWith(fontSize: 13.5),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                Text(
+                                  item.isHidden
+                                      ? 'Hidden · Tap for info'
+                                      : 'L${item.level} · ${item.streak}d · ${itemTier.name}',
+                                  style: theme.caption.copyWith(fontSize: 11),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            '${item.weeklyPoints} pts',
+                            style: theme.bodyStrong.copyWith(
+                              color: AppStatsColors.yellow,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          if (!item.isMe) ...[
+                            const SizedBox(width: 4),
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () async {
+                                await RivalsService.instance
+                                    .removeFriend(item.uid);
+                                await _loadStats();
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.all(4),
+                                child: Icon(Icons.close,
+                                    size: 16, color: theme.textSecondary),
+                              ),
+                            ),
+                          ] else ...[
+                            const SizedBox(width: 2),
+                            Icon(Icons.chevron_right_rounded,
+                                size: 17, color: theme.textSecondary),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          if (arena.friends.isEmpty) ...[
+            const SizedBox(height: 4),
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
@@ -1176,84 +1944,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 label: const Text('Add a friend to compete'),
               ),
             ),
-          ] else
-            Column(
-              children: arena.leaderboard.asMap().entries.map((entry) {
-                final rank = entry.key + 1;
-                final item = entry.value;
-                final itemTier = ArenaTierConfig.forPoints(item.weeklyPoints);
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: item.isMe
-                        ? theme.accent.withOpacity(0.12)
-                        : theme.surfaceHigh,
-                    borderRadius: BorderRadius.circular(12),
-                    border: item.isMe
-                        ? Border.all(color: theme.accent.withOpacity(0.45))
-                        : null,
-                  ),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 24,
-                        child: Text(
-                          '#$rank',
-                          style: theme.bodyStrong.copyWith(
-                            color: rank == 1
-                                ? AppStatsColors.yellow
-                                : theme.textSecondary,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.isMe
-                                  ? '@${item.username} (You)'
-                                  : '@${item.username}',
-                              style: theme.bodyStrong.copyWith(fontSize: 13.5),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            Text(
-                              item.isHidden
-                                  ? 'Hidden · 0 pts'
-                                  : 'L${item.level} · ${item.streak}d · ${itemTier.name}',
-                              style: theme.caption.copyWith(fontSize: 11),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Text(
-                        '${item.weeklyPoints} pts',
-                        style: theme.bodyStrong.copyWith(
-                          color: AppStatsColors.yellow,
-                          fontSize: 13.5,
-                        ),
-                      ),
-                      if (!item.isMe) ...[
-                        const SizedBox(width: 6),
-                        GestureDetector(
-                          onTap: () async {
-                            await RivalsService.instance.removeFriend(item.uid);
-                            await _loadStats();
-                          },
-                          child: Icon(Icons.close,
-                              size: 16, color: theme.textSecondary),
-                        ),
-                      ],
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
+          ],
         ],
       ),
     );
@@ -1280,100 +1971,201 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       );
     } else {
       body = Column(
-        children: legends.profiles.asMap().entries.map((entry) {
-          final rank = entry.key + 1;
-          final profile = entry.value;
-          final isMe =
-              legends.currentUid != null && profile.uid == legends.currentUid;
-          final initials = profile.username.length >= 2
-              ? profile.username.substring(0, 2).toUpperCase()
-              : (profile.username.isNotEmpty
-                  ? profile.username[0].toUpperCase()
-                  : '?');
-          final rankColor = rank == 1
-              ? theme.warning
-              : rank == 2
-                  ? theme.text
-                  : theme.textSecondary;
+        children: [
+          ...legends.profiles.asMap().entries.map((entry) {
+            final rank = entry.key + 1;
+            final profile = entry.value;
+            final isMe =
+                legends.currentUid != null && profile.uid == legends.currentUid;
+            final isTopLegend = rank == 1;
+            final initials = profile.username.length >= 2
+                ? profile.username.substring(0, 2).toUpperCase()
+                : (profile.username.isNotEmpty
+                    ? profile.username[0].toUpperCase()
+                    : '?');
+            final rankColor = rank == 1
+                ? const Color(0xFFFFB43C)
+                : rank == 2
+                    ? const Color(0xFFC0C7D4)
+                    : rank == 3
+                        ? const Color(0xFFD98A54)
+                        : theme.textSecondary;
 
-          return Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: isMe ? theme.accent.withOpacity(0.12) : theme.surfaceHigh,
-              borderRadius: BorderRadius.circular(12),
-              border: isMe
-                  ? Border.all(color: theme.accent.withOpacity(0.45))
-                  : null,
-            ),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 26,
-                  child: Text(
-                    '#$rank',
-                    style: theme.bodyStrong.copyWith(
-                      fontSize: 13,
-                      color: isMe ? theme.accent : rankColor,
+            final cardColor = isTopLegend
+                ? Color.alphaBlend(
+                    const Color(0xFFFFB43C).withOpacity(0.10),
+                    theme.surfaceHigh,
+                  )
+                : isMe
+                    ? theme.accent.withOpacity(0.12)
+                    : theme.surfaceHigh;
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              decoration: BoxDecoration(
+                color: cardColor,
+                borderRadius: BorderRadius.circular(12),
+                border: isTopLegend
+                    ? Border.all(
+                        color: const Color(0xFFFFB43C).withOpacity(0.55),
+                        width: 1.2,
+                      )
+                    : isMe
+                        ? Border.all(color: theme.accent.withOpacity(0.45))
+                        : null,
+              ),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () {
+                    _showPlayerDetailSheet(
+                      context: context,
+                      theme: theme,
+                      sourceLabel: 'Global Legends',
+                      rank: rank,
+                      username: profile.username,
+                      level: profile.level,
+                      streak: profile.streak,
+                      weeklyPoints: profile.weeklyPoints,
+                      tierName: profile.tier,
+                      isMe: isMe,
+                      isGlobalTopLegend: isTopLegend,
+                      totalHabitsDone:
+                          isMe ? _totalHabitsDone : profile.totalHabitsDone,
+                      forgedBadgesCount: isMe
+                          ? countForgedBadges(
+                              todayDone: _todayDone,
+                              streak: _streak,
+                              focusWeekMins: _focusWeekMins,
+                              focusTotalMins: _focusTotalMins,
+                              totalHabitsDone: _totalHabitsDone,
+                              perfectDays: _perfectDays,
+                              blockedAttempts: _blockedAttempts,
+                            )
+                          : profile.forgedBadgesCount,
+                      bestStreak: isMe ? _bestStreak : profile.bestStreak,
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 28,
+                          child: Text(
+                            rank <= 3
+                                ? ['🥇', '🥈', '🥉'][rank - 1]
+                                : '#$rank',
+                            style: theme.bodyStrong.copyWith(
+                              fontSize: 13,
+                              color: isMe ? theme.accent : rankColor,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        CircleAvatar(
+                          radius: 17,
+                          backgroundColor: isTopLegend
+                              ? const Color(0xFFFFB43C).withOpacity(0.22)
+                              : isMe
+                                  ? theme.accent.withOpacity(0.2)
+                                  : rankColor.withOpacity(0.14),
+                          child: Text(
+                            initials,
+                            style: theme.caption.copyWith(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: isTopLegend
+                                  ? const Color(0xFFFFB43C)
+                                  : isMe
+                                      ? theme.accent
+                                      : rankColor,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isMe
+                                    ? '@${profile.username} (You)'
+                                    : '@${profile.username}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.bodyStrong.copyWith(
+                                  fontSize: 13.5,
+                                  color: isTopLegend
+                                      ? (theme.isDark
+                                          ? const Color(0xFFFFE0A3)
+                                          : theme.text)
+                                      : isMe
+                                          ? theme.accent
+                                          : theme.text,
+                                ),
+                              ),
+                              if (isTopLegend)
+                                Text(
+                                  'Top Legend · Highest streak',
+                                  style: theme.caption.copyWith(
+                                    fontSize: 10.5,
+                                    color: const Color(0xFFFFB43C),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '🔥 ${profile.streak}d',
+                          style: theme.caption.copyWith(
+                            color: theme.text,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: (isTopLegend
+                                    ? const Color(0xFFFFB43C)
+                                    : theme.accent)
+                                .withOpacity(0.16),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'L${profile.level}',
+                            style: theme.caption.copyWith(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: isTopLegend
+                                  ? const Color(0xFFFFB43C)
+                                  : theme.accent,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Icon(Icons.chevron_right_rounded,
+                            size: 16, color: theme.textSecondary),
+                      ],
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
-                CircleAvatar(
-                  radius: 17,
-                  backgroundColor: isMe
-                      ? theme.accent.withOpacity(0.2)
-                      : theme.surface,
-                  child: Text(
-                    initials,
-                    style: theme.caption.copyWith(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: isMe ? theme.accent : theme.textSecondary,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    isMe ? '@${profile.username} (You)' : '@${profile.username}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.bodyStrong.copyWith(
-                      fontSize: 13.5,
-                      color: isMe ? theme.accent : theme.text,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '🔥 ${profile.streak}d',
-                  style: theme.caption.copyWith(
-                    color: theme.text,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: theme.accent.withOpacity(0.14),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    'Level ${profile.level}',
-                    style: theme.caption.copyWith(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: theme.accent,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        }).toList(),
+              ),
+            );
+          }),
+          const SizedBox(height: 4),
+          Text(
+            'Tap any legend to see their habits done, forged badges, and level progress.',
+            style: theme.caption.copyWith(fontSize: 11.5),
+          ),
+        ],
       );
     }
 
