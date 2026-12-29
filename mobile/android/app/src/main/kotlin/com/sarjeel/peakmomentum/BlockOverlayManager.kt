@@ -42,6 +42,14 @@ object BlockOverlayManager {
     @Volatile
     private var lastShownAtMs: Long = 0L
 
+    private val exitTimesByPkg = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    @Volatile
+    private var lastExitPkg: String? = null
+
+    @Volatile
+    private var lastExitAtMs: Long = 0L
+
     fun isShowing(): Boolean = currentView != null
 
     fun isShowingFor(pkg: String): Boolean = currentView != null && currentPkg == pkg
@@ -51,6 +59,28 @@ object BlockOverlayManager {
     fun elapsedSinceShownMs(): Long {
         val shownAt = lastShownAtMs
         return if (shownAt == 0L) Long.MAX_VALUE else (System.currentTimeMillis() - shownAt).coerceAtLeast(0L)
+    }
+
+    /**
+     * Records that the user exited [pkg] (via Go Home, Back, Launcher, or switching apps)
+     * so stale UsageEvents / closing animations cannot pop up a second blocking screen.
+     */
+    fun markExitedApp(pkg: String?) {
+        if (pkg.isNullOrEmpty()) return
+        val now = System.currentTimeMillis()
+        exitTimesByPkg[pkg] = now
+        lastExitPkg = pkg
+        lastExitAtMs = now
+        Log.d("PMShield", "Marked exit for $pkg at $now")
+    }
+
+    fun lastExitedAtMs(pkg: String): Long = exitTimesByPkg[pkg] ?: 0L
+
+    fun isInExitBounce(pkg: String, bounceMs: Long = 700L): Boolean {
+        val lastPkg = lastExitPkg ?: return false
+        if (lastPkg != pkg) return false
+        val elapsed = (System.currentTimeMillis() - lastExitAtMs).coerceAtLeast(0L)
+        return elapsed < bounceMs
     }
 
     fun isOwnAppActivity(className: CharSequence?): Boolean {
@@ -156,6 +186,7 @@ object BlockOverlayManager {
     }
 
     private fun navigateHome(context: Context) {
+        markExitedApp(currentPkg)
         dismissInternal()
         if (context is AccessibilityService) {
             if (context.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) {
@@ -276,6 +307,7 @@ object BlockOverlayManager {
                 }
                 setPadding(48, 28, 48, 28)
                 setOnClickListener {
+                    markExitedApp(pkg)
                     dismissInternal()
                     val intent = Intent(context, BlockActivity::class.java).apply {
                         putExtra(BlockActivity.EXTRA_PACKAGE_NAME, pkg)

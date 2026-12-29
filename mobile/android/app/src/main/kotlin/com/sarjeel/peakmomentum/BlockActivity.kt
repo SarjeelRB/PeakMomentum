@@ -21,6 +21,7 @@ class BlockActivity : Activity() {
     }
 
     private var timer: CountDownTimer? = null
+    private var currentPkg: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +57,7 @@ class BlockActivity : Activity() {
     }
 
     private fun renderUi(pkg: String) {
+        currentPkg = pkg
         val appName = resolveAppName(pkg)
         val limit = Prefs.getLimit(this, pkg)
         val isHardLocked = Prefs.getBlockedApps(this).contains(pkg)
@@ -263,11 +265,19 @@ class BlockActivity : Activity() {
     }
 
     private fun goHome() {
+        BlockOverlayManager.markExitedApp(currentPkg)
         val homeIntent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
-        startActivity(homeIntent)
-        finish()
+        try {
+            startActivity(homeIntent)
+        } catch (_: Exception) {
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+            finishAndRemoveTask()
+        } else {
+            finish()
+        }
     }
 }

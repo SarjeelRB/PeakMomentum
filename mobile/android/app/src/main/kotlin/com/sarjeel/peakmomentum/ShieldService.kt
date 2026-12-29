@@ -99,6 +99,11 @@ class ShieldService : Service() {
         return pm.isInteractive
     }
 
+    private var cachedHomePkgs: Set<String> = emptySet()
+    private var lastHomeRefreshMs: Long = 0L
+
+    private data class ForegroundInfo(val pkg: String, val resumedAtMs: Long)
+
     private fun checkForegroundApp() {
         val now = System.currentTimeMillis()
         if (!isScreenInteractive()) {
@@ -116,21 +121,37 @@ class ShieldService : Service() {
         val deltaMs = (now - lastTickTime).coerceIn(0L, 2000L)
         lastTickTime = now
 
-        val fgPkg = queryLatestForegroundPackage(now) ?: lastForegroundPkg ?: return
+        val fg = queryLatestForeground(now)
+        if (fg == null) {
+            // App was paused/stopped or no active foreground app — never re-block stale app!
+            lastForegroundPkg = null
+            return
+        }
+        val fgPkg = fg.pkg
         if (isSystemOrImePackage(fgPkg)) {
             return
         }
         if (fgPkg == packageName) {
             if (BlockOverlayManager.isOwnAppInForeground) {
+                BlockOverlayManager.markExitedApp(BlockOverlayManager.currentPackage())
                 BlockOverlayManager.dismiss()
             }
             lastForegroundPkg = null
             return
         }
         if (isHomeLauncherPackage(fgPkg)) {
-            if (BlockOverlayManager.isShowing() && BlockOverlayManager.elapsedSinceShownMs() > 800L) {
+            if (BlockOverlayManager.isShowing() && BlockOverlayManager.elapsedSinceShownMs() > 600L) {
+                BlockOverlayManager.markExitedApp(BlockOverlayManager.currentPackage())
                 BlockOverlayManager.dismiss()
             }
+            lastForegroundPkg = null
+            return
+        }
+
+        // Critical fix: ignore stale ACTIVITY_RESUMED / lastTimeUsed entries recorded
+        // before the user already exited this blocked app via Go Home, Back, or switching away.
+        val exitedAt = BlockOverlayManager.lastExitedAtMs(fgPkg)
+        if (exitedAt > 0L && fg.resumedAtMs <= exitedAt) {
             lastForegroundPkg = null
             return
         }
@@ -174,8 +195,9 @@ class ShieldService : Service() {
         if (!isBlocked) {
             if (BlockOverlayManager.isShowing() &&
                 !BlockOverlayManager.isShowingFor(fgPkg) &&
-                BlockOverlayManager.elapsedSinceShownMs() > 800L
+                BlockOverlayManager.elapsedSinceShownMs() > 600L
             ) {
+                BlockOverlayManager.markExitedApp(BlockOverlayManager.currentPackage())
                 BlockOverlayManager.dismiss()
             }
             return
@@ -190,30 +212,66 @@ class ShieldService : Service() {
         }
     }
 
-    private fun queryLatestForegroundPackage(now: Long): String? {
+    private fun queryLatestForeground(now: Long): ForegroundInfo? {
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
         val events = usm.queryEvents(now - 120_000L, now) ?: return null
         val event = UsageEvents.Event()
-        var latestPkg: String? = null
-        var latestTs = 0L
+
+        var latestResumePkg: String? = null
+        var latestResumeTs = 0L
+        var sawRelevantEvent = false
+        val latestPauseTsByPkg = mutableMapOf<String, Long>()
 
         @Suppress("DEPRECATION")
-        val targetType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val resumeType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             UsageEvents.Event.ACTIVITY_RESUMED
         } else {
             UsageEvents.Event.MOVE_TO_FOREGROUND
         }
 
+        @Suppress("DEPRECATION")
+        val pauseType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            UsageEvents.Event.ACTIVITY_PAUSED
+        } else {
+            UsageEvents.Event.MOVE_TO_BACKGROUND
+        }
+
+        val isStoppedEvent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            if (event.eventType == targetType && event.timeStamp >= latestTs) {
-                latestTs = event.timeStamp
-                latestPkg = event.packageName
+            val pkg = event.packageName ?: continue
+            val ts = event.timeStamp
+            val evType = event.eventType
+            if (evType == resumeType) {
+                sawRelevantEvent = true
+                if (ts >= latestResumeTs) {
+                    latestResumeTs = ts
+                    latestResumePkg = pkg
+                }
+            } else if (evType == pauseType ||
+                (isStoppedEvent && evType == UsageEvents.Event.ACTIVITY_STOPPED)
+            ) {
+                sawRelevantEvent = true
+                val prev = latestPauseTsByPkg[pkg] ?: 0L
+                if (ts >= prev) {
+                    latestPauseTsByPkg[pkg] = ts
+                }
             }
         }
-        if (latestPkg != null) return latestPkg
 
-        // Fallback if no resume event occurred in the last 2 minutes
+        if (latestResumePkg != null) {
+            val pausedAt = latestPauseTsByPkg[latestResumePkg] ?: 0L
+            // If the most recently resumed app has since paused/stopped, no app is active.
+            if (pausedAt >= latestResumeTs) {
+                return null
+            }
+            return ForegroundInfo(latestResumePkg, latestResumeTs)
+        }
+
+        // Only use queryUsageStats fallback when there were NO lifecycle events at all
+        // in the last 2 minutes (e.g. user stayed in one app without switching).
+        if (sawRelevantEvent) return null
+
         val stats = usm.queryUsageStats(
             UsageStatsManager.INTERVAL_DAILY,
             now - 120_000L,
@@ -227,7 +285,7 @@ class ShieldService : Service() {
                 bestPkg = stat.packageName
             }
         }
-        return bestPkg
+        return if (bestPkg != null && bestUsed > 0L) ForegroundInfo(bestPkg, bestUsed) else null
     }
 
     private fun isSystemOrImePackage(pkg: String): Boolean {
@@ -239,17 +297,26 @@ class ShieldService : Service() {
     }
 
     private fun isHomeLauncherPackage(pkg: String): Boolean {
-        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        val resolveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            packageManager.resolveActivity(
-                homeIntent,
-                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        val now = System.currentTimeMillis()
+        if (cachedHomePkgs.isEmpty() || now - lastHomeRefreshMs > 60_000L) {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val pkgs = mutableSetOf<String>()
+            val resolves = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.queryIntentActivities(
+                    homeIntent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.queryIntentActivities(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+            for (ri in resolves) {
+                ri.activityInfo?.packageName?.let { pkgs.add(it) }
+            }
+            cachedHomePkgs = pkgs
+            lastHomeRefreshMs = now
         }
-        return resolveInfo?.activityInfo?.packageName == pkg
+        return cachedHomePkgs.contains(pkg)
     }
 
     private fun triggerBlock(pkg: String) {

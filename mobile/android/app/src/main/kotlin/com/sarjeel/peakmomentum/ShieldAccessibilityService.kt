@@ -9,12 +9,12 @@ import android.view.accessibility.AccessibilityEvent
 
 class ShieldAccessibilityService : AccessibilityService() {
 
-    private var cachedHomePkg: String? = null
+    private var cachedHomePkgs: Set<String> = emptySet()
     private var lastHomeRefreshMs: Long = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        refreshHomeLauncher()
+        refreshHomeLaunchers()
         Prefs.setLastBlockDebug(this, "Accessibility connected")
         Log.d("PMShield", "Accessibility service connected")
     }
@@ -31,6 +31,7 @@ class ShieldAccessibilityService : AccessibilityService() {
             if (BlockOverlayManager.isOwnAppActivity(event.className) ||
                 BlockOverlayManager.isOwnAppInForeground
             ) {
+                BlockOverlayManager.markExitedApp(BlockOverlayManager.currentPackage())
                 BlockOverlayManager.dismiss()
             }
             return
@@ -40,8 +41,9 @@ class ShieldAccessibilityService : AccessibilityService() {
 
         if (isHomeLauncher(pkg)) {
             if (BlockOverlayManager.isShowing() &&
-                BlockOverlayManager.elapsedSinceShownMs() > 600L
+                BlockOverlayManager.elapsedSinceShownMs() > 500L
             ) {
+                BlockOverlayManager.markExitedApp(BlockOverlayManager.currentPackage())
                 BlockOverlayManager.dismiss()
             }
             return
@@ -67,8 +69,15 @@ class ShieldAccessibilityService : AccessibilityService() {
                 event.isFullScreen &&
                 BlockOverlayManager.elapsedSinceShownMs() > 500L
             ) {
+                BlockOverlayManager.markExitedApp(BlockOverlayManager.currentPackage())
                 BlockOverlayManager.dismiss()
             }
+            return
+        }
+
+        // Ignore closing animation events right after user left this blocked app
+        if (BlockOverlayManager.isInExitBounce(pkg, 700L)) {
+            Log.d("PMShield", "Skip $pkg: within exit bounce window")
             return
         }
 
@@ -131,29 +140,33 @@ class ShieldAccessibilityService : AccessibilityService() {
         return effectiveMins >= limit.dailyMinutes || effectiveOpens >= limit.maxOpens
     }
 
-    private fun refreshHomeLauncher() {
+    private fun refreshHomeLaunchers() {
         val homeIntent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
         }
-        val resolveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            packageManager.resolveActivity(
+        val pkgs = mutableSetOf<String>()
+        val resolves = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.queryIntentActivities(
                 homeIntent,
                 PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
             )
         } else {
             @Suppress("DEPRECATION")
-            packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            packageManager.queryIntentActivities(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
         }
-        cachedHomePkg = resolveInfo?.activityInfo?.packageName
+        for (ri in resolves) {
+            ri.activityInfo?.packageName?.let { pkgs.add(it) }
+        }
+        cachedHomePkgs = pkgs
         lastHomeRefreshMs = System.currentTimeMillis()
     }
 
     private fun isHomeLauncher(pkg: String): Boolean {
         val now = System.currentTimeMillis()
-        if (cachedHomePkg == null || now - lastHomeRefreshMs > 60_000L) {
-            refreshHomeLauncher()
+        if (cachedHomePkgs.isEmpty() || now - lastHomeRefreshMs > 60_000L) {
+            refreshHomeLaunchers()
         }
-        return cachedHomePkg != null && cachedHomePkg == pkg
+        return cachedHomePkgs.contains(pkg)
     }
 
     override fun onInterrupt() {
