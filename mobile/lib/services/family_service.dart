@@ -33,6 +33,10 @@ void familyLinkWorkmanagerDispatcher() {
       if (uid == null) return true;
 
       final db = FirebaseFirestore.instance;
+
+      // Check for new incoming Family Link invites even while the app is closed.
+      await FamilyService.checkAndNotifyIncomingInvites(db: db, uid: uid);
+
       final snap = await db
           .collection('links')
           .where('childUid', isEqualTo: uid)
@@ -402,7 +406,6 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
   List<FamilyLink> _childLinks = [];
   List<FamilyLink> _incomingInvites = [];
   final Set<String> _seenInviteIds = {};
-  bool _seenInvitesLoaded = false;
   bool _isLoading = false;
   bool _needsUsageAccess = false;
   bool _workmanagerInitialized = false;
@@ -568,13 +571,68 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
         .listen((snap) {
       _handleIncomingInvites(snap.docs.map(FamilyLink.fromDoc).toList());
     }, onError: (_) {});
+
+    // Keep the 15-min background check active for every signed-in Android user
+    // so closed-app Family Link invites still fire local notifications.
+    _ensurePeriodicSyncScheduled(true);
+  }
+
+  /// Headless-safe check for newly arrived pending Family Link invites.
+  /// Shares `pm_seen_family_invite_ids` with the foreground listener so the
+  /// same invite never notifies twice.
+  static Future<int> checkAndNotifyIncomingInvites({
+    required FirebaseFirestore db,
+    required String uid,
+  }) async {
+    int notified = 0;
+    try {
+      final snap = await db
+          .collection('links')
+          .where('invitedChildUid', isEqualTo: uid)
+          .where('status', isEqualTo: 'pending')
+          .get();
+      if (snap.docs.isEmpty) return 0;
+
+      final activeIncoming = snap.docs
+          .map(FamilyLink.fromDoc)
+          .where((l) => !l.isExpired)
+          .toList();
+      if (activeIncoming.isEmpty) return 0;
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final seen =
+          (prefs.getStringList(_seenInvitesPrefKey) ?? const []).toSet();
+
+      bool sawNew = false;
+      for (final invite in activeIncoming) {
+        if (!seen.contains(invite.id)) {
+          seen.add(invite.id);
+          sawNew = true;
+          notified++;
+          await NotificationService.instance.showFamilyInviteNotification(
+            linkId: invite.id,
+            parentName: invite.parentName,
+            parentUsername: invite.parentUsername,
+            backgroundSafe: true,
+          );
+        }
+      }
+
+      if (sawNew) {
+        final list = seen.toList();
+        final trimmed =
+            list.length > 100 ? list.sublist(list.length - 100) : list;
+        await prefs.setStringList(_seenInvitesPrefKey, trimmed);
+      }
+    } catch (_) {}
+    return notified;
   }
 
   Future<void> _ensureSeenInvitesLoaded() async {
-    if (_seenInvitesLoaded) return;
-    _seenInvitesLoaded = true;
     try {
       final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
       final saved = prefs.getStringList(_seenInvitesPrefKey) ?? const [];
       _seenInviteIds.addAll(saved);
     } catch (_) {}
@@ -669,7 +727,6 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
 
     _pushActiveLimitsToShield();
     _updatePersistentNotification();
-    _ensurePeriodicSyncScheduled(activeIds.isNotEmpty);
 
     if (activeIds.isNotEmpty) {
       syncTodayForActiveLinks();

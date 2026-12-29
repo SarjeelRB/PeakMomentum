@@ -478,13 +478,37 @@ class NotificationService {
     return 2000 + (hash % 50000);
   }
 
+  Future<void> _ensurePluginInitializedForBackground() async {
+    if (!isSupported || _initialized) return;
+    const androidInit =
+        AndroidInitializationSettings('@drawable/ic_stat_peakmomentum');
+    const darwinDetails = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+    );
+    const initSettings = InitializationSettings(
+      android: androidInit,
+      iOS: darwinDetails,
+    );
+    await _plugin.initialize(settings: initSettings);
+    _initialized = true;
+  }
+
   Future<void> showFamilyInviteNotification({
     required String linkId,
     required String parentName,
     String? parentUsername,
+    bool backgroundSafe = false,
   }) async {
     if (!isSupported) return;
-    if (!_initialized) await init();
+    if (!_initialized) {
+      if (backgroundSafe) {
+        await _ensurePluginInitializedForBackground();
+      } else {
+        await init();
+      }
+    }
 
     final sender = (parentUsername != null && parentUsername.isNotEmpty)
         ? '$parentName (@$parentUsername)'
