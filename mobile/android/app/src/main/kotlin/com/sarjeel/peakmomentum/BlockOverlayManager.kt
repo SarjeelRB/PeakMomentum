@@ -34,7 +34,9 @@ object BlockOverlayManager {
     private var currentView: View? = null
     private var currentWindowManager: WindowManager? = null
     private var currentPkg: String? = null
+    private var currentIsAccessibilityOverlay: Boolean = false
     private var timer: CountDownTimer? = null
+    private var a11yServiceRef: java.lang.ref.WeakReference<AccessibilityService>? = null
 
     @Volatile
     var isOwnAppInForeground: Boolean = false
@@ -50,6 +52,16 @@ object BlockOverlayManager {
     @Volatile
     private var lastExitAtMs: Long = 0L
 
+    fun attachAccessibilityService(service: AccessibilityService) {
+        a11yServiceRef = java.lang.ref.WeakReference(service)
+    }
+
+    fun detachAccessibilityService(service: AccessibilityService) {
+        if (a11yServiceRef?.get() === service) {
+            a11yServiceRef = null
+        }
+    }
+
     fun isShowing(): Boolean = currentView != null
 
     fun isShowingFor(pkg: String): Boolean = currentView != null && currentPkg == pkg
@@ -62,8 +74,9 @@ object BlockOverlayManager {
     }
 
     /**
-     * Records that the user exited [pkg] (via Go Home, Back, Launcher, or switching apps)
-     * so stale UsageEvents / closing animations cannot pop up a second blocking screen.
+     * Records that the user exited [pkg] (via Go Home, Back, Launcher, or switching
+     * to another real app) so stale UsageEvents / closing animations cannot pop up
+     * a second blocking screen.
      */
     fun markExitedApp(pkg: String?) {
         if (pkg.isNullOrEmpty()) return
@@ -76,7 +89,18 @@ object BlockOverlayManager {
 
     fun lastExitedAtMs(pkg: String): Long = exitTimesByPkg[pkg] ?: 0L
 
-    fun isInExitBounce(pkg: String, bounceMs: Long = 700L): Boolean {
+    /**
+     * True only when [resumedAtMs] is stale relative to an exit recorded within
+     * the last [windowMs] (prevents ghost overlays after closing without ever
+     * permanently silencing blocking if the app stays open or is reopened).
+     */
+    fun shouldIgnoreStaleResume(pkg: String, resumedAtMs: Long, windowMs: Long = 3500L): Boolean {
+        val exitedAt = exitTimesByPkg[pkg] ?: return false
+        val sinceExit = (System.currentTimeMillis() - exitedAt).coerceAtLeast(0L)
+        return sinceExit < windowMs && resumedAtMs <= exitedAt
+    }
+
+    fun isInExitBounce(pkg: String, bounceMs: Long = 450L): Boolean {
         val lastPkg = lastExitPkg ?: return false
         if (lastPkg != pkg) return false
         val elapsed = (System.currentTimeMillis() - lastExitAtMs).coerceAtLeast(0L)
@@ -91,29 +115,53 @@ object BlockOverlayManager {
             cls.endsWith(".BlockActivity")
     }
 
+    /**
+     * True only for real user-launchable apps (excludes GMS dialogs, floating
+     * sidebars, toast/overlay helpers, permission popups, and ad windows).
+     */
+    fun isLaunchableApp(context: Context, pkg: String): Boolean {
+        if (pkg.isEmpty()) return false
+        return try {
+            context.packageManager.getLaunchIntentForPackage(pkg) != null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun show(context: Context, pkg: String): Boolean {
-        val isAccessibility = context is AccessibilityService
+        // Always prefer the active AccessibilityService overlay when connected —
+        // Android never hides TYPE_ACCESSIBILITY_OVERLAY behind fullscreen apps.
+        val attachedA11y = a11yServiceRef?.get()
+        val overlayContext: Context = when {
+            context is AccessibilityService -> context
+            attachedA11y != null -> attachedA11y
+            else -> context.applicationContext
+        }
+        val isAccessibility = overlayContext is AccessibilityService
         if (!isAccessibility && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             !Settings.canDrawOverlays(context)
         ) {
             return false
         }
 
-        val appContext = if (isAccessibility) context else context.applicationContext
-        val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+        val wm = overlayContext.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
             ?: return false
 
         var shown = false
         val latch = java.util.concurrent.CountDownLatch(1)
         val runBlock = Runnable {
             try {
-                if (currentView != null && currentPkg == pkg) {
+                // Keep existing overlay if already showing for this pkg — unless we
+                // can upgrade a service overlay to a rock-solid accessibility overlay.
+                if (currentView != null && currentPkg == pkg &&
+                    (currentIsAccessibilityOverlay || !isAccessibility)
+                ) {
                     shown = true
                     return@Runnable
                 }
-                dismissInternal()
+                dismissInternal(reason = null)
 
-                val view = buildOverlayView(appContext, pkg)
+                val view = buildOverlayView(overlayContext, pkg)
                 val type = when {
                     isAccessibility -> WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
@@ -126,8 +174,9 @@ object BlockOverlayManager {
                     WindowManager.LayoutParams.MATCH_PARENT,
                     type,
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                        WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                    PixelFormat.TRANSLUCENT
+                        WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                        WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS,
+                    PixelFormat.OPAQUE
                 ).apply {
                     gravity = Gravity.CENTER
                 }
@@ -136,6 +185,7 @@ object BlockOverlayManager {
                 currentView = view
                 currentWindowManager = wm
                 currentPkg = pkg
+                currentIsAccessibilityOverlay = isAccessibility
                 lastShownAtMs = System.currentTimeMillis()
                 shown = true
                 Log.d("PMShield", "Overlay shown for $pkg (a11y=$isAccessibility)")
@@ -159,15 +209,23 @@ object BlockOverlayManager {
         return shown
     }
 
-    fun dismiss() {
+    fun dismiss(
+        context: Context? = null,
+        reason: String? = null,
+        onlyIfAccessibility: Boolean = false
+    ) {
+        val runDismiss = Runnable {
+            if (onlyIfAccessibility && !currentIsAccessibilityOverlay) return@Runnable
+            dismissInternal(context, reason)
+        }
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            dismissInternal()
+            runDismiss.run()
         } else {
-            mainHandler.post { dismissInternal() }
+            mainHandler.post(runDismiss)
         }
     }
 
-    private fun dismissInternal() {
+    private fun dismissInternal(context: Context? = null, reason: String? = null) {
         timer?.cancel()
         timer = null
         val view = currentView
@@ -176,10 +234,14 @@ object BlockOverlayManager {
         currentView = null
         currentWindowManager = null
         currentPkg = null
+        currentIsAccessibilityOverlay = false
         if (view != null && wm != null) {
             try {
                 wm.removeView(view)
-                Log.d("PMShield", "Overlay dismissed for $dismissedPkg")
+                Log.d("PMShield", "Overlay dismissed for $dismissedPkg (${reason ?: "replace"})")
+                if (context != null && reason != null && !dismissedPkg.isNullOrEmpty()) {
+                    Prefs.setLastBlockDebug(context, "Closed $dismissedPkg ($reason)")
+                }
             } catch (_: Exception) {
             }
         }
@@ -187,11 +249,10 @@ object BlockOverlayManager {
 
     private fun navigateHome(context: Context) {
         markExitedApp(currentPkg)
-        dismissInternal()
-        if (context is AccessibilityService) {
-            if (context.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) {
-                return
-            }
+        dismissInternal(context, "user tapped Home")
+        val a11y = (context as? AccessibilityService) ?: a11yServiceRef?.get()
+        if (a11y != null && a11y.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)) {
+            return
         }
         val homeIntent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
@@ -216,7 +277,7 @@ object BlockOverlayManager {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#FA0E0E0E"))
+            setBackgroundColor(Color.parseColor("#FF0E0E0E"))
             setPadding(64, 96, 64, 96)
             isClickable = true
             isFocusable = true

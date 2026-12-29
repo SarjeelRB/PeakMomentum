@@ -14,6 +14,7 @@ class ShieldAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        BlockOverlayManager.attachAccessibilityService(this)
         refreshHomeLaunchers()
         Prefs.setLastBlockDebug(this, "Accessibility connected")
         Log.d("PMShield", "Accessibility service connected")
@@ -32,7 +33,7 @@ class ShieldAccessibilityService : AccessibilityService() {
                 BlockOverlayManager.isOwnAppInForeground
             ) {
                 BlockOverlayManager.markExitedApp(BlockOverlayManager.currentPackage())
-                BlockOverlayManager.dismiss()
+                BlockOverlayManager.dismiss(this, "opened PeakMomentum")
             }
             return
         }
@@ -41,16 +42,17 @@ class ShieldAccessibilityService : AccessibilityService() {
 
         if (isHomeLauncher(pkg)) {
             if (BlockOverlayManager.isShowing() &&
-                BlockOverlayManager.elapsedSinceShownMs() > 500L
+                event.isFullScreen &&
+                BlockOverlayManager.elapsedSinceShownMs() > 1000L
             ) {
                 BlockOverlayManager.markExitedApp(BlockOverlayManager.currentPackage())
-                BlockOverlayManager.dismiss()
+                BlockOverlayManager.dismiss(this, "went home")
             }
             return
         }
 
         if (!Prefs.isShieldActive(this)) {
-            BlockOverlayManager.dismiss()
+            BlockOverlayManager.dismiss(this, "shield turned off")
             Log.d("PMShield", "Skip $pkg: shield_active is false")
             return
         }
@@ -58,34 +60,37 @@ class ShieldAccessibilityService : AccessibilityService() {
             Prefs.isTimedBlocked(this, pkg)
         if (!isStrictLocked && Prefs.isTempAllowed(this, pkg)) {
             if (BlockOverlayManager.isShowingFor(pkg)) {
-                BlockOverlayManager.dismiss()
+                BlockOverlayManager.dismiss(this, "temp allowed")
             }
             Log.d("PMShield", "Skip $pkg: temp allowed")
             return
         }
 
         if (!isPackageBlocked(pkg)) {
-            // Only dismiss if the user genuinely switched to another full-screen allowed app
+            // Only dismiss if the user genuinely switched to another real,
+            // user-launchable full-screen app — NEVER dismiss on GMS dialogs,
+            // floating sidebars, ad overlays, or system helpers.
             if (BlockOverlayManager.isShowing() &&
                 !BlockOverlayManager.isShowingFor(pkg) &&
                 event.isFullScreen &&
-                BlockOverlayManager.elapsedSinceShownMs() > 500L
+                BlockOverlayManager.elapsedSinceShownMs() > 1000L &&
+                BlockOverlayManager.isLaunchableApp(this, pkg)
             ) {
                 BlockOverlayManager.markExitedApp(BlockOverlayManager.currentPackage())
-                BlockOverlayManager.dismiss()
+                BlockOverlayManager.dismiss(this, "switched to $pkg")
             }
             return
         }
 
-        // Ignore closing animation events right after user left this blocked app
-        if (BlockOverlayManager.isInExitBounce(pkg, 700L)) {
+        // Ignore closing animation events right after user explicitly left this app.
+        if (BlockOverlayManager.isInExitBounce(pkg, 450L)) {
             Log.d("PMShield", "Skip $pkg: within exit bounce window")
             return
         }
 
         if (BlockOverlayManager.isShowingFor(pkg)) return
 
-        if (Prefs.tryAcquireBlockSlot(this, 1500L)) {
+        if (Prefs.tryAcquireBlockSlot(this, 800L)) {
             Prefs.incrementBlockedAttempts(this)
             Log.d("PMShield", "Blocking $pkg via AccessibilityService")
 
@@ -176,7 +181,8 @@ class ShieldAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
-        BlockOverlayManager.dismiss()
+        BlockOverlayManager.detachAccessibilityService(this)
+        BlockOverlayManager.dismiss(this, "a11y destroyed", onlyIfAccessibility = true)
         super.onDestroy()
     }
 }

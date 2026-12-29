@@ -523,6 +523,10 @@ class ShieldService extends ChangeNotifier {
         return prev.copyWith(
           name: info.name,
           iconBase64: info.iconBase64,
+          delaySeconds: 0,
+          isHardLocked: isWholeDay,
+          blockMode: blockMode,
+          blockedUntilMs: isWholeDay ? 0 : nowMs + ShieldApp.thirtyMinutesMs,
         );
       }
       return ShieldApp(

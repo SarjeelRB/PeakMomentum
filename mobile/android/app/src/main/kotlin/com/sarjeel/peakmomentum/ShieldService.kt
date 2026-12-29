@@ -134,24 +134,23 @@ class ShieldService : Service() {
         if (fgPkg == packageName) {
             if (BlockOverlayManager.isOwnAppInForeground) {
                 BlockOverlayManager.markExitedApp(BlockOverlayManager.currentPackage())
-                BlockOverlayManager.dismiss()
+                BlockOverlayManager.dismiss(this, "opened PeakMomentum")
             }
             lastForegroundPkg = null
             return
         }
         if (isHomeLauncherPackage(fgPkg)) {
-            if (BlockOverlayManager.isShowing() && BlockOverlayManager.elapsedSinceShownMs() > 600L) {
+            if (BlockOverlayManager.isShowing() && BlockOverlayManager.elapsedSinceShownMs() > 1000L) {
                 BlockOverlayManager.markExitedApp(BlockOverlayManager.currentPackage())
-                BlockOverlayManager.dismiss()
+                BlockOverlayManager.dismiss(this, "went home (service)")
             }
             lastForegroundPkg = null
             return
         }
 
-        // Critical fix: ignore stale ACTIVITY_RESUMED / lastTimeUsed entries recorded
-        // before the user already exited this blocked app via Go Home, Back, or switching away.
-        val exitedAt = BlockOverlayManager.lastExitedAtMs(fgPkg)
-        if (exitedAt > 0L && fg.resumedAtMs <= exitedAt) {
+        // Ignore stale ACTIVITY_RESUMED entries only briefly right after an explicit exit,
+        // so ghost overlays never appear while blocking can never be permanently silenced.
+        if (BlockOverlayManager.shouldIgnoreStaleResume(fgPkg, fg.resumedAtMs)) {
             lastForegroundPkg = null
             return
         }
@@ -167,7 +166,7 @@ class ShieldService : Service() {
         val isStrictLocked = blockedSet.contains(fgPkg) || Prefs.isTimedBlocked(this, fgPkg)
         if (!isStrictLocked && Prefs.isTempAllowed(this, fgPkg)) {
             if (BlockOverlayManager.isShowingFor(fgPkg)) {
-                BlockOverlayManager.dismiss()
+                BlockOverlayManager.dismiss(this, "temp allowed")
             }
             return
         }
@@ -197,17 +196,18 @@ class ShieldService : Service() {
         if (!isBlocked) {
             if (BlockOverlayManager.isShowing() &&
                 !BlockOverlayManager.isShowingFor(fgPkg) &&
-                BlockOverlayManager.elapsedSinceShownMs() > 600L
+                BlockOverlayManager.elapsedSinceShownMs() > 1000L &&
+                BlockOverlayManager.isLaunchableApp(this, fgPkg)
             ) {
                 BlockOverlayManager.markExitedApp(BlockOverlayManager.currentPackage())
-                BlockOverlayManager.dismiss()
+                BlockOverlayManager.dismiss(this, "switched to $fgPkg (service)")
             }
             return
         }
 
         if (BlockOverlayManager.isShowingFor(fgPkg)) return
 
-        if (Prefs.tryAcquireBlockSlot(this, 1500L)) {
+        if (Prefs.tryAcquireBlockSlot(this, 800L)) {
             lastBlockedTime = now
             Prefs.incrementBlockedAttempts(this)
             triggerBlock(fgPkg)
