@@ -11,7 +11,6 @@ import '../widgets/app_states.dart';
 import '../widgets/brand_header.dart';
 import '../widgets/nav_visibility.dart';
 import '../widgets/quote_footer.dart';
-import '../widgets/rivals_sheets.dart';
 import 'settings_screen.dart';
 
 class BadgeItem {
@@ -196,18 +195,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       _legends = legends;
       _isLoading = false;
     });
-  }
-
-  Future<void> _handleAddFriendFlow() async {
-    final rivals = RivalsService.instance;
-    if (!rivals.hasOptedIn) {
-      final optedIn = await showRivalsOptInScreen(context);
-      if (!optedIn || !mounted) return;
-    }
-    final added = await showAddFriendSheet(context);
-    if (added && mounted) {
-      await _loadStats();
-    }
   }
 
   String _tierLabel(int score) {
@@ -603,10 +590,11 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
             title: const BrandHeaderTitle(),
             actions: [
               BrandPmAvatarButton(
-                onTap: () {
-                  Navigator.of(context).push(
+                onTap: () async {
+                  await Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const SettingsScreen()),
                   );
+                  if (mounted) await _loadStats();
                 },
               ),
             ],
@@ -1612,17 +1600,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
           const SizedBox(height: 12),
           if (matchup == null) ...[
             Text(
-              'Add friends to see your closest weekly rival and race up the leaderboard.',
+              'Challenge someone in Settings → Challenge & Compete to see your closest weekly rival here.',
               style: theme.caption,
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _handleAddFriendFlow,
-                icon: const Icon(Icons.person_add_outlined, size: 18),
-                label: const Text('Add a friend to compete'),
-              ),
             ),
           ] else ...[
             Material(
@@ -1740,20 +1719,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   baseColor: theme.text,
                 ),
               ),
-              IconButton(
-                onPressed: _handleAddFriendFlow,
-                tooltip: 'Add friend',
-                icon: Icon(Icons.person_add_outlined,
-                    color: theme.accent, size: 20),
-                style: IconButton.styleFrom(
-                  backgroundColor: theme.surfaceHigh,
-                  padding: const EdgeInsets.all(8),
-                  minimumSize: const Size(36, 36),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -1793,7 +1758,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
           const SizedBox(height: 12),
           if (arena.friends.isEmpty) ...[
             Text(
-              'Tap yourself anytime to see your Arena breakdown, or add friends to compete weekly.',
+              'Tap yourself to view your breakdown, or challenge someone in Settings → Challenge & Compete.',
               style: theme.caption,
             ),
             const SizedBox(height: 10),
@@ -1906,26 +1871,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                               fontSize: 13.5,
                             ),
                           ),
-                          if (!item.isMe) ...[
-                            const SizedBox(width: 4),
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () async {
-                                await RivalsService.instance
-                                    .removeFriend(item.uid);
-                                await _loadStats();
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.all(4),
-                                child: Icon(Icons.close,
-                                    size: 16, color: theme.textSecondary),
-                              ),
-                            ),
-                          ] else ...[
-                            const SizedBox(width: 2),
-                            Icon(Icons.chevron_right_rounded,
-                                size: 17, color: theme.textSecondary),
-                          ],
+                          const SizedBox(width: 2),
+                          Icon(Icons.chevron_right_rounded,
+                              size: 17, color: theme.textSecondary),
                         ],
                       ),
                     ),
@@ -1934,17 +1882,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               );
             }).toList(),
           ),
-          if (arena.friends.isEmpty) ...[
-            const SizedBox(height: 4),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _handleAddFriendFlow,
-                icon: const Icon(Icons.person_add_outlined, size: 18),
-                label: const Text('Add a friend to compete'),
-              ),
-            ),
-          ],
         ],
       ),
     );

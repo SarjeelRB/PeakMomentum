@@ -1113,14 +1113,14 @@ class _SettingsScreenState extends State<SettingsScreen>
 
                 const SizedBox(height: 16),
 
-                // ── TRACKING ──
+                // ── CHALLENGE & COMPETE ──
                 AnimatedBuilder(
                   animation: RivalsService.instance,
                   builder: (context, _) {
                     final rivals = RivalsService.instance;
                     final friends = rivals.friends;
                     return _buildSectionCard(
-                      title: 'PEER TRACKING',
+                      title: 'CHALLENGE & COMPETE',
                       theme: theme,
                       children: [
                         Container(
@@ -1221,6 +1221,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                           ),
                         ),
                         const SizedBox(height: 12),
+                        Text(
+                          'Add someone to compete with weekly in Your Rival and Momentum Arena.',
+                          style: TextStyle(color: theme.textSub, fontSize: 12),
+                        ),
+                        const SizedBox(height: 8),
                         Row(
                           children: [
                             Expanded(
@@ -1236,7 +1241,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   }
                                 },
                                 decoration: InputDecoration(
-                                  hintText: 'Add friend by username',
+                                  hintText: 'Challenge by username',
                                   hintStyle: TextStyle(
                                       color: theme.textSub.withOpacity(0.5),
                                       fontSize: 13),
@@ -1260,11 +1265,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(10)),
                                 padding: const EdgeInsets.symmetric(
-                                    horizontal: 16, vertical: 10),
+                                    horizontal: 14, vertical: 10),
                               ),
                               onPressed: _addingFriend
                                   ? null
                                   : () async {
+                                      final target =
+                                          RivalsService.normalizeUsername(
+                                              _trackingUserCtrl.text);
                                       setState(() {
                                         _addingFriend = true;
                                         _friendError = null;
@@ -1276,6 +1284,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                                         if (mounted) {
                                           setState(
                                               () => _addingFriend = false);
+                                        }
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                  'Challenging @$target in Momentum Arena!'),
+                                            ),
+                                          );
                                         }
                                       } on RivalsException catch (e) {
                                         if (mounted) {
@@ -1289,15 +1306,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                                           setState(() {
                                             _addingFriend = false;
                                             _friendError =
-                                                'Could not add friend.';
+                                                'Could not add challenger.';
                                           });
                                         }
                                       }
                                     },
                               child: Text(
-                                _addingFriend ? '...' : 'ADD',
+                                _addingFriend ? '...' : 'CHALLENGE',
                                 style: GoogleFonts.manrope(
-                                    fontWeight: FontWeight.w900, fontSize: 12),
+                                    fontWeight: FontWeight.w900, fontSize: 11.5),
                               ),
                             ),
                           ],
@@ -1312,7 +1329,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                         const SizedBox(height: 12),
                         if (friends.isEmpty)
                           Text(
-                            'No friends added yet.',
+                            'No challengers added yet.',
                             style: TextStyle(color: theme.textSub, fontSize: 12),
                           )
                         else
