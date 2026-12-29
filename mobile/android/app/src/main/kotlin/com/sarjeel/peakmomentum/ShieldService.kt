@@ -178,7 +178,7 @@ class ShieldService : Service() {
         var opens = usageMap?.get("openCount") ?: 0
 
         val hitPrefsLimit = limit != null &&
-            (usageMins >= limit.dailyMinutes || opens >= limit.maxOpens)
+            (usageMins >= limit.dailyMinutes || opens > limit.maxOpens)
         if (limit != null && !hitPrefsLimit && (now - lastSystemUsageCheckMs > 5000L || fgPkg != lastCheckedSysPkg)) {
             lastSystemUsageCheckMs = now
             lastCheckedSysPkg = fgPkg
@@ -190,7 +190,7 @@ class ShieldService : Service() {
         val isBlocked = blockedSet.contains(fgPkg) ||
             studyParent != null ||
             Prefs.isFocusGuardActiveForPackage(this, fgPkg) ||
-            (limit != null && (usageMins >= limit.dailyMinutes || opens >= limit.maxOpens))
+            (limit != null && (usageMins >= limit.dailyMinutes || opens > limit.maxOpens))
 
         if (!isBlocked) {
             if (BlockOverlayManager.isShowing() &&

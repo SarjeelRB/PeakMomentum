@@ -128,7 +128,7 @@ class ShieldAccessibilityService : AccessibilityService() {
 
         val prefsMins = usage?.get("usageMinutes") ?: 0
         val prefsOpens = usage?.get("openCount") ?: 0
-        if (prefsMins >= limit.dailyMinutes || prefsOpens >= limit.maxOpens) {
+        if (prefsMins >= limit.dailyMinutes || prefsOpens > limit.maxOpens) {
             return true
         }
 
@@ -137,7 +137,7 @@ class ShieldAccessibilityService : AccessibilityService() {
         val sys = UsageHelper.getTodayAppUsage(this, pkg)
         val effectiveMins = maxOf(prefsMins, sys.minutes)
         val effectiveOpens = maxOf(prefsOpens, sys.opens)
-        return effectiveMins >= limit.dailyMinutes || effectiveOpens >= limit.maxOpens
+        return effectiveMins >= limit.dailyMinutes || effectiveOpens > limit.maxOpens
     }
 
     private fun refreshHomeLaunchers() {

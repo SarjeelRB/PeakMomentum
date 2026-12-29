@@ -101,12 +101,13 @@ class BlockActivity : Activity() {
             setPadding(0, 24, 0, 12)
         }
 
+        val focusGuardOn = Prefs.isFocusGuardActiveForPackage(this, pkg)
         val subtitle = TextView(this).apply {
             text = "$appName is currently restricted to protect your focus."
             setTextColor(Color.parseColor("#B0B0B0"))
             textSize = 15f
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, if (parentSource != null || isHardLocked) 12 else 40)
+            setPadding(0, 0, 0, if (parentSource != null || isHardLocked || focusGuardOn) 12 else 40)
         }
 
         val restrictionLine = when {
@@ -120,6 +121,14 @@ class BlockActivity : Activity() {
             }
             isHardLocked -> TextView(this).apply {
                 text = "Hard locked · cannot be unlocked here"
+                setTextColor(Color.parseColor("#F87171"))
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, 36)
+            }
+            focusGuardOn -> TextView(this).apply {
+                text = "Blocked during your Focus Guard window"
                 setTextColor(Color.parseColor("#F87171"))
                 textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD

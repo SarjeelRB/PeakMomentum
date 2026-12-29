@@ -29,7 +29,7 @@ class ShieldApp {
     this.isProtected = true,
   });
 
-  bool get isOverLimit => usageMinutes >= dailyLimitMinutes || openCount >= maxOpens;
+  bool get isOverLimit => usageMinutes >= dailyLimitMinutes || openCount > maxOpens;
 
   double get usagePercent {
     if (dailyLimitMinutes <= 0) return 0.0;

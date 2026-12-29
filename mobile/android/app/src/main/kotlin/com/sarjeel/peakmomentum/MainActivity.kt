@@ -191,6 +191,7 @@ class MainActivity : FlutterActivity() {
                                 "hardBlockedCount" to Prefs.getBlockedApps(this).size,
                                 "limitsCount" to Prefs.getLimitsCount(this),
                                 "nativeBlockedAttempts" to Prefs.getBlockedAttempts(this),
+                                "nativeBlockedDate" to Prefs.getUsageDate(this),
                                 "lastBlockDebug" to Prefs.getLastBlockDebug(this),
                             )
                         )

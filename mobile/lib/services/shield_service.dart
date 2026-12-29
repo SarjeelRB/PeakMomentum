@@ -46,6 +46,35 @@ class ShieldService extends ChangeNotifier {
   bool _isShieldActive = false;
   int _blockedAttempts = 0;
   int _minutesSaved = 0;
+  bool _syncingNativeBlocks = false;
+
+  static const String _nativeSyncDateKey = 'pm_shield_native_sync_date';
+  static const String _nativeSyncCountKey = 'pm_shield_native_sync_count';
+
+  /// Computes the incremental number of newly recorded native blocks to add
+  /// to Flutter's cumulative counter without double-counting across restarts,
+  /// repeated refreshes, or midnight resets.
+  @visibleForTesting
+  static ({int delta, int nextBaseline}) computeNativeBlockDelta({
+    required String? lastSyncedDate,
+    required int lastSyncedCount,
+    required String nativeDate,
+    required int nativeCount,
+  }) {
+    if (nativeCount < 0) {
+      return (delta: 0, nextBaseline: lastSyncedCount);
+    }
+    if (lastSyncedDate == nativeDate) {
+      if (nativeCount > lastSyncedCount) {
+        return (delta: nativeCount - lastSyncedCount, nextBaseline: nativeCount);
+      }
+      // If equal, nothing new. If native reset unexpectedly, re-baseline without
+      // subtracting or double-counting.
+      return (delta: 0, nextBaseline: nativeCount);
+    }
+    // New day (or first sync ever): every block recorded for nativeDate is new.
+    return (delta: nativeCount, nextBaseline: nativeCount);
+  }
 
   Uint8List? decodeIcon(String iconBase64, {String? packageKey}) {
     if (iconBase64.isEmpty) return null;
@@ -363,6 +392,49 @@ class ShieldService extends ChangeNotifier {
     }
   }
 
+  Future<void> syncNativeBlockedAttempts() async {
+    if (!isSupported || _syncingNativeBlocks) return;
+    _syncingNativeBlocks = true;
+    try {
+      final diag = await getShieldDiagnostics();
+      final nativeCountRaw = diag['nativeBlockedAttempts'];
+      if (nativeCountRaw is! num) return;
+      final nativeCount = nativeCountRaw.toInt();
+
+      final now = DateTime.now();
+      final fallbackDate =
+          '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final rawDate = diag['nativeBlockedDate']?.toString() ?? '';
+      final nativeDate = rawDate.isNotEmpty ? rawDate : fallbackDate;
+
+      final prefs = await SharedPreferences.getInstance();
+      final lastDate = prefs.getString(_nativeSyncDateKey);
+      final lastCount = prefs.getInt(_nativeSyncCountKey) ?? 0;
+
+      final result = computeNativeBlockDelta(
+        lastSyncedDate: lastDate,
+        lastSyncedCount: lastCount,
+        nativeDate: nativeDate,
+        nativeCount: nativeCount,
+      );
+
+      await prefs.setString(_nativeSyncDateKey, nativeDate);
+      await prefs.setInt(_nativeSyncCountKey, result.nextBaseline);
+
+      if (result.delta > 0) {
+        _blockedAttempts += result.delta;
+        _minutesSaved += result.delta * 5;
+        await prefs.setInt('pm_shield_blocked', _blockedAttempts);
+        await prefs.setInt('pm_shield_saved', _minutesSaved);
+        notifyListeners();
+      }
+    } catch (_) {
+      // Keep previous counters untouched if platform call fails.
+    } finally {
+      _syncingNativeBlocks = false;
+    }
+  }
+
   Future<void> refreshUsageToday() async {
     if (!isSupported) return;
     final usage = await getUsageToday();
@@ -381,6 +453,7 @@ class ShieldService extends ChangeNotifier {
       await _save();
       notifyListeners();
     }
+    await syncNativeBlockedAttempts();
   }
 
   Future<void> syncNativeConfig() async {

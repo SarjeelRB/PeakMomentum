@@ -216,6 +216,11 @@ object Prefs {
         }
     }
 
+    fun getUsageDate(context: Context): String {
+        ensureToday(context)
+        return prefs(context).getString(KEY_USAGE_DATE, todayString()) ?: todayString()
+    }
+
     fun getBlockedAttempts(context: Context): Int {
         ensureToday(context)
         return prefs(context).getInt(KEY_BLOCKED_ATTEMPTS, 0)
@@ -343,6 +348,7 @@ object Prefs {
         if (getBlockedApps(context).contains(pkg)) return false
         if (getParentSource(context, pkg) != null) return false
         if (getActiveStudyParentForPackage(context, pkg) != null) return false
+        if (isFocusGuardActiveForPackage(context, pkg)) return false
         return true
     }
 

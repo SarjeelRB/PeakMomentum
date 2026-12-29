@@ -159,7 +159,7 @@ class _LandingScreenState extends State<LandingScreen> {
     _FaqItem(
       question: 'What is a Momentum Score?',
       answer:
-          'It is a live 0–100 score combining your daily habit completion, current streak, 7-day consistency, focus minutes, and freeze token health.',
+          'It is a live 0–100 score combining your daily habit completion (40%), current streak (30%), 7-day consistency (20%), and weekly focus minutes (10%).',
     ),
     _FaqItem(
       question: 'How does Family Link work?',

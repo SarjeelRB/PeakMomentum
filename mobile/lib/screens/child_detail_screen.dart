@@ -911,7 +911,7 @@ class _UsageTab extends StatelessWidget {
                     : 1.0;
                 if (lim.blocked ||
                     app.minutes >= lim.dailyMinutes ||
-                    app.opens >= lim.maxOpens) {
+                    app.opens > lim.maxOpens) {
                   barColor = AppStatsColors.rose;
                 } else if (ratio >= 0.8 ||
                     (lim.maxOpens > 0 && app.opens / lim.maxOpens >= 0.8)) {
