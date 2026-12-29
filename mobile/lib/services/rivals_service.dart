@@ -227,18 +227,22 @@ class RivalsService extends ChangeNotifier {
 
   /// Multi-year 10-level Forge ladder:
   /// L1 Fast Start (0d), L2 Momentum (7d), L3 Locked In (21d), L4 Elite (45d),
-  /// L5 Master (90d), L6 Grandmaster (180d), L7 Legend (365d · unlocks Global Legends),
-  /// L8 Titan (730d / 2y), L9 Mythic (1095d / 3y), L10 Immortal (1825d / 5y).
-  static int levelForStreak(int streak) {
+  /// L5 Master (90d), L6 Grandmaster (180d).
+  /// Strict ZERO-MISS lock (every habit added must be completed, 0 missed):
+  /// L7 Legend (365 zero-miss days · unlocks Global Legends),
+  /// L8 Titan (730 zero-miss days / 2y),
+  /// L9 Mythic (1095 zero-miss days / 3y),
+  /// L10 Immortal (1825 zero-miss days / 5y).
+  static int levelForStreak(int streak, {int perfectStreak = 0}) {
     if (streak < 7) return 1;
     if (streak < 21) return 2;
     if (streak < 45) return 3;
     if (streak < 90) return 4;
     if (streak < 180) return 5;
-    if (streak < 365) return 6;
-    if (streak < 730) return 7;
-    if (streak < 1095) return 8;
-    if (streak < 1825) return 9;
+    if (streak < 365 || perfectStreak < 365) return 6;
+    if (streak < 730 || perfectStreak < 730) return 7;
+    if (streak < 1095 || perfectStreak < 1095) return 8;
+    if (streak < 1825 || perfectStreak < 1825) return 9;
     return 10;
   }
 
@@ -259,6 +263,7 @@ class RivalsService extends ChangeNotifier {
     int totalHabitsDone,
     int forgedBadgesCount,
     int bestStreak,
+    int perfectStreak,
   })> computeWeeklyStats() async {
     final now = DateTime.now();
     final weekId = currentWeekId(now);
@@ -268,6 +273,7 @@ class RivalsService extends ChangeNotifier {
 
     final habits = await HabitStorageService.loadHabits();
     final streak = await HabitStorageService.loadStreak();
+    final perfectStreak = await HabitStorageService.loadPerfectStreak();
     final loadedBestStreak = await HabitStorageService.loadBestStreak();
     final history = await HabitStorageService.loadHistory();
     final focusMinsSinceMonday = await FocusStorage.loadMinutesSinceMonday();
@@ -302,7 +308,7 @@ class RivalsService extends ChangeNotifier {
     final focusPoints = focusMinsSinceMonday ~/ 5;
     final streakBonus = (streak * 5).clamp(0, 100);
     final totalPoints = (habitPoints + focusPoints + streakBonus).clamp(0, 1000000);
-    final level = levelForStreak(streak);
+    final level = levelForStreak(streak, perfectStreak: perfectStreak);
     final tier = ArenaTierConfig.forPoints(totalPoints).name;
     final forgedBadgesCount = countForgedBadges(
       todayDone: todayDone,
@@ -311,6 +317,7 @@ class RivalsService extends ChangeNotifier {
       focusTotalMins: focusTotalMins,
       totalHabitsDone: totalHabitsDone,
       perfectDays: perfectDays,
+      perfectStreak: perfectStreak,
       blockedAttempts: blockedAttempts,
     ).clamp(0, 100);
     final bestStreak =
@@ -325,6 +332,7 @@ class RivalsService extends ChangeNotifier {
       totalHabitsDone: totalHabitsDone.clamp(0, 1000000),
       forgedBadgesCount: forgedBadgesCount,
       bestStreak: bestStreak,
+      perfectStreak: perfectStreak,
     );
   }
 

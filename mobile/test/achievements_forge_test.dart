@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:peakmomentum/config/badges_config.dart';
 import 'package:peakmomentum/config/countries.dart';
+import 'package:peakmomentum/services/habit_storage_service.dart';
 import 'package:peakmomentum/services/rivals_service.dart';
 
 void main() {
@@ -15,7 +16,7 @@ void main() {
       expect(BadgeRarity.obsidian.iconEnd, const Color(0xFF7C3AED));
     });
 
-    test('countForgedBadges matches real unlock thresholds', () {
+    test('countForgedBadges matches real unlock thresholds including Flawless Year', () {
       expect(
         countForgedBadges(
           todayDone: 0,
@@ -43,18 +44,62 @@ void main() {
         3,
       );
 
-      // All 10 badges unlocked
+      // Without 365 zero-miss days, Flawless Year stays locked
       expect(
         countForgedBadges(
           todayDone: 5,
-          streak: 45,
+          streak: 365,
           focusWeekMins: 600,
           focusTotalMins: 3000,
           totalHabitsDone: 100,
           perfectDays: 7,
+          perfectStreak: 120,
+          blockedAttempts: 30,
+        ),
+        badgesConfig.length - 1,
+      );
+
+      // All badges unlocked with 365 zero-miss days
+      expect(
+        countForgedBadges(
+          todayDone: 5,
+          streak: 365,
+          focusWeekMins: 600,
+          focusTotalMins: 3000,
+          totalHabitsDone: 100,
+          perfectDays: 7,
+          perfectStreak: 365,
           blockedAttempts: 30,
         ),
         badgesConfig.length,
+      );
+    });
+
+    test('calculatePerfectStreak breaks as soon as 1 habit is missed', () {
+      final now = DateTime(2026, 12, 29);
+      final history = {
+        '2026-12-28': {'done': 5, 'total': 5, 'pct': 100},
+        '2026-12-27': {'done': 5, 'total': 5, 'pct': 100},
+        '2026-12-26': {'done': 4, 'total': 5, 'pct': 80}, // missed 1 habit!
+        '2026-12-25': {'done': 5, 'total': 5, 'pct': 100},
+      };
+      expect(
+        HabitStorageService.calculatePerfectStreak(
+          todayHasHabits: true,
+          todayAllDone: true,
+          history: history,
+          now: now,
+        ),
+        3,
+      );
+      expect(
+        HabitStorageService.calculatePerfectStreak(
+          todayHasHabits: true,
+          todayAllDone: false,
+          history: history,
+          now: now,
+        ),
+        2,
       );
     });
   });

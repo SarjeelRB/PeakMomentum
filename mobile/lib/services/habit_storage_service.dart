@@ -136,7 +136,7 @@ class HabitStorageService {
         } else {
           cursor = cursor.subtract(const Duration(days: 1));
         }
-        for (int i = 0; i < 365; i++) {
+        for (int i = 0; i < 3650; i++) {
           final key = cursor.toIso8601String().substring(0, 10);
           final entry = history[key];
           if (entry == null) break;
@@ -164,6 +164,55 @@ class HabitStorageService {
       return streak;
     } catch (_) {
       return await loadStreak();
+    }
+  }
+
+  /// Pure helper computing consecutive ZERO-MISS (100% perfect) days backwards
+  /// from [today]: every single habit added on that day must be completed
+  /// (`total > 0 && done >= total`). Missing even 1 habit or 1 day breaks the chain.
+  static int calculatePerfectStreak({
+    required bool todayHasHabits,
+    required bool todayAllDone,
+    required Map<String, Map<String, dynamic>> history,
+    DateTime? now,
+  }) {
+    final ref = now ?? DateTime.now();
+    var cursor = DateTime(ref.year, ref.month, ref.day);
+    int perfectStreak = 0;
+
+    if (todayHasHabits && todayAllDone) {
+      perfectStreak = 1;
+    }
+    cursor = cursor.subtract(const Duration(days: 1));
+
+    for (int i = 0; i < 3650; i++) {
+      final key = cursor.toIso8601String().substring(0, 10);
+      final entry = history[key];
+      if (entry == null) break;
+      final done = (entry['done'] as num?)?.toInt() ?? 0;
+      final total = (entry['total'] as num?)?.toInt() ?? 0;
+      if (total > 0 && done >= total) {
+        perfectStreak++;
+        cursor = cursor.subtract(const Duration(days: 1));
+      } else {
+        break;
+      }
+    }
+    return perfectStreak;
+  }
+
+  /// Loads current consecutive ZERO-MISS (100% all-habits-done) streak days.
+  static Future<int> loadPerfectStreak() async {
+    try {
+      final habits = await loadHabits();
+      final history = await loadHistory();
+      return calculatePerfectStreak(
+        todayHasHabits: habits.isNotEmpty,
+        todayAllDone: habits.isNotEmpty && habits.every((h) => h.done),
+        history: history,
+      );
+    } catch (_) {
+      return 0;
     }
   }
 

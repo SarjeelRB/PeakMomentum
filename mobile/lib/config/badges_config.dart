@@ -66,6 +66,7 @@ enum BadgeMetric {
   focusTotalMinutes,
   totalHabitsDone,
   perfectDays,
+  perfectStreakDays,
   blockedOpens,
 }
 
@@ -204,6 +205,18 @@ const List<BadgeDefinition> badgesConfig = [
     unit: 'blocks',
     icon: Icons.shield_rounded,
   ),
+  BadgeDefinition(
+    id: 'flawless_year',
+    name: 'Flawless Year',
+    desc: '365 zero-miss days',
+    howToEarn:
+        'Complete EVERY habit you added every single day for 365 consecutive days. Miss even one habit and the count resets to 0.',
+    rarity: BadgeRarity.obsidian,
+    metric: BadgeMetric.perfectStreakDays,
+    target: 365,
+    unit: 'days',
+    icon: Icons.workspace_premium_outlined,
+  ),
 ];
 
 int badgeMetricValue(
@@ -214,6 +227,7 @@ int badgeMetricValue(
   required int focusTotalMins,
   required int totalHabitsDone,
   required int perfectDays,
+  int perfectStreak = 0,
   required int blockedAttempts,
 }) {
   switch (metric) {
@@ -229,6 +243,8 @@ int badgeMetricValue(
       return totalHabitsDone;
     case BadgeMetric.perfectDays:
       return perfectDays;
+    case BadgeMetric.perfectStreakDays:
+      return perfectStreak;
     case BadgeMetric.blockedOpens:
       return blockedAttempts;
   }
@@ -241,6 +257,7 @@ int countForgedBadges({
   required int focusTotalMins,
   required int totalHabitsDone,
   required int perfectDays,
+  int perfectStreak = 0,
   required int blockedAttempts,
 }) {
   int count = 0;
@@ -253,6 +270,7 @@ int countForgedBadges({
       focusTotalMins: focusTotalMins,
       totalHabitsDone: totalHabitsDone,
       perfectDays: perfectDays,
+      perfectStreak: perfectStreak,
       blockedAttempts: blockedAttempts,
     );
     if (val >= def.target) count++;

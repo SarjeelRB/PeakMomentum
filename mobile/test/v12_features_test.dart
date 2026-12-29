@@ -107,7 +107,7 @@ void main() {
   });
 
   group('Forge levels and motivation', () {
-    test('forgeLevelForStreak matches RivalsService.levelForStreak multi-year ladder', () {
+    test('forgeLevelForStreak matches RivalsService.levelForStreak with zero-miss lock', () {
       expect(forgeLevelForStreak(0).current.name, 'Fast Start');
       expect(forgeLevelForStreak(6).current.level, 1);
       expect(forgeLevelForStreak(7).current.name, 'Momentum');
@@ -115,19 +115,32 @@ void main() {
       expect(forgeLevelForStreak(45).current.name, 'Elite');
       expect(forgeLevelForStreak(90).current.name, 'Master');
       expect(forgeLevelForStreak(180).current.name, 'Grandmaster');
-      expect(forgeLevelForStreak(365).current.name, 'Legend');
-      expect(forgeLevelForStreak(365).current.level, RivalsService.globalLegendsMinLevel);
-      expect(forgeLevelForStreak(730).current.name, 'Titan');
-      expect(forgeLevelForStreak(1095).current.name, 'Mythic');
-      expect(forgeLevelForStreak(1825).current.name, 'Immortal');
-      expect(forgeLevelForStreak(1825).next, isNull);
+
+      // High regular streak WITHOUT 365 zero-miss days stays locked at L6!
+      expect(forgeLevelForStreak(400, perfectStreak: 100).current.level, 6);
+      expect(RivalsService.levelForStreak(400, perfectStreak: 100), 6);
+      expect(forgeLevelForStreak(400, perfectStreak: 364).current.level, 6);
+
+      // Zero-miss days unlock L7-L10!
+      expect(forgeLevelForStreak(365, perfectStreak: 365).current.name, 'Legend');
+      expect(
+        forgeLevelForStreak(365, perfectStreak: 365).current.level,
+        RivalsService.globalLegendsMinLevel,
+      );
+      expect(forgeLevelForStreak(730, perfectStreak: 730).current.name, 'Titan');
+      expect(forgeLevelForStreak(1095, perfectStreak: 1095).current.name, 'Mythic');
+      expect(forgeLevelForStreak(1825, perfectStreak: 1825).current.name, 'Immortal');
+      expect(forgeLevelForStreak(1825, perfectStreak: 1825).next, isNull);
 
       for (final s in [0, 6, 7, 21, 44, 45, 90, 179, 180, 364, 365, 730, 1095, 1825, 2500]) {
-        expect(RivalsService.levelForStreak(s), forgeLevelForStreak(s).current.level);
+        expect(
+          RivalsService.levelForStreak(s, perfectStreak: s),
+          forgeLevelForStreak(s, perfectStreak: s).current.level,
+        );
       }
     });
 
-    test('nextLevelMotivation computes exact streak days remaining', () {
+    test('nextLevelMotivation computes exact streak and zero-miss days remaining', () {
       expect(
         nextLevelMotivation(0),
         '7 more streak days to reach Momentum. Keep pushing.',
@@ -141,11 +154,15 @@ void main() {
         '11 more streak days to reach Locked In. Keep pushing.',
       );
       expect(
-        nextLevelMotivation(364),
-        '1 more streak day to reach Legend. Keep pushing.',
+        nextLevelMotivation(364, perfectStreak: 364),
+        '1 more zero-miss day (all habits done, 0 missed) to reach Legend.',
       );
       expect(
-        nextLevelMotivation(1825),
+        nextLevelMotivation(400, perfectStreak: 100),
+        '265 more zero-miss days (all habits done, 0 missed) to reach Legend.',
+      );
+      expect(
+        nextLevelMotivation(1825, perfectStreak: 1825),
         'Immortal status achieved. You are at the very top.',
       );
     });

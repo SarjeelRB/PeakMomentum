@@ -66,11 +66,13 @@ class ForgeLevel {
   final int level;
   final String name;
   final int streak;
+  final bool requiresZeroMiss;
 
   const ForgeLevel({
     required this.level,
     required this.name,
     required this.streak,
+    this.requiresZeroMiss = false,
   });
 }
 
@@ -81,17 +83,23 @@ const List<ForgeLevel> forgeLevels = [
   ForgeLevel(level: 4, name: 'Elite', streak: 45),
   ForgeLevel(level: 5, name: 'Master', streak: 90),
   ForgeLevel(level: 6, name: 'Grandmaster', streak: 180),
-  ForgeLevel(level: 7, name: 'Legend', streak: 365),
-  ForgeLevel(level: 8, name: 'Titan', streak: 730),
-  ForgeLevel(level: 9, name: 'Mythic', streak: 1095),
-  ForgeLevel(level: 10, name: 'Immortal', streak: 1825),
+  ForgeLevel(level: 7, name: 'Legend', streak: 365, requiresZeroMiss: true),
+  ForgeLevel(level: 8, name: 'Titan', streak: 730, requiresZeroMiss: true),
+  ForgeLevel(level: 9, name: 'Mythic', streak: 1095, requiresZeroMiss: true),
+  ForgeLevel(level: 10, name: 'Immortal', streak: 1825, requiresZeroMiss: true),
 ];
 
-({ForgeLevel current, ForgeLevel? next}) forgeLevelForStreak(int streak) {
+({ForgeLevel current, ForgeLevel? next}) forgeLevelForStreak(
+  int streak, {
+  int perfectStreak = 0,
+}) {
   ForgeLevel current = forgeLevels.first;
   ForgeLevel? next;
   for (final lvl in forgeLevels) {
-    if (streak >= lvl.streak) {
+    final unlocked = lvl.requiresZeroMiss
+        ? (streak >= lvl.streak && perfectStreak >= lvl.streak)
+        : (streak >= lvl.streak);
+    if (unlocked) {
       current = lvl;
     } else {
       next = lvl;
@@ -101,11 +109,16 @@ const List<ForgeLevel> forgeLevels = [
   return (current: current, next: next);
 }
 
-String nextLevelMotivation(int streak) {
-  final info = forgeLevelForStreak(streak);
+String nextLevelMotivation(int streak, {int perfectStreak = 0}) {
+  final info = forgeLevelForStreak(streak, perfectStreak: perfectStreak);
   final next = info.next;
   if (next == null) {
     return 'Immortal status achieved. You are at the very top.';
+  }
+  if (next.requiresZeroMiss) {
+    final daysLeft = (next.streak - perfectStreak).clamp(1, next.streak);
+    final dayWord = daysLeft == 1 ? 'day' : 'days';
+    return '$daysLeft more zero-miss $dayWord (all habits done, 0 missed) to reach ${next.name}.';
   }
   final daysLeft = (next.streak - streak).clamp(1, next.streak);
   final dayWord = daysLeft == 1 ? 'day' : 'days';
@@ -119,6 +132,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   bool _legendsCountryOnly = false;
   bool _legendsLoading = false;
   int _streak = 0;
+  int _perfectStreak = 0;
   int _bestStreak = 0;
   int _weeklyPoints = 0;
   int _momentumScore = 0;
@@ -162,6 +176,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   Future<void> _loadStats() async {
     final habits = await HabitStorageService.loadHabits();
     final streak = await HabitStorageService.loadStreak();
+    final perfectStreak = await HabitStorageService.loadPerfectStreak();
     final loadedBestStreak = await HabitStorageService.loadBestStreak();
     final history = await HabitStorageService.loadHistory();
     final focusWeekMins = await FocusStorage.loadWeekMinutes();
@@ -216,6 +231,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     if (!mounted) return;
     setState(() {
       _streak = streak;
+      _perfectStreak = perfectStreak;
       _bestStreak = loadedBestStreak < streak ? streak : loadedBestStreak;
       _weeklyPoints = weeklyPoints;
       _momentumScore = score;
@@ -357,6 +373,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         focusTotalMins: _focusTotalMins,
         totalHabitsDone: _totalHabitsDone,
         perfectDays: _perfectDays,
+        perfectStreak: _perfectStreak,
         blockedAttempts: _blockedAttempts,
       );
 
@@ -600,18 +617,25 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final unlockedBadges = badges.where((b) => b.isUnlocked).toList();
     final lockedBadges = badges.where((b) => !b.isUnlocked).toList();
     final unlockedCount = unlockedBadges.length;
-    final levelInfo = forgeLevelForStreak(_streak);
+    final levelInfo =
+        forgeLevelForStreak(_streak, perfectStreak: _perfectStreak);
     final currentLevel = levelInfo.current;
     final nextLevel = levelInfo.next;
+    final nextNeedsZeroMiss = nextLevel?.requiresZeroMiss == true;
+    final activeProgressValue = nextNeedsZeroMiss ? _perfectStreak : _streak;
     final levelSpan = nextLevel == null
         ? 1
-        : (nextLevel.streak - currentLevel.streak).clamp(1, 10000);
+        : nextNeedsZeroMiss
+            ? nextLevel.streak.clamp(1, 10000)
+            : (nextLevel.streak - currentLevel.streak).clamp(1, 10000);
     final levelProgress = nextLevel == null
         ? 1.0
-        : ((_streak - currentLevel.streak) / levelSpan).clamp(0.0, 1.0);
+        : nextNeedsZeroMiss
+            ? (activeProgressValue / levelSpan).clamp(0.0, 1.0)
+            : ((_streak - currentLevel.streak) / levelSpan).clamp(0.0, 1.0);
     final daysToNext = nextLevel == null
         ? 0
-        : (nextLevel.streak - _streak).clamp(0, nextLevel.streak);
+        : (nextLevel.streak - activeProgressValue).clamp(0, nextLevel.streak);
 
     return AnimatedBuilder(
       animation: Listenable.merge([ThemeService.instance, RivalsService.instance]),
@@ -815,7 +839,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                                 RivalsService.globalLegendsMinLevel) ...[
                               const SizedBox(height: 8),
                               Text(
-                                'Pass Level 7 (Legend · 1 year streak) to unlock Global Legends.',
+                                '🔒 L7–L10 Zero-Miss Lock: Finish EVERY habit every day (0 missed) for 1 year to unlock Legend & Global Legends.',
                                 style: theme.caption.copyWith(
                                   fontSize: 11,
                                   color: const Color(0xFFFFB43C),
@@ -837,7 +861,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                                     minHeight: 7,
                                     backgroundColor: theme.surfaceHigh,
                                     valueColor: AlwaysStoppedAnimation<Color>(
-                                        theme.accent),
+                                        nextNeedsZeroMiss
+                                            ? const Color(0xFFFFB43C)
+                                            : theme.accent),
                                   );
                                 },
                               ),
@@ -849,12 +875,16 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                                 Expanded(
                                   child: Text(
                                     nextLevel != null
-                                        ? '$_streak / ${nextLevel.streak} streak days'
-                                        : '$_streak streak days',
+                                        ? (nextNeedsZeroMiss
+                                            ? '$_perfectStreak / ${nextLevel.streak} zero-miss days'
+                                            : '$_streak / ${nextLevel.streak} streak days')
+                                        : '$_perfectStreak zero-miss days',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: theme.caption.copyWith(
-                                      color: theme.accent,
+                                      color: nextNeedsZeroMiss
+                                          ? const Color(0xFFFFB43C)
+                                          : theme.accent,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
@@ -1025,7 +1055,10 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                             const SizedBox(width: 12),
                             Expanded(
                               child: Text(
-                                nextLevelMotivation(_streak),
+                                nextLevelMotivation(
+                                  _streak,
+                                  perfectStreak: _perfectStreak,
+                                ),
                                 style: theme.body.copyWith(
                                   color: theme.textSecondary,
                                   fontSize: 13.5,
@@ -1167,7 +1200,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     return Row(
       children: levels.map((lvl) {
         final isCurrent = lvl.level == currentLevelNum;
-        final isUnlocked = _streak >= lvl.streak;
+        final isUnlocked = lvl.requiresZeroMiss
+            ? (_streak >= lvl.streak && _perfectStreak >= lvl.streak)
+            : (_streak >= lvl.streak);
         final isLegendGate = lvl.level == RivalsService.globalLegendsMinLevel;
         final highlight = isLegendGate ? const Color(0xFFFFB43C) : theme.accent;
         return Expanded(
@@ -1224,7 +1259,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    _formatLevelStreak(lvl.streak),
+                    lvl.requiresZeroMiss
+                        ? '${_formatLevelStreak(lvl.streak)}*'
+                        : _formatLevelStreak(lvl.streak),
                     style: theme.caption.copyWith(
                       fontSize: 9,
                       color: isLegendGate
@@ -1264,7 +1301,13 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final unforgedCount = forgedBadgesCount == null
         ? null
         : (totalBadgesCount - forgedBadgesCount).clamp(0, totalBadgesCount);
-    final levelInfo = forgeLevelForStreak(streak);
+    final safeLvlIdx = (level - 1).clamp(0, forgeLevels.length - 1);
+    final levelInfo = (
+      current: forgeLevels[safeLvlIdx],
+      next: safeLvlIdx + 1 < forgeLevels.length
+          ? forgeLevels[safeLvlIdx + 1]
+          : null,
+    );
     final rankColor = isGlobalTopLegend || rank == 1
         ? const Color(0xFFFFB43C)
         : rank == 2
@@ -2073,6 +2116,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                       focusTotalMins: _focusTotalMins,
                       totalHabitsDone: _totalHabitsDone,
                       perfectDays: _perfectDays,
+                      perfectStreak: _perfectStreak,
                       blockedAttempts: _blockedAttempts,
                     )
                   : profile.forgedBadgesCount,
@@ -2371,9 +2415,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         ? '${myCountry.name} Legends'
         : 'Global Legends';
     final l7Progress =
-        (_streak / RivalsService.globalLegendsMinStreak).clamp(0.0, 1.0);
+        (_perfectStreak / RivalsService.globalLegendsMinStreak).clamp(0.0, 1.0);
     final daysToL7 =
-        (RivalsService.globalLegendsMinStreak - _streak).clamp(0, 365);
+        (RivalsService.globalLegendsMinStreak - _perfectStreak).clamp(0, 365);
 
     Widget body;
     if (_legendsLoading) {
@@ -2402,14 +2446,14 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
             Text(
               _legendsCountryOnly && myCountry != null
                   ? 'No legends from ${myCountry.name} yet.'
-                  : 'No users have passed Level 7 (Legend · 1 year streak) yet.',
+                  : 'No users have passed Level 7 (Legend · 365 zero-miss days) yet.',
               style: theme.bodyStrong.copyWith(fontSize: 13),
             ),
             const SizedBox(height: 6),
             Text(
               daysToL7 == 0
                   ? 'You qualified! Opt in under Settings → Challenge & Compete to appear #1.'
-                  : '$daysToL7 more streak ${daysToL7 == 1 ? 'day' : 'days'} to unlock Global Legends.',
+                  : 'Finish EVERY habit every day — miss even 1 and the count resets. $daysToL7 more zero-miss ${daysToL7 == 1 ? 'day' : 'days'} to unlock.',
               style: theme.caption,
             ),
             const SizedBox(height: 10),
@@ -2425,7 +2469,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              '$_streak / ${RivalsService.globalLegendsMinStreak} streak days to L7',
+              '$_perfectStreak / ${RivalsService.globalLegendsMinStreak} zero-miss days to L7',
               style: theme.caption.copyWith(
                 fontSize: 11,
                 color: const Color(0xFFFFB43C),
