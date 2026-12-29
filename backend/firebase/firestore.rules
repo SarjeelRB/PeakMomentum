@@ -12,7 +12,7 @@ service cloud.firestore {
     // Collection: publicProfiles/{uid}
     //   Opt-in public leaderboard profile (no email, no real name):
     //   - username: string (required, ^[a-z0-9_]{3,20}$, must be owned by uid in /usernames/{name})
-    //   - level: int (required, 1..5)
+    //   - level: int (required, 1..10)
     //   - streak: int (required, 0..100000)
     //   - weeklyPoints: int (required, 0..1000000)
     //   - weekId: string (required, ^[0-9]{4}-[0-9]{2}-[0-9]{2}$)
@@ -22,6 +22,7 @@ service cloud.firestore {
     //   - totalHabitsDone: int (optional, 0..1000000)
     //   - forgedBadgesCount: int (optional, 0..100)
     //   - bestStreak: int (optional, 0..100000)
+    //   - countryCode: string (optional, ^[A-Z]{2}$)
     //
     // Collection: usernames/{name}
     //   Unique username claim registry (name matches ^[a-z0-9_]{3,20}$):
@@ -328,7 +329,7 @@ service cloud.firestore {
       let allowedKeys = [
         'username', 'level', 'streak', 'weeklyPoints', 'weekId', 'tier',
         'showOnLeaderboards', 'updatedAt',
-        'totalHabitsDone', 'forgedBadgesCount', 'bestStreak'
+        'totalHabitsDone', 'forgedBadgesCount', 'bestStreak', 'countryCode'
       ];
       return data.keys().hasOnly(allowedKeys) &&
         data.keys().hasAll(requiredKeys) &&
@@ -337,7 +338,7 @@ service cloud.firestore {
         ownsUsername(data.username) &&
         data.level is int &&
         data.level >= 1 &&
-        data.level <= 5 &&
+        data.level <= 10 &&
         data.streak is int &&
         data.streak >= 0 &&
         data.streak <= 100000 &&
@@ -352,7 +353,8 @@ service cloud.firestore {
         data.updatedAt == request.time &&
         (!('totalHabitsDone' in data) || (data.totalHabitsDone is int && data.totalHabitsDone >= 0 && data.totalHabitsDone <= 1000000)) &&
         (!('forgedBadgesCount' in data) || (data.forgedBadgesCount is int && data.forgedBadgesCount >= 0 && data.forgedBadgesCount <= 100)) &&
-        (!('bestStreak' in data) || (data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 100000));
+        (!('bestStreak' in data) || (data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 100000)) &&
+        (!('countryCode' in data) || (data.countryCode is string && data.countryCode.matches('^[A-Z]{2}$')));
     }
 
     function isValidUsernameCreate(data, name) {

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../config/badges_config.dart';
+import '../config/countries.dart';
 import '../services/app_settings_service.dart';
 import '../services/habit_storage_service.dart';
 import '../services/rivals_service.dart';
@@ -10,6 +11,7 @@ import '../services/theme_service.dart';
 import '../widgets/app_states.dart';
 import '../widgets/brand_header.dart';
 import '../widgets/nav_visibility.dart';
+import '../widgets/rivals_sheets.dart';
 import 'settings_screen.dart';
 
 class BadgeItem {
@@ -76,8 +78,13 @@ const List<ForgeLevel> forgeLevels = [
   ForgeLevel(level: 1, name: 'Fast Start', streak: 0),
   ForgeLevel(level: 2, name: 'Momentum', streak: 7),
   ForgeLevel(level: 3, name: 'Locked In', streak: 21),
-  ForgeLevel(level: 4, name: 'Elite', streak: 30),
-  ForgeLevel(level: 5, name: 'Legendary', streak: 45),
+  ForgeLevel(level: 4, name: 'Elite', streak: 45),
+  ForgeLevel(level: 5, name: 'Master', streak: 90),
+  ForgeLevel(level: 6, name: 'Grandmaster', streak: 180),
+  ForgeLevel(level: 7, name: 'Legend', streak: 365),
+  ForgeLevel(level: 8, name: 'Titan', streak: 730),
+  ForgeLevel(level: 9, name: 'Mythic', streak: 1095),
+  ForgeLevel(level: 10, name: 'Immortal', streak: 1825),
 ];
 
 ({ForgeLevel current, ForgeLevel? next}) forgeLevelForStreak(int streak) {
@@ -98,7 +105,7 @@ String nextLevelMotivation(int streak) {
   final info = forgeLevelForStreak(streak);
   final next = info.next;
   if (next == null) {
-    return 'Legendary status achieved. You are at the top.';
+    return 'Immortal status achieved. You are at the very top.';
   }
   final daysLeft = (next.streak - streak).clamp(1, next.streak);
   final dayWord = daysLeft == 1 ? 'day' : 'days';
@@ -109,6 +116,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   bool _isLoading = true;
   bool _showAllForged = false;
   bool _showAllUnforged = false;
+  bool _legendsCountryOnly = false;
+  bool _legendsLoading = false;
   int _streak = 0;
   int _bestStreak = 0;
   int _weeklyPoints = 0;
@@ -128,6 +137,28 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     _loadStats();
   }
 
+  Future<void> _reloadLegends({bool? countryOnly}) async {
+    final useCountry = countryOnly ?? _legendsCountryOnly;
+    final myCountry = RivalsService.instance.countryCode;
+    final effectiveCountry =
+        useCountry && myCountry != null ? myCountry : null;
+    if (mounted) {
+      setState(() {
+        _legendsCountryOnly = useCountry && myCountry != null;
+        _legendsLoading = true;
+      });
+    }
+    final res = await RivalsService.instance.loadGlobalLegends(
+      limit: 10,
+      countryCode: effectiveCountry,
+    );
+    if (!mounted) return;
+    setState(() {
+      _legends = res;
+      _legendsLoading = false;
+    });
+  }
+
   Future<void> _loadStats() async {
     final habits = await HabitStorageService.loadHabits();
     final streak = await HabitStorageService.loadStreak();
@@ -138,8 +169,12 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final totalHabitsDone = await HabitStorageService.loadTotalHabitsDone();
     final perfectDays = await HabitStorageService.loadPerfectDaysCount();
     final blockedAttempts = ShieldService.instance.blockedAttempts;
+    final myCountry = RivalsService.instance.countryCode;
     final arenaFuture = RivalsService.instance.loadArenaSnapshot();
-    final legendsFuture = RivalsService.instance.loadGlobalLegends(limit: 10);
+    final legendsFuture = RivalsService.instance.loadGlobalLegends(
+      limit: 10,
+      countryCode: _legendsCountryOnly ? myCountry : null,
+    );
     final arena = await arenaFuture;
     final legends = await legendsFuture;
 
@@ -570,7 +605,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     final nextLevel = levelInfo.next;
     final levelSpan = nextLevel == null
         ? 1
-        : (nextLevel.streak - currentLevel.streak).clamp(1, 90);
+        : (nextLevel.streak - currentLevel.streak).clamp(1, 10000);
     final levelProgress = nextLevel == null
         ? 1.0
         : ((_streak - currentLevel.streak) / levelSpan).clamp(0.0, 1.0);
@@ -765,76 +800,30 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                               ],
                             ),
                             const SizedBox(height: 14),
-                            Row(
-                              children: forgeLevels.map((lvl) {
-                                final isCurrent =
-                                    lvl.level == currentLevel.level;
-                                final isUnlocked = _streak >= lvl.streak;
-                                return Expanded(
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 2.5),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          vertical: 9, horizontal: 2),
-                                      decoration: BoxDecoration(
-                                        color: isCurrent
-                                            ? theme.accent.withOpacity(0.14)
-                                            : isUnlocked
-                                                ? theme.accent.withOpacity(0.06)
-                                                : theme.surfaceHigh
-                                                    .withOpacity(0.65),
-                                        borderRadius: BorderRadius.circular(12),
-                                        border: isCurrent
-                                            ? Border.all(
-                                                color: theme.accent, width: 1.5)
-                                            : null,
-                                      ),
-                                      child: Column(
-                                        children: [
-                                          Text(
-                                            'L${lvl.level}',
-                                            style: theme.overline.copyWith(
-                                              fontSize: 9.5,
-                                              color: isCurrent
-                                                  ? theme.accent
-                                                  : theme.textSecondary,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            child: Text(
-                                              lvl.name,
-                                              style: theme.caption.copyWith(
-                                                fontSize: 9.5,
-                                                fontWeight: FontWeight.w700,
-                                                color: isCurrent
-                                                    ? theme.accent
-                                                    : isUnlocked
-                                                        ? theme.text
-                                                        : theme.textSecondary,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            lvl.streak == 0
-                                                ? 'Start'
-                                                : '${lvl.streak}d',
-                                            style: theme.caption.copyWith(
-                                              fontSize: 9.5,
-                                              color: theme.textSecondary,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              }).toList(),
+                            _buildForgeLevelRow(
+                              forgeLevels.sublist(0, 5),
+                              currentLevel.level,
+                              theme,
                             ),
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 6),
+                            _buildForgeLevelRow(
+                              forgeLevels.sublist(5, 10),
+                              currentLevel.level,
+                              theme,
+                            ),
+                            if (currentLevel.level <
+                                RivalsService.globalLegendsMinLevel) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                'Pass Level 7 (Legend · 1 year streak) to unlock Global Legends.',
+                                style: theme.caption.copyWith(
+                                  fontSize: 11,
+                                  color: const Color(0xFFFFB43C),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 12),
                             ClipRRect(
                               borderRadius: BorderRadius.circular(4),
                               child: TweenAnimationBuilder<double>(
@@ -1164,6 +1153,94 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     );
   }
 
+  String _formatLevelStreak(int days) {
+    if (days == 0) return 'Start';
+    if (days >= 365 && days % 365 == 0) return '${days ~/ 365}y';
+    return '${days}d';
+  }
+
+  Widget _buildForgeLevelRow(
+    List<ForgeLevel> levels,
+    int currentLevelNum,
+    AppTheme theme,
+  ) {
+    return Row(
+      children: levels.map((lvl) {
+        final isCurrent = lvl.level == currentLevelNum;
+        final isUnlocked = _streak >= lvl.streak;
+        final isLegendGate = lvl.level == RivalsService.globalLegendsMinLevel;
+        final highlight = isLegendGate ? const Color(0xFFFFB43C) : theme.accent;
+        return Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+              decoration: BoxDecoration(
+                color: isCurrent
+                    ? highlight.withOpacity(0.16)
+                    : isUnlocked
+                        ? theme.accent.withOpacity(0.06)
+                        : isLegendGate
+                            ? const Color(0xFFFFB43C).withOpacity(0.08)
+                            : theme.surfaceHigh.withOpacity(0.65),
+                borderRadius: BorderRadius.circular(11),
+                border: isCurrent
+                    ? Border.all(color: highlight, width: 1.5)
+                    : isLegendGate
+                        ? Border.all(
+                            color: const Color(0xFFFFB43C).withOpacity(0.45),
+                            width: 1,
+                          )
+                        : null,
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    isLegendGate ? 'L${lvl.level} 🌍' : 'L${lvl.level}',
+                    style: theme.overline.copyWith(
+                      fontSize: 9,
+                      color: isCurrent || isLegendGate
+                          ? highlight
+                          : theme.textSecondary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      lvl.name,
+                      style: theme.caption.copyWith(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w700,
+                        color: isCurrent
+                            ? highlight
+                            : isUnlocked
+                                ? theme.text
+                                : theme.textSecondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _formatLevelStreak(lvl.streak),
+                    style: theme.caption.copyWith(
+                      fontSize: 9,
+                      color: isLegendGate
+                          ? const Color(0xFFFFB43C)
+                          : theme.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
   void _showPlayerDetailSheet({
     required BuildContext context,
     required AppTheme theme,
@@ -1180,6 +1257,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     int? totalHabitsDone,
     int? forgedBadgesCount,
     int? bestStreak,
+    String? countryCode,
     String? standingNote,
   }) {
     final totalBadgesCount = badgesConfig.length;
@@ -1345,6 +1423,22 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                           ),
                         ),
                       ),
+                      if (findCountry(countryCode) != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: theme.surfaceHigh,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '${findCountry(countryCode)!.flag} ${findCountry(countryCode)!.name}',
+                            style: theme.caption.copyWith(
+                              color: theme.text,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 const SizedBox(height: 14),
@@ -1433,8 +1527,8 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                             Text('FORGE LEVEL LADDER', style: theme.overline),
                             Text(
                               levelInfo.next != null
-                                  ? '${(levelInfo.next!.streak - streak).clamp(1, 999)}d to L${levelInfo.next!.level}'
-                                  : 'MAX · Legendary',
+                                  ? '${(levelInfo.next!.streak - streak).clamp(1, 10000)}d to L${levelInfo.next!.level}'
+                                  : 'MAX · Immortal',
                               style: theme.caption.copyWith(
                                 color: theme.accent,
                                 fontWeight: FontWeight.w700,
@@ -1443,47 +1537,63 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                           ],
                         ),
                         const SizedBox(height: 10),
-                        Row(
-                          children: forgeLevels.map((lvl) {
-                            final reached = streak >= lvl.streak;
-                            final current = lvl.level == levelInfo.current.level;
-                            return Expanded(
-                              child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 2),
-                                child: Container(
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 6),
-                                  decoration: BoxDecoration(
-                                    color: current
-                                        ? theme.accent.withOpacity(0.18)
-                                        : reached
-                                            ? theme.accent.withOpacity(0.08)
-                                            : theme.surface,
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: current
-                                        ? Border.all(
-                                            color: theme.accent, width: 1.2)
-                                        : null,
-                                  ),
-                                  child: Text(
-                                    'L${lvl.level}',
-                                    textAlign: TextAlign.center,
-                                    style: theme.caption.copyWith(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w800,
+                        for (final chunk in [
+                          forgeLevels.sublist(0, 5),
+                          forgeLevels.sublist(5, 10),
+                        ]) ...[
+                          Row(
+                            children: chunk.map((lvl) {
+                              final reached = streak >= lvl.streak;
+                              final current =
+                                  lvl.level == levelInfo.current.level;
+                              final isGate =
+                                  lvl.level == RivalsService.globalLegendsMinLevel;
+                              final pillAccent = isGate
+                                  ? const Color(0xFFFFB43C)
+                                  : theme.accent;
+                              return Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 2, vertical: 2),
+                                  child: Container(
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 6),
+                                    decoration: BoxDecoration(
                                       color: current
-                                          ? theme.accent
+                                          ? pillAccent.withOpacity(0.18)
                                           : reached
-                                              ? theme.text
-                                              : theme.textSecondary,
+                                              ? theme.accent.withOpacity(0.08)
+                                              : theme.surface,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: current
+                                          ? Border.all(
+                                              color: pillAccent, width: 1.2)
+                                          : isGate
+                                              ? Border.all(
+                                                  color: const Color(0xFFFFB43C)
+                                                      .withOpacity(0.35),
+                                                )
+                                              : null,
+                                    ),
+                                    child: Text(
+                                      isGate ? 'L${lvl.level} 🌍' : 'L${lvl.level}',
+                                      textAlign: TextAlign.center,
+                                      style: theme.caption.copyWith(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                        color: current || isGate
+                                            ? pillAccent
+                                            : reached
+                                                ? theme.text
+                                                : theme.textSecondary,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
+                              );
+                            }).toList(),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -1640,6 +1750,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                     totalHabitsDone: r.totalHabitsDone,
                     forgedBadgesCount: r.forgedBadgesCount,
                     bestStreak: r.bestStreak,
+                    countryCode: r.countryCode,
                     standingNote: note,
                   );
                 },
@@ -1827,6 +1938,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                         totalHabitsDone: item.totalHabitsDone,
                         forgedBadgesCount: item.forgedBadgesCount,
                         bestStreak: item.bestStreak,
+                        countryCode: item.countryCode,
                         standingNote: note,
                       );
                     },
@@ -1893,220 +2005,459 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     );
   }
 
+  Widget _buildLegendRow({
+    required BuildContext ctx,
+    required AppTheme theme,
+    required PublicProfile profile,
+    required int rank,
+    required bool isMe,
+    required String sourceLabel,
+  }) {
+    final isTopLegend = rank == 1;
+    final rankColor = rank == 1
+        ? const Color(0xFFFFB43C)
+        : rank == 2
+            ? const Color(0xFFC0C7D4)
+            : rank == 3
+                ? const Color(0xFFD98A54)
+                : theme.textSecondary;
+    final cardColor = isTopLegend
+        ? Color.alphaBlend(
+            const Color(0xFFFFB43C).withOpacity(0.10),
+            theme.surfaceHigh,
+          )
+        : isMe
+            ? theme.accent.withOpacity(0.12)
+            : theme.surfaceHigh;
+    final flag = countryFlag(profile.countryCode);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(12),
+        border: isTopLegend
+            ? Border.all(
+                color: const Color(0xFFFFB43C).withOpacity(0.55),
+                width: 1.2,
+              )
+            : isMe
+                ? Border.all(color: theme.accent.withOpacity(0.45))
+                : null,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            _showPlayerDetailSheet(
+              context: ctx,
+              theme: theme,
+              sourceLabel: sourceLabel,
+              rank: rank,
+              username: profile.username,
+              level: profile.level,
+              streak: profile.streak,
+              weeklyPoints: profile.weeklyPoints,
+              tierName: profile.tier,
+              isMe: isMe,
+              isGlobalTopLegend: isTopLegend,
+              totalHabitsDone:
+                  isMe ? _totalHabitsDone : profile.totalHabitsDone,
+              forgedBadgesCount: isMe
+                  ? countForgedBadges(
+                      todayDone: _todayDone,
+                      streak: _streak,
+                      focusWeekMins: _focusWeekMins,
+                      focusTotalMins: _focusTotalMins,
+                      totalHabitsDone: _totalHabitsDone,
+                      perfectDays: _perfectDays,
+                      blockedAttempts: _blockedAttempts,
+                    )
+                  : profile.forgedBadgesCount,
+              bestStreak: isMe ? _bestStreak : profile.bestStreak,
+              countryCode: isMe
+                  ? (RivalsService.instance.countryCode ?? profile.countryCode)
+                  : profile.countryCode,
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 28,
+                  child: Text(
+                    rank <= 3 ? ['🥇', '🥈', '🥉'][rank - 1] : '#$rank',
+                    style: theme.bodyStrong.copyWith(
+                      fontSize: 13,
+                      color: isMe ? theme.accent : rankColor,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Text(flag, style: const TextStyle(fontSize: 18)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isMe
+                            ? '@${profile.username} (You)'
+                            : '@${profile.username}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.bodyStrong.copyWith(
+                          fontSize: 13.5,
+                          color: isTopLegend
+                              ? (theme.isDark
+                                  ? const Color(0xFFFFE0A3)
+                                  : theme.text)
+                              : isMe
+                                  ? theme.accent
+                                  : theme.text,
+                        ),
+                      ),
+                      Text(
+                        '🔥 ${profile.streak}d'
+                        '${profile.forgedBadgesCount != null ? ' · 🏅 ${profile.forgedBadgesCount}' : ''}'
+                        '${isTopLegend ? ' · Top Legend' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.caption.copyWith(
+                          fontSize: 10.5,
+                          color: isTopLegend
+                              ? const Color(0xFFFFB43C)
+                              : theme.textSecondary,
+                          fontWeight:
+                              isTopLegend ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: (isTopLegend
+                            ? const Color(0xFFFFB43C)
+                            : theme.accent)
+                        .withOpacity(0.16),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'L${profile.level}',
+                    style: theme.caption.copyWith(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: isTopLegend
+                          ? const Color(0xFFFFB43C)
+                          : theme.accent,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Icon(Icons.chevron_right_rounded,
+                    size: 16, color: theme.textSecondary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLegendsFilterChip({
+    required String label,
+    required bool selected,
+    required AppTheme theme,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: selected ? theme.accent.withOpacity(0.16) : theme.surfaceHigh,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: selected ? theme.accent : theme.hairline,
+            ),
+          ),
+          child: Text(
+            label,
+            style: theme.caption.copyWith(
+              color: selected ? theme.accent : theme.textSecondary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showTop10LegendsSheet(AppTheme theme) async {
+    bool countryOnly = _legendsCountryOnly;
+    GlobalLegendsResult result = _legends ??
+        const GlobalLegendsResult(
+          profiles: [],
+          signedIn: false,
+          hasError: false,
+        );
+    bool loading = false;
+
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final myCountry = findCountry(RivalsService.instance.countryCode);
+          final sourceLabel = countryOnly && myCountry != null
+              ? '${myCountry.name} Legends'
+              : 'Global Legends';
+
+          Future<void> switchFilter(bool nextCountryOnly) async {
+            if (nextCountryOnly && myCountry == null) {
+              final picked = await showCountryPickerSheet(ctx);
+              if (picked == null || picked.isEmpty) return;
+              await RivalsService.instance.setCountryCode(picked);
+            }
+            final activeCode =
+                nextCountryOnly ? RivalsService.instance.countryCode : null;
+            setSheetState(() {
+              countryOnly = nextCountryOnly && activeCode != null;
+              loading = true;
+            });
+            final fresh = await RivalsService.instance.loadGlobalLegends(
+              limit: 10,
+              countryCode: activeCode,
+            );
+            if (!ctx.mounted) return;
+            setSheetState(() {
+              result = fresh;
+              loading = false;
+            });
+            if (mounted) {
+              setState(() {
+                _legendsCountryOnly = countryOnly;
+                _legends = fresh;
+              });
+            }
+          }
+
+          return Container(
+            height: MediaQuery.sizeOf(ctx).height * 0.78,
+            decoration: BoxDecoration(
+              color: theme.surface,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
+              border: Border(top: BorderSide(color: theme.hairline)),
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: theme.textSecondary.withOpacity(0.32),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text('TOP 10 · LEVEL 7+', style: theme.overline),
+                const SizedBox(height: 2),
+                Text(
+                  sourceLabel,
+                  style: theme.title.copyWith(color: theme.text),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Ranked high to low: Level → Forged badges → Streak.',
+                  style: theme.caption,
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _buildLegendsFilterChip(
+                      label: '🌍 Global',
+                      selected: !countryOnly,
+                      theme: theme,
+                      onTap: () => switchFilter(false),
+                    ),
+                    _buildLegendsFilterChip(
+                      label: myCountry != null
+                          ? '${myCountry.flag} ${myCountry.name}'
+                          : 'Set country',
+                      selected: countryOnly,
+                      theme: theme,
+                      onTap: () => switchFilter(true),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Expanded(
+                  child: loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : result.hasError
+                          ? Center(
+                              child: Text(
+                                'Could not load Top 10 right now. Try again shortly.',
+                                style: theme.caption,
+                                textAlign: TextAlign.center,
+                              ),
+                            )
+                          : result.profiles.isEmpty
+                              ? Center(
+                                  child: Text(
+                                    countryOnly && myCountry != null
+                                        ? 'No users from ${myCountry.name} have reached Level 7 (365-day streak) yet.'
+                                        : 'No users have reached Level 7 (365-day streak) yet.',
+                                    style: theme.caption.copyWith(fontSize: 13),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                )
+                              : ListView.builder(
+                                  itemCount: result.profiles.length,
+                                  itemBuilder: (_, i) {
+                                    final p = result.profiles[i];
+                                    final isMe = result.currentUid != null &&
+                                        p.uid == result.currentUid;
+                                    return _buildLegendRow(
+                                      ctx: ctx,
+                                      theme: theme,
+                                      profile: p,
+                                      rank: i + 1,
+                                      isMe: isMe,
+                                      sourceLabel: sourceLabel,
+                                    );
+                                  },
+                                ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Close'),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildGlobalLegendsCard(AppTheme theme) {
     final legends = _legends;
+    final myCountry = findCountry(RivalsService.instance.countryCode);
+    final top3 = legends?.profiles.take(3).toList() ?? const <PublicProfile>[];
+    final sourceLabel = _legendsCountryOnly && myCountry != null
+        ? '${myCountry.name} Legends'
+        : 'Global Legends';
+    final l7Progress =
+        (_streak / RivalsService.globalLegendsMinStreak).clamp(0.0, 1.0);
+    final daysToL7 =
+        (RivalsService.globalLegendsMinStreak - _streak).clamp(0, 365);
 
     Widget body;
-    if (legends == null || !legends.signedIn) {
+    if (_legendsLoading) {
+      body = const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+    } else if (legends == null || !legends.signedIn) {
       body = Text(
-        'Sign in to view opted-in Global Legends.',
+        'Sign in to view Level 7+ Global Legends.',
         style: theme.caption.copyWith(fontSize: 13),
       );
     } else if (legends.hasError) {
       body = Text(
-        'Global Legends could not load right now. Try again once leaderboard rules are live.',
+        'Global Legends could not load right now. Try again shortly.',
         style: theme.caption.copyWith(fontSize: 13),
       );
-    } else if (legends.profiles.isEmpty) {
-      body = Text(
-        'No opted-in legends yet. Join the leaderboard from Settings → Challenge & Compete to appear first.',
-        style: theme.caption.copyWith(fontSize: 13),
+    } else if (top3.isEmpty) {
+      body = Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: theme.highCardDecoration,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _legendsCountryOnly && myCountry != null
+                  ? 'No legends from ${myCountry.name} yet.'
+                  : 'No users have passed Level 7 (Legend · 1 year streak) yet.',
+              style: theme.bodyStrong.copyWith(fontSize: 13),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              daysToL7 == 0
+                  ? 'You qualified! Opt in under Settings → Challenge & Compete to appear #1.'
+                  : '$daysToL7 more streak ${daysToL7 == 1 ? 'day' : 'days'} to unlock Global Legends.',
+              style: theme.caption,
+            ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: l7Progress,
+                minHeight: 6,
+                backgroundColor: theme.surface,
+                valueColor:
+                    const AlwaysStoppedAnimation<Color>(Color(0xFFFFB43C)),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '$_streak / ${RivalsService.globalLegendsMinStreak} streak days to L7',
+              style: theme.caption.copyWith(
+                fontSize: 11,
+                color: const Color(0xFFFFB43C),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
       );
     } else {
       body = Column(
         children: [
-          ...legends.profiles.asMap().entries.map((entry) {
+          ...top3.asMap().entries.map((entry) {
             final rank = entry.key + 1;
             final profile = entry.value;
             final isMe =
                 legends.currentUid != null && profile.uid == legends.currentUid;
-            final isTopLegend = rank == 1;
-            final initials = profile.username.length >= 2
-                ? profile.username.substring(0, 2).toUpperCase()
-                : (profile.username.isNotEmpty
-                    ? profile.username[0].toUpperCase()
-                    : '?');
-            final rankColor = rank == 1
-                ? const Color(0xFFFFB43C)
-                : rank == 2
-                    ? const Color(0xFFC0C7D4)
-                    : rank == 3
-                        ? const Color(0xFFD98A54)
-                        : theme.textSecondary;
-
-            final cardColor = isTopLegend
-                ? Color.alphaBlend(
-                    const Color(0xFFFFB43C).withOpacity(0.10),
-                    theme.surfaceHigh,
-                  )
-                : isMe
-                    ? theme.accent.withOpacity(0.12)
-                    : theme.surfaceHigh;
-
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              decoration: BoxDecoration(
-                color: cardColor,
-                borderRadius: BorderRadius.circular(12),
-                border: isTopLegend
-                    ? Border.all(
-                        color: const Color(0xFFFFB43C).withOpacity(0.55),
-                        width: 1.2,
-                      )
-                    : isMe
-                        ? Border.all(color: theme.accent.withOpacity(0.45))
-                        : null,
-              ),
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () {
-                    _showPlayerDetailSheet(
-                      context: context,
-                      theme: theme,
-                      sourceLabel: 'Global Legends',
-                      rank: rank,
-                      username: profile.username,
-                      level: profile.level,
-                      streak: profile.streak,
-                      weeklyPoints: profile.weeklyPoints,
-                      tierName: profile.tier,
-                      isMe: isMe,
-                      isGlobalTopLegend: isTopLegend,
-                      totalHabitsDone:
-                          isMe ? _totalHabitsDone : profile.totalHabitsDone,
-                      forgedBadgesCount: isMe
-                          ? countForgedBadges(
-                              todayDone: _todayDone,
-                              streak: _streak,
-                              focusWeekMins: _focusWeekMins,
-                              focusTotalMins: _focusTotalMins,
-                              totalHabitsDone: _totalHabitsDone,
-                              perfectDays: _perfectDays,
-                              blockedAttempts: _blockedAttempts,
-                            )
-                          : profile.forgedBadgesCount,
-                      bestStreak: isMe ? _bestStreak : profile.bestStreak,
-                    );
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 10),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 28,
-                          child: Text(
-                            rank <= 3
-                                ? ['🥇', '🥈', '🥉'][rank - 1]
-                                : '#$rank',
-                            style: theme.bodyStrong.copyWith(
-                              fontSize: 13,
-                              color: isMe ? theme.accent : rankColor,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        CircleAvatar(
-                          radius: 17,
-                          backgroundColor: isTopLegend
-                              ? const Color(0xFFFFB43C).withOpacity(0.22)
-                              : isMe
-                                  ? theme.accent.withOpacity(0.2)
-                                  : rankColor.withOpacity(0.14),
-                          child: Text(
-                            initials,
-                            style: theme.caption.copyWith(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              color: isTopLegend
-                                  ? const Color(0xFFFFB43C)
-                                  : isMe
-                                      ? theme.accent
-                                      : rankColor,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                isMe
-                                    ? '@${profile.username} (You)'
-                                    : '@${profile.username}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.bodyStrong.copyWith(
-                                  fontSize: 13.5,
-                                  color: isTopLegend
-                                      ? (theme.isDark
-                                          ? const Color(0xFFFFE0A3)
-                                          : theme.text)
-                                      : isMe
-                                          ? theme.accent
-                                          : theme.text,
-                                ),
-                              ),
-                              if (isTopLegend)
-                                Text(
-                                  'Top Legend · Highest streak',
-                                  style: theme.caption.copyWith(
-                                    fontSize: 10.5,
-                                    color: const Color(0xFFFFB43C),
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '🔥 ${profile.streak}d',
-                          style: theme.caption.copyWith(
-                            color: theme.text,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: (isTopLegend
-                                    ? const Color(0xFFFFB43C)
-                                    : theme.accent)
-                                .withOpacity(0.16),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            'L${profile.level}',
-                            style: theme.caption.copyWith(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: isTopLegend
-                                  ? const Color(0xFFFFB43C)
-                                  : theme.accent,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 2),
-                        Icon(Icons.chevron_right_rounded,
-                            size: 16, color: theme.textSecondary),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+            return _buildLegendRow(
+              ctx: context,
+              theme: theme,
+              profile: profile,
+              rank: rank,
+              isMe: isMe,
+              sourceLabel: sourceLabel,
             );
           }),
           const SizedBox(height: 4),
-          Text(
-            'Tap any legend to see their habits done, forged badges, and level progress.',
-            style: theme.caption.copyWith(fontSize: 11.5),
+          _buildExpandBadgesButton(
+            label: 'View Top 10 Legends',
+            isExpanded: false,
+            theme: theme,
+            onTap: () => _showTop10LegendsSheet(theme),
           ),
         ],
       );
@@ -2118,13 +2469,64 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('GLOBAL', style: theme.overline),
-          const SizedBox(height: 4),
-          GradientHeading(
-            prefix: 'Global ',
-            highlighted: 'Legends',
-            style: theme.title,
-            baseColor: theme.text,
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('GLOBAL · LEVEL 7+ ONLY', style: theme.overline),
+                    const SizedBox(height: 4),
+                    GradientHeading(
+                      prefix: 'Global ',
+                      highlighted: 'Legends',
+                      style: theme.title,
+                      baseColor: theme.text,
+                    ),
+                  ],
+                ),
+              ),
+              if (legends != null && legends.signedIn)
+                TextButton(
+                  onPressed: () => _showTop10LegendsSheet(theme),
+                  child: Text(
+                    'Top 10 ›',
+                    style: theme.caption.copyWith(
+                      color: theme.accent,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _buildLegendsFilterChip(
+                label: '🌍 Global',
+                selected: !_legendsCountryOnly,
+                theme: theme,
+                onTap: () => _reloadLegends(countryOnly: false),
+              ),
+              _buildLegendsFilterChip(
+                label: myCountry != null
+                    ? '${myCountry.flag} ${myCountry.name}'
+                    : 'Set country',
+                selected: _legendsCountryOnly,
+                theme: theme,
+                onTap: () async {
+                  if (myCountry == null) {
+                    final picked = await showCountryPickerSheet(context);
+                    if (picked == null || picked.isEmpty) return;
+                    await RivalsService.instance.setCountryCode(picked);
+                    if (!mounted) return;
+                  }
+                  await _reloadLegends(countryOnly: true);
+                },
+              ),
+            ],
           ),
           const SizedBox(height: 12),
           body,

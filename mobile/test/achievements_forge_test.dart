@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:peakmomentum/config/badges_config.dart';
+import 'package:peakmomentum/config/countries.dart';
 import 'package:peakmomentum/services/rivals_service.dart';
 
 void main() {
@@ -76,25 +77,77 @@ void main() {
       expect(profile.totalHabitsDone, isNull);
       expect(profile.forgedBadgesCount, isNull);
       expect(profile.bestStreak, isNull);
+      expect(profile.countryCode, isNull);
     });
 
-    test('parses totalHabitsDone, forgedBadgesCount, and bestStreak', () {
+    test('parses totalHabitsDone, forgedBadgesCount, bestStreak, and countryCode', () {
       final profile = PublicProfile.fromMap('u2', {
         'username': 'sarjeel',
-        'level': 4,
-        'streak': 30,
+        'level': 7,
+        'streak': 365,
         'weeklyPoints': 820,
         'weekId': '2026-12-28',
         'tier': 'Platinum',
         'showOnLeaderboards': true,
         'totalHabitsDone': 142,
         'forgedBadgesCount': 6,
-        'bestStreak': 38,
+        'bestStreak': 380,
+        'countryCode': 'in',
       });
 
       expect(profile.totalHabitsDone, 142);
       expect(profile.forgedBadgesCount, 6);
-      expect(profile.bestStreak, 38);
+      expect(profile.bestStreak, 380);
+      expect(profile.countryCode, 'IN');
+    });
+  });
+
+  group('Countries and Global Legends ranking', () {
+    test('country helpers normalize codes and render flag emojis', () {
+      expect(normalizeCountryCode(' in '), 'IN');
+      expect(normalizeCountryCode('USA'), isNull);
+      expect(normalizeCountryCode('12'), isNull);
+      expect(countryFlag('IN'), '🇮🇳');
+      expect(countryFlag('US'), '🇺🇸');
+      expect(countryFlag(null), '🌍');
+      expect(findCountry('IN')?.name, 'India');
+    });
+
+    test('sortGlobalLegends ranks high-to-low by level, badges, streak, points', () {
+      final ranked = RivalsService.sortGlobalLegends([
+        const PublicProfile(
+          uid: '1',
+          username: 'alpha',
+          level: 7,
+          streak: 400,
+          weeklyPoints: 200,
+          weekId: '2026-12-28',
+          tier: 'Silver',
+          forgedBadgesCount: 5,
+        ),
+        const PublicProfile(
+          uid: '2',
+          username: 'beta',
+          level: 8,
+          streak: 740,
+          weeklyPoints: 100,
+          weekId: '2026-12-28',
+          tier: 'Bronze',
+          forgedBadgesCount: 4,
+        ),
+        const PublicProfile(
+          uid: '3',
+          username: 'gamma',
+          level: 7,
+          streak: 380,
+          weeklyPoints: 300,
+          weekId: '2026-12-28',
+          tier: 'Silver',
+          forgedBadgesCount: 9,
+        ),
+      ]);
+
+      expect(ranked.map((p) => p.username).toList(), ['beta', 'gamma', 'alpha']);
     });
   });
 }

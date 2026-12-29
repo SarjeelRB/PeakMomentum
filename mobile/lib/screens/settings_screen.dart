@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../config/countries.dart';
 import '../models/habit.dart';
 import '../l10n/app_localizations.dart';
 import '../services/app_settings_service.dart';
@@ -1217,6 +1218,54 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   ),
                                 ),
                               ],
+                              const SizedBox(height: 6),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () async {
+                                  final picked = await showCountryPickerSheet(
+                                    context,
+                                    currentCode: rivals.countryCode,
+                                  );
+                                  if (picked == null) return;
+                                  await rivals.setCountryCode(
+                                      picked.isEmpty ? null : picked);
+                                },
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 6),
+                                  child: Row(
+                                    children: [
+                                      Text(
+                                        countryFlag(rivals.countryCode),
+                                        style: const TextStyle(fontSize: 17),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          findCountry(rivals.countryCode)
+                                                  ?.name ??
+                                              'Country not set (optional)',
+                                          style: GoogleFonts.manrope(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: theme.text,
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        rivals.countryCode != null
+                                            ? 'Change'
+                                            : 'Set',
+                                        style: GoogleFonts.manrope(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: theme.primary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                         ),

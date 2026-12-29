@@ -107,16 +107,22 @@ void main() {
   });
 
   group('Forge levels and motivation', () {
-    test('forgeLevelForStreak matches RivalsService.levelForStreak and HTML names', () {
+    test('forgeLevelForStreak matches RivalsService.levelForStreak multi-year ladder', () {
       expect(forgeLevelForStreak(0).current.name, 'Fast Start');
       expect(forgeLevelForStreak(6).current.level, 1);
       expect(forgeLevelForStreak(7).current.name, 'Momentum');
       expect(forgeLevelForStreak(21).current.name, 'Locked In');
-      expect(forgeLevelForStreak(30).current.name, 'Elite');
-      expect(forgeLevelForStreak(45).current.name, 'Legendary');
-      expect(forgeLevelForStreak(45).next, isNull);
+      expect(forgeLevelForStreak(45).current.name, 'Elite');
+      expect(forgeLevelForStreak(90).current.name, 'Master');
+      expect(forgeLevelForStreak(180).current.name, 'Grandmaster');
+      expect(forgeLevelForStreak(365).current.name, 'Legend');
+      expect(forgeLevelForStreak(365).current.level, RivalsService.globalLegendsMinLevel);
+      expect(forgeLevelForStreak(730).current.name, 'Titan');
+      expect(forgeLevelForStreak(1095).current.name, 'Mythic');
+      expect(forgeLevelForStreak(1825).current.name, 'Immortal');
+      expect(forgeLevelForStreak(1825).next, isNull);
 
-      for (final s in [0, 3, 7, 14, 21, 29, 30, 44, 45, 90]) {
+      for (final s in [0, 6, 7, 21, 44, 45, 90, 179, 180, 364, 365, 730, 1095, 1825, 2500]) {
         expect(RivalsService.levelForStreak(s), forgeLevelForStreak(s).current.level);
       }
     });
@@ -135,8 +141,12 @@ void main() {
         '11 more streak days to reach Locked In. Keep pushing.',
       );
       expect(
-        nextLevelMotivation(45),
-        'Legendary status achieved. You are at the top.',
+        nextLevelMotivation(364),
+        '1 more streak day to reach Legend. Keep pushing.',
+      );
+      expect(
+        nextLevelMotivation(1825),
+        'Immortal status achieved. You are at the very top.',
       );
     });
   });
