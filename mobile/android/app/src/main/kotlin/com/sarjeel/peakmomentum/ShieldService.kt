@@ -163,14 +163,15 @@ class ShieldService : Service() {
 
         Prefs.addUsageMs(this, fgPkg, deltaMs)
 
-        if (Prefs.isTempAllowed(this, fgPkg)) {
+        val blockedSet = Prefs.getBlockedApps(this)
+        val isStrictLocked = blockedSet.contains(fgPkg) || Prefs.isTimedBlocked(this, fgPkg)
+        if (!isStrictLocked && Prefs.isTempAllowed(this, fgPkg)) {
             if (BlockOverlayManager.isShowingFor(fgPkg)) {
                 BlockOverlayManager.dismiss()
             }
             return
         }
 
-        val blockedSet = Prefs.getBlockedApps(this)
         val studyParent = Prefs.getActiveStudyParentForPackage(this, fgPkg)
         val limit = Prefs.getLimit(this, fgPkg)
         val usageMap = Prefs.getUsageToday(this)[fgPkg]
@@ -188,6 +189,7 @@ class ShieldService : Service() {
         }
 
         val isBlocked = blockedSet.contains(fgPkg) ||
+            Prefs.isTimedBlocked(this, fgPkg) ||
             studyParent != null ||
             Prefs.isFocusGuardActiveForPackage(this, fgPkg) ||
             (limit != null && (usageMins >= limit.dailyMinutes || opens > limit.maxOpens))

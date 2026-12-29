@@ -33,12 +33,14 @@ object Prefs {
     private const val KEY_FOCUS_GUARD_ENABLED = "focus_guard_enabled"
     private const val KEY_FOCUS_GUARD_START = "focus_guard_start"
     private const val KEY_FOCUS_GUARD_END = "focus_guard_end"
+    private const val KEY_TIMED_BLOCKS = "timed_block_until"
     private const val FLUTTER_PREFS_NAME = "FlutterSharedPreferences"
     private const val FLUTTER_HABITS_KEY = "flutter.pm_habits"
     private const val FLUTTER_HABITS_DIRTY_KEY = "flutter.pm_habits_dirty_from_native"
 
     const val MAX_TASK_UNLOCKS_PER_DAY = 3
     const val TASK_UNLOCK_MS = 10 * 60 * 1000L
+    const val MIN_TIMED_BLOCK_MS = 30 * 60 * 1000L
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -343,9 +345,56 @@ object Prefs {
         val emoji: String
     )
 
+    @Synchronized
+    fun setTimedBlocks(context: Context, blocks: Map<String, Long>) {
+        val now = System.currentTimeMillis()
+        val obj = JSONObject()
+        for ((pkg, untilMs) in blocks) {
+            if (pkg.isNotEmpty() && untilMs > now) {
+                obj.put(pkg, untilMs)
+            }
+        }
+        prefs(context).edit().putString(KEY_TIMED_BLOCKS, obj.toString()).apply()
+    }
+
+    @Synchronized
+    fun getTimedBlockRemainingMs(context: Context, pkg: String): Long {
+        if (pkg.isEmpty()) return 0L
+        val raw = prefs(context).getString(KEY_TIMED_BLOCKS, "{}") ?: "{}"
+        val obj = try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            return 0L
+        }
+        val until = obj.optLong(pkg, 0L)
+        if (until <= 0L) return 0L
+        val remaining = until - System.currentTimeMillis()
+        if (remaining <= 0L) {
+            obj.remove(pkg)
+            prefs(context).edit().putString(KEY_TIMED_BLOCKS, obj.toString()).apply()
+            return 0L
+        }
+        return remaining
+    }
+
+    fun isTimedBlocked(context: Context, pkg: String): Boolean =
+        getTimedBlockRemainingMs(context, pkg) > 0L
+
+    fun formatRemainingTime(remainingMs: Long): String {
+        val totalSecs = ((remainingMs.coerceAtLeast(0L)) + 999L) / 1000L
+        val mins = totalSecs / 60L
+        val secs = totalSecs % 60L
+        return if (mins > 0L) {
+            "${mins}m ${secs.toString().padStart(2, '0')}s"
+        } else {
+            "${secs}s"
+        }
+    }
+
     fun canBypassWithTask(context: Context, pkg: String): Boolean {
         if (pkg.isEmpty()) return false
         if (getBlockedApps(context).contains(pkg)) return false
+        if (isTimedBlocked(context, pkg)) return false
         if (getParentSource(context, pkg) != null) return false
         if (getActiveStudyParentForPackage(context, pkg) != null) return false
         if (isFocusGuardActiveForPackage(context, pkg)) return false

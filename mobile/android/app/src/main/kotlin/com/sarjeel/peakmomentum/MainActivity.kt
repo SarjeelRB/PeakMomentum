@@ -108,6 +108,20 @@ class MainActivity : FlutterActivity() {
                         android.util.Log.d("PMShield", "setBlockedApps: ${packages.size}")
                         result.success(true)
                     }
+                    "setTimedBlocks" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val raw = call.arguments as? Map<String, Any?> ?: emptyMap()
+                        val blocks = mutableMapOf<String, Long>()
+                        for ((pkg, v) in raw) {
+                            val untilMs = (v as? Number)?.toLong() ?: 0L
+                            if (pkg.isNotEmpty() && untilMs > 0L) {
+                                blocks[pkg] = untilMs
+                            }
+                        }
+                        Prefs.setTimedBlocks(this, blocks)
+                        android.util.Log.d("PMShield", "setTimedBlocks: ${blocks.size}")
+                        result.success(true)
+                    }
                     "setLimits" -> {
                         @Suppress("UNCHECKED_CAST")
                         val limits = call.arguments as? Map<String, Map<String, Any?>> ?: emptyMap()

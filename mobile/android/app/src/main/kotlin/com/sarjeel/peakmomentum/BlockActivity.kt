@@ -59,8 +59,9 @@ class BlockActivity : Activity() {
     private fun renderUi(pkg: String) {
         currentPkg = pkg
         val appName = resolveAppName(pkg)
-        val limit = Prefs.getLimit(this, pkg)
         val isHardLocked = Prefs.getBlockedApps(this).contains(pkg)
+        val timedRemainingMs = Prefs.getTimedBlockRemainingMs(this, pkg)
+        val isTimedBlock = timedRemainingMs > 0L
         val parentSource = Prefs.getParentSource(this, pkg)
             ?: Prefs.getActiveStudyParentForPackage(this, pkg)
         val canUseTaskUnlock = Prefs.canBypassWithTask(this, pkg)
@@ -71,10 +72,6 @@ class BlockActivity : Activity() {
         } else {
             emptyList()
         }
-        val defaultSessionMins = Prefs.getDefaultSessionMinutes(this)
-        val tempAllowMs = defaultSessionMins * 60L * 1000L
-        val breathingEnabled = limit?.breathingEnabled ?: true
-        val delaySeconds = (limit?.delaySeconds ?: Prefs.getDefaultDelaySeconds(this)).coerceAtLeast(1)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -107,7 +104,7 @@ class BlockActivity : Activity() {
             setTextColor(Color.parseColor("#B0B0B0"))
             textSize = 15f
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, if (parentSource != null || isHardLocked || focusGuardOn) 12 else 40)
+            setPadding(0, 0, 0, if (parentSource != null || isHardLocked || isTimedBlock || focusGuardOn) 12 else 40)
         }
 
         val restrictionLine = when {
@@ -120,7 +117,15 @@ class BlockActivity : Activity() {
                 setPadding(0, 0, 0, 36)
             }
             isHardLocked -> TextView(this).apply {
-                text = "Hard locked · cannot be unlocked here"
+                text = "Blocked for the whole day · cannot be unlocked here"
+                setTextColor(Color.parseColor("#F87171"))
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, 36)
+            }
+            isTimedBlock -> TextView(this).apply {
+                text = "Strict block · ${Prefs.formatRemainingTime(timedRemainingMs)} remaining"
                 setTextColor(Color.parseColor("#F87171"))
                 textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
@@ -176,26 +181,6 @@ class BlockActivity : Activity() {
             }
         } else null
 
-        val unblockBtn = Button(this).apply {
-            text = if (breathingEnabled) "Breathe... (${delaySeconds}s)" else "Unblock for $defaultSessionMins min"
-            isEnabled = !breathingEnabled
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1F1F1F"))
-                setStroke(2, Color.parseColor("#333333"))
-                cornerRadius = 32f
-            }
-            setPadding(48, 28, 48, 28)
-            setOnClickListener {
-                if (pkg.isNotEmpty() && Prefs.canBypassWithTask(this@BlockActivity, pkg)) {
-                    Prefs.setTempAllow(this@BlockActivity, pkg, tempAllowMs)
-                    packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) }
-                }
-                finish()
-            }
-        }
-
         val btnParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -212,23 +197,17 @@ class BlockActivity : Activity() {
             root.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 24) })
             root.addView(completeTaskBtn, btnParams)
         }
-        if (canUseTaskUnlock) {
-            root.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 24) })
-            root.addView(unblockBtn, btnParams)
-        }
 
         setContentView(root)
 
-        if (canUseTaskUnlock && breathingEnabled) {
-            timer = object : CountDownTimer(delaySeconds * 1000L, 1000L) {
+        if (isTimedBlock && !isHardLocked && parentSource == null && restrictionLine != null) {
+            timer = object : CountDownTimer(timedRemainingMs, 1000L) {
                 override fun onTick(millisUntilFinished: Long) {
-                    val secs = (millisUntilFinished / 1000L) + 1
-                    unblockBtn.text = "Take a breath... (${secs}s)"
+                    restrictionLine.text = "Strict block · ${Prefs.formatRemainingTime(millisUntilFinished)} remaining"
                 }
 
                 override fun onFinish() {
-                    unblockBtn.isEnabled = true
-                    unblockBtn.text = "Unblock for $defaultSessionMins min"
+                    restrictionLine.text = "Block time ended. You can reopen $appName."
                 }
             }.start()
         }

@@ -1,4 +1,8 @@
 class ShieldApp {
+  static const String modeThirtyMinutes = '30m';
+  static const String modeWholeDay = 'whole_day';
+  static const int thirtyMinutesMs = 30 * 60 * 1000;
+
   final String id;
   final String name;
   final String icon; // emoji or icon name
@@ -12,6 +16,8 @@ class ShieldApp {
   int sessionLimitMinutes;
   bool isHardLocked;
   bool isProtected;
+  String blockMode;
+  int blockedUntilMs;
 
   ShieldApp({
     required this.id,
@@ -27,7 +33,22 @@ class ShieldApp {
     this.sessionLimitMinutes = 5,
     this.isHardLocked = false,
     this.isProtected = true,
-  });
+    String? blockMode,
+    this.blockedUntilMs = 0,
+  }) : blockMode = blockMode ?? (isHardLocked ? modeWholeDay : modeThirtyMinutes);
+
+  bool isTimedBlockActiveAt([int? nowMs]) =>
+      blockedUntilMs > (nowMs ?? DateTime.now().millisecondsSinceEpoch);
+
+  bool get isTimedBlockActive => isTimedBlockActiveAt();
+
+  int remainingTimedBlockMinutes([int? nowMs]) {
+    final diff = blockedUntilMs - (nowMs ?? DateTime.now().millisecondsSinceEpoch);
+    if (diff <= 0) return 0;
+    return (diff / 60000).ceil();
+  }
+
+  bool get isStrictBlocked => isHardLocked || isTimedBlockActive;
 
   bool get isOverLimit => usageMinutes >= dailyLimitMinutes || openCount > maxOpens;
 
@@ -50,23 +71,31 @@ class ShieldApp {
         'sessionLimitMinutes': sessionLimitMinutes,
         'isHardLocked': isHardLocked,
         'isProtected': isProtected,
+        'blockMode': blockMode,
+        'blockedUntilMs': blockedUntilMs,
       };
 
-  factory ShieldApp.fromJson(Map<String, dynamic> json) => ShieldApp(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        icon: json['icon'] as String? ?? '📱',
-        iconBase64: json['iconBase64'] as String? ?? '',
-        category: json['category'] as String? ?? 'Social',
-        usageMinutes: (json['usageMinutes'] as num?)?.toInt() ?? 0,
-        dailyLimitMinutes: (json['dailyLimitMinutes'] as num?)?.toInt() ?? 30,
-        openCount: (json['openCount'] as num?)?.toInt() ?? 0,
-        maxOpens: (json['maxOpens'] as num?)?.toInt() ?? 5,
-        delaySeconds: (json['delaySeconds'] as num?)?.toInt() ?? 10,
-        sessionLimitMinutes: (json['sessionLimitMinutes'] as num?)?.toInt() ?? 5,
-        isHardLocked: json['isHardLocked'] as bool? ?? false,
-        isProtected: json['isProtected'] as bool? ?? true,
-      );
+  factory ShieldApp.fromJson(Map<String, dynamic> json) {
+    final hardLocked = json['isHardLocked'] as bool? ?? false;
+    return ShieldApp(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      icon: json['icon'] as String? ?? '📱',
+      iconBase64: json['iconBase64'] as String? ?? '',
+      category: json['category'] as String? ?? 'Social',
+      usageMinutes: (json['usageMinutes'] as num?)?.toInt() ?? 0,
+      dailyLimitMinutes: (json['dailyLimitMinutes'] as num?)?.toInt() ?? 30,
+      openCount: (json['openCount'] as num?)?.toInt() ?? 0,
+      maxOpens: (json['maxOpens'] as num?)?.toInt() ?? 5,
+      delaySeconds: (json['delaySeconds'] as num?)?.toInt() ?? 10,
+      sessionLimitMinutes: (json['sessionLimitMinutes'] as num?)?.toInt() ?? 5,
+      isHardLocked: hardLocked,
+      isProtected: json['isProtected'] as bool? ?? true,
+      blockMode: json['blockMode'] as String? ??
+          (hardLocked ? modeWholeDay : modeThirtyMinutes),
+      blockedUntilMs: (json['blockedUntilMs'] as num?)?.toInt() ?? 0,
+    );
+  }
 
   ShieldApp copyWith({
     String? name,
@@ -79,7 +108,10 @@ class ShieldApp {
     int? sessionLimitMinutes,
     bool? isHardLocked,
     bool? isProtected,
+    String? blockMode,
+    int? blockedUntilMs,
   }) {
+    final nextHard = isHardLocked ?? this.isHardLocked;
     return ShieldApp(
       id: id,
       name: name ?? this.name,
@@ -92,8 +124,10 @@ class ShieldApp {
       maxOpens: maxOpens ?? this.maxOpens,
       delaySeconds: delaySeconds ?? this.delaySeconds,
       sessionLimitMinutes: sessionLimitMinutes ?? this.sessionLimitMinutes,
-      isHardLocked: isHardLocked ?? this.isHardLocked,
+      isHardLocked: nextHard,
       isProtected: isProtected ?? this.isProtected,
+      blockMode: blockMode ?? this.blockMode,
+      blockedUntilMs: blockedUntilMs ?? this.blockedUntilMs,
     );
   }
 }

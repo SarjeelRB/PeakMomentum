@@ -205,16 +205,13 @@ object BlockOverlayManager {
 
     private fun buildOverlayView(context: Context, pkg: String): View {
         val appName = resolveAppName(context, pkg)
-        val limit = Prefs.getLimit(context, pkg)
         val isHardLocked = Prefs.getBlockedApps(context).contains(pkg)
+        val timedRemainingMs = Prefs.getTimedBlockRemainingMs(context, pkg)
+        val isTimedBlock = timedRemainingMs > 0L
         val parentSource = Prefs.getParentSource(context, pkg)
             ?: Prefs.getActiveStudyParentForPackage(context, pkg)
         val focusGuardOn = Prefs.isFocusGuardActiveForPackage(context, pkg)
         val canBypass = Prefs.canBypassWithTask(context, pkg)
-        val defaultSessionMins = Prefs.getDefaultSessionMinutes(context)
-        val tempAllowMs = defaultSessionMins * 60L * 1000L
-        val breathingEnabled = limit?.breathingEnabled ?: true
-        val delaySeconds = (limit?.delaySeconds ?: Prefs.getDefaultDelaySeconds(context)).coerceAtLeast(1)
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -257,13 +254,14 @@ object BlockOverlayManager {
 
         val reason = when {
             parentSource != null -> "Set by $parentSource"
-            isHardLocked -> "Hard locked · cannot be unlocked here"
+            isHardLocked -> "Blocked for the whole day · cannot be unlocked here"
+            isTimedBlock -> "$appName is strictly blocked · ${Prefs.formatRemainingTime(timedRemainingMs)} remaining"
             focusGuardOn -> "Blocked during your Focus Guard window"
             else -> "$appName passed its daily limit."
         }
         val subtitle = TextView(context).apply {
             text = reason
-            setTextColor(Color.parseColor("#B0B0B0"))
+            setTextColor(if (isHardLocked || isTimedBlock) Color.parseColor("#F87171") else Color.parseColor("#B0B0B0"))
             textSize = 15f
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 40)
@@ -294,7 +292,17 @@ object BlockOverlayManager {
         root.addView(subtitle)
         root.addView(homeBtn, btnParams)
 
-        if (canBypass) {
+        if (isTimedBlock && !isHardLocked && parentSource == null) {
+            timer = object : CountDownTimer(timedRemainingMs, 1000L) {
+                override fun onTick(millisUntilFinished: Long) {
+                    subtitle.text = "$appName is strictly blocked · ${Prefs.formatRemainingTime(millisUntilFinished)} remaining"
+                }
+
+                override fun onFinish() {
+                    subtitle.text = "Block time ended. You can reopen $appName."
+                }
+            }.start()
+        } else if (canBypass) {
             val taskBtn = Button(context).apply {
                 text = "Complete a habit (+10 min)"
                 setTextColor(Color.parseColor("#FF906A"))
@@ -323,41 +331,6 @@ object BlockOverlayManager {
             }
             root.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(1, 24) })
             root.addView(taskBtn, btnParams)
-
-            val unblockBtn = Button(context).apply {
-                text = if (breathingEnabled) "Breathe... (${delaySeconds}s)" else "Unblock for $defaultSessionMins min"
-                isEnabled = !breathingEnabled
-                setTextColor(Color.WHITE)
-                textSize = 13f
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#1F1F1F"))
-                    setStroke(2, Color.parseColor("#333333"))
-                    cornerRadius = 32f
-                }
-                setPadding(48, 28, 48, 28)
-                setOnClickListener {
-                    if (Prefs.canBypassWithTask(context, pkg)) {
-                        Prefs.setTempAllow(context, pkg, tempAllowMs)
-                    }
-                    dismissInternal()
-                }
-            }
-            root.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(1, 24) })
-            root.addView(unblockBtn, btnParams)
-
-            if (breathingEnabled) {
-                timer = object : CountDownTimer(delaySeconds * 1000L, 1000L) {
-                    override fun onTick(millisUntilFinished: Long) {
-                        val secs = (millisUntilFinished / 1000L) + 1
-                        unblockBtn.text = "Take a breath... (${secs}s)"
-                    }
-
-                    override fun onFinish() {
-                        unblockBtn.isEnabled = true
-                        unblockBtn.text = "Unblock for $defaultSessionMins min"
-                    }
-                }.start()
-            }
         }
 
         return root

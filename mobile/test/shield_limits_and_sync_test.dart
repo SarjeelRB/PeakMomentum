@@ -27,6 +27,34 @@ void main() {
       app.usageMinutes = 30;
       expect(app.isOverLimit, isTrue);
     });
+
+    test('supports 30-min timed block and whole-day block modes', () {
+      const now = 1000000;
+      final timed = ShieldApp(
+        id: 'com.google.android.youtube',
+        name: 'YouTube',
+        icon: '▶️',
+        blockMode: ShieldApp.modeThirtyMinutes,
+        blockedUntilMs: now + ShieldApp.thirtyMinutesMs,
+      );
+      expect(timed.isTimedBlockActiveAt(now), isTrue);
+      expect(timed.remainingTimedBlockMinutes(now), 30);
+      expect(timed.isTimedBlockActiveAt(now + ShieldApp.thirtyMinutesMs), isFalse);
+      expect(timed.remainingTimedBlockMinutes(now + ShieldApp.thirtyMinutesMs), 0);
+
+      final roundTrip = ShieldApp.fromJson(timed.toJson());
+      expect(roundTrip.blockMode, ShieldApp.modeThirtyMinutes);
+      expect(roundTrip.blockedUntilMs, now + ShieldApp.thirtyMinutesMs);
+
+      final wholeDay = ShieldApp(
+        id: 'com.instagram.android',
+        name: 'Instagram',
+        icon: '📸',
+        isHardLocked: true,
+      );
+      expect(wholeDay.blockMode, ShieldApp.modeWholeDay);
+      expect(wholeDay.isStrictBlocked, isTrue);
+    });
   });
 
   group('ShieldService.computeNativeBlockDelta', () {

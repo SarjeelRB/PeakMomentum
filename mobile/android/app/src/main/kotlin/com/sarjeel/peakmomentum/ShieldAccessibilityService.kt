@@ -54,7 +54,9 @@ class ShieldAccessibilityService : AccessibilityService() {
             Log.d("PMShield", "Skip $pkg: shield_active is false")
             return
         }
-        if (Prefs.isTempAllowed(this, pkg)) {
+        val isStrictLocked = Prefs.getBlockedApps(this).contains(pkg) ||
+            Prefs.isTimedBlocked(this, pkg)
+        if (!isStrictLocked && Prefs.isTempAllowed(this, pkg)) {
             if (BlockOverlayManager.isShowingFor(pkg)) {
                 BlockOverlayManager.dismiss()
             }
@@ -120,6 +122,7 @@ class ShieldAccessibilityService : AccessibilityService() {
 
     private fun isPackageBlocked(pkg: String): Boolean {
         if (Prefs.getBlockedApps(this).contains(pkg)) return true
+        if (Prefs.isTimedBlocked(this, pkg)) return true
         if (Prefs.getActiveStudyParentForPackage(this, pkg) != null) return true
         if (Prefs.isFocusGuardActiveForPackage(this, pkg)) return true
 

@@ -281,6 +281,13 @@ class ShieldService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<void> setTimedBlocks(Map<String, int> blocks) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('setTimedBlocks', blocks);
+    } catch (_) {}
+  }
+
   Future<void> setLimits(Map<String, Map<String, dynamic>> limits) async {
     if (!isSupported) return;
     try {
@@ -458,20 +465,26 @@ class ShieldService extends ChangeNotifier {
 
   Future<void> syncNativeConfig() async {
     if (!isSupported) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     final hardBlocked = _apps
         .where((a) => a.isProtected && a.isHardLocked)
         .map((a) => a.id)
         .toList();
+    final timedBlocks = <String, int>{};
     final limits = <String, Map<String, dynamic>>{};
     for (final app in _apps.where((a) => a.isProtected)) {
+      if (!app.isHardLocked && app.isTimedBlockActiveAt(nowMs)) {
+        timedBlocks[app.id] = app.blockedUntilMs;
+      }
       limits[app.id] = {
         'dailyMinutes': app.dailyLimitMinutes,
         'maxOpens': app.maxOpens,
-        'delaySeconds': app.delaySeconds,
-        'breathingEnabled': app.delaySeconds > 0,
+        'delaySeconds': 0,
+        'breathingEnabled': false,
       };
     }
     await setBlockedApps(hardBlocked);
+    await setTimedBlocks(timedBlocks);
     await setLimits(limits);
     final settings = AppSettingsService.instance;
     await setShieldDefaults(
@@ -496,9 +509,14 @@ class ShieldService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setProtectedApps(List<InstalledAppInfo> selected) async {
+  Future<void> setProtectedApps(
+    List<InstalledAppInfo> selected, {
+    String blockMode = ShieldApp.modeThirtyMinutes,
+  }) async {
     final existingById = {for (final a in _apps) a.id: a};
     final settings = AppSettingsService.instance;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final isWholeDay = blockMode == ShieldApp.modeWholeDay;
     _apps = selected.map((info) {
       final prev = existingById[info.package];
       if (prev != null) {
@@ -513,8 +531,11 @@ class ShieldService extends ChangeNotifier {
         icon: '📱',
         iconBase64: info.iconBase64,
         category: 'Android App',
-        delaySeconds: settings.defaultDelaySecs,
+        delaySeconds: 0,
         sessionLimitMinutes: settings.defaultSessionMins,
+        isHardLocked: isWholeDay,
+        blockMode: blockMode,
+        blockedUntilMs: isWholeDay ? 0 : nowMs + ShieldApp.thirtyMinutesMs,
       );
     }).toList();
 
