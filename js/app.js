@@ -70,13 +70,23 @@ function getProgressStats() {
   var bestStreak = 0;
   var currentStreak = 0;
   var runningStreak = 0;
+  var perfectDays = 0;
   var prevDay = null;
 
   timeline.forEach(function(dayKey) {
-    var entry = dayKey === today ? { done: todayDone, pct: todayPct } : history[dayKey];
+    var isToday = dayKey === today;
+    var entry = isToday
+      ? { done: todayDone, total: todayTotal, pct: todayPct, frozen: false }
+      : history[dayKey];
     var done = entry && typeof entry.done === 'number' ? entry.done : 0;
     var pct = entry && typeof entry.pct === 'number' ? entry.pct : 0;
-    if (done > 0 || pct > 0) {
+    var isFrozen = !!(entry && entry.frozen);
+
+    if (!isFrozen && pct === 100 && (!isToday || todayTotal > 0)) {
+      perfectDays++;
+    }
+
+    if (done > 0 || pct > 0 || isFrozen) {
       if (prevDay) {
         var diff = Math.round((new Date(dayKey) - new Date(prevDay)) / 86400000);
         runningStreak = diff === 1 ? runningStreak + 1 : 1;
@@ -102,7 +112,8 @@ function getProgressStats() {
     if (!entry) break;
     var done = typeof entry.done === 'number' ? entry.done : 0;
     var pct = typeof entry.pct === 'number' ? entry.pct : 0;
-    if (done > 0 || pct > 0) {
+    var isFrozen = !!entry.frozen;
+    if (done > 0 || pct > 0 || isFrozen) {
       currentStreak++;
       cursor.setDate(cursor.getDate() - 1);
     } else {
@@ -121,6 +132,7 @@ function getProgressStats() {
     totalDays: orderedDays.length + (todayTotal ? 1 : 0),
     bestStreak: bestStreak,
     currentStreak: currentStreak,
+    perfectDays: perfectDays,
     totalFocusMins: totalMins,
     history: history
   };
@@ -1968,9 +1980,8 @@ function useFreeze() {
 
   var hist = PM.history;
   if (!hist[yKey]) {
-    hist[yKey] = { done: 0, total: 1, pct: 100, frozen: true };
+    hist[yKey] = { done: 0, total: 1, pct: 0, frozen: true };
   } else {
-    hist[yKey].pct = 100;
     hist[yKey].frozen = true;
   }
   PM.history = hist;
@@ -4143,6 +4154,7 @@ function renderAchievements() {
   var stats = getProgressStats();
   var streak = stats.currentStreak;
   var bestStreak = stats.bestStreak;
+  var perfectDays = stats.perfectDays || 0;
 
   // ── Momentum Score (reuse MS if available) ──
   var score = typeof MS !== 'undefined' ? MS.compute().total : 0;
@@ -4243,8 +4255,8 @@ function renderAchievements() {
     { id: 'streak21',  icon: '⚡', name: 'Focus Beast',    desc: '21-day streak',   earned: streak >= 21  },
     { id: 'streak30',  icon: '💎', name: 'Diamond Mind',   desc: '30-day streak',   earned: streak >= 30  },
     { id: 'streak60',  icon: '👑', name: 'Iron Will',      desc: '60-day streak',   earned: streak >= 60  },
-    { id: 'perfect1',  icon: '✅', name: 'Perfect Day',    desc: '100% in a day',   earned: bestStreak >= 1},
-    { id: 'perfect7',  icon: '🏆', name: 'Perfect Week',   desc: '7 perfect days',  earned: bestStreak >= 7},
+    { id: 'perfect1',  icon: '✅', name: 'Perfect Day',    desc: '100% in a day',   earned: perfectDays >= 1},
+    { id: 'perfect7',  icon: '🏆', name: 'Perfect Week',   desc: '7 perfect days',  earned: perfectDays >= 7},
     { id: 'focus5',    icon: '🧠', name: 'Deep Worker',    desc: '5 focus sessions', earned: (function(){
         var s = JSON.parse(localStorage.getItem('pm-focus-sessions') || '[]');
         return s.length >= 5;
