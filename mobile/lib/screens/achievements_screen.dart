@@ -130,7 +130,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   bool _showAllForged = false;
   bool _showAllUnforged = false;
   bool _legendsCountryOnly = false;
-  bool _legendsLoading = false;
+  final bool _legendsLoading = false;
   int _streak = 0;
   int _perfectStreak = 0;
   int _bestStreak = 0;
@@ -149,28 +149,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
   void initState() {
     super.initState();
     _loadStats();
-  }
-
-  Future<void> _reloadLegends({bool? countryOnly}) async {
-    final useCountry = countryOnly ?? _legendsCountryOnly;
-    final myCountry = RivalsService.instance.countryCode;
-    final effectiveCountry =
-        useCountry && myCountry != null ? myCountry : null;
-    if (mounted) {
-      setState(() {
-        _legendsCountryOnly = useCountry && myCountry != null;
-        _legendsLoading = true;
-      });
-    }
-    final res = await RivalsService.instance.loadGlobalLegends(
-      limit: 10,
-      countryCode: effectiveCountry,
-    );
-    if (!mounted) return;
-    setState(() {
-      _legends = res;
-      _legendsLoading = false;
-    });
   }
 
   Future<void> _loadStats() async {
@@ -1707,222 +1685,403 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     );
   }
 
-  Widget _buildYourRivalCard(ArenaSnapshot arena, AppTheme theme) {
-    final matchup = arena.rivalMatchup;
+  Future<void> _showAddRivalDialog(AppTheme theme) async {
+    final rivals = RivalsService.instance;
+    if (!rivals.isSignedIn) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please sign in first to add a rival.'),
+        ),
+      );
+      return;
+    }
 
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.cardPadding),
-      decoration: theme.cardDecoration,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    final controller = TextEditingController();
+    String? errorText;
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: theme.cardBg,
+          title: Text('Add Rival', style: theme.title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: GradientHeading(
-                    prefix: 'Your ',
-                    highlighted: 'rival',
-                    style: theme.title,
-                    baseColor: theme.text,
-                  ),
+              Text(
+                'Enter your rival\'s @username to compare streaks in Momentum Arena. Both users must opt in under Settings → Challenge & Compete.',
+                style: theme.caption.copyWith(fontSize: 12.5),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                textInputAction: TextInputAction.done,
+                style: theme.body,
+                decoration: InputDecoration(
+                  prefixText: '@',
+                  hintText: 'username',
+                  errorText: errorText,
                 ),
               ),
-              if (matchup != null) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: (matchup.isAhead
-                            ? AppStatsColors.mint
-                            : AppStatsColors.rose)
-                        .withOpacity(0.16),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    matchup.deltaLabel,
-                    style: theme.caption.copyWith(
-                      color: matchup.isAhead
-                          ? AppStatsColors.mint
-                          : AppStatsColors.rose,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
-          const SizedBox(height: 12),
-          if (matchup == null) ...[
-            Text(
-              'Challenge someone in Settings → Challenge & Compete to see your closest weekly rival here.',
-              style: theme.caption,
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
             ),
-          ] else ...[
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () {
-                  final r = matchup.rival;
-                  final rivalRank =
-                      arena.leaderboard.indexWhere((e) => e.uid == r.uid) + 1;
-                  final note = r.isHidden
-                      ? null
-                      : matchup.isAhead
-                          ? (matchup.delta == 0
-                              ? 'You\'re tied with @${r.username} at ${r.weeklyPoints} pts this week!'
-                              : 'You\'re ${matchup.delta} pts ahead of @${r.username} this week. Keep completing habits to stay on top!')
-                          : '@${r.username} is ${-matchup.delta} pts ahead of you this week. Complete habits and focus sessions to overtake them!';
+            ElevatedButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final raw = controller.text.trim().replaceFirst(
+                            RegExp(r'^@+'),
+                            '',
+                          );
+                      setDialogState(() {
+                        saving = true;
+                        errorText = null;
+                      });
+                      try {
+                        await rivals.addFriendByUsername(raw);
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Added @$raw to Momentum Arena.'),
+                            ),
+                          );
+                          await _loadStats();
+                        }
+                      } catch (e) {
+                        setDialogState(() {
+                          saving = false;
+                          errorText = e.toString();
+                        });
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Add Rival'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+  }
+
+  Widget _buildYourRivalCard(ArenaSnapshot arena, AppTheme theme) {
+    final matchup = arena.rivalMatchup;
+    final myStreak = arena.me.streak;
+    final isDark = theme.isDark;
+    final cardDecoration = BoxDecoration(
+      gradient: isDark
+          ? const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF1A1A1A), Color(0xFF131313)],
+            )
+          : null,
+      color: isDark ? null : theme.cardBg,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(
+        color: isDark
+            ? const Color(0xFFFF906A).withOpacity(0.22)
+            : theme.accent.withOpacity(0.25),
+      ),
+    );
+
+    final rival = matchup?.rival;
+    final isBehind = matchup != null && matchup.delta < 0;
+    final streakGap = matchup == null ? 0 : (rival!.streak - myStreak);
+    final daysToOvertake = isBehind ? (streakGap + 1) : 0;
+    final progress = rival == null
+        ? 0.0
+        : isBehind
+            ? (rival.streak > 0
+                ? (myStreak / rival.streak).clamp(0.0, 1.0)
+                : 0.0)
+            : 1.0;
+
+    final String tipText;
+    if (rival == null) {
+      tipText =
+          'Add a rival by @username in Momentum Arena to start competing!';
+    } else if (isBehind) {
+      tipText =
+          'Complete $daysToOvertake more habit ${daysToOvertake == 1 ? 'day' : 'days'} to overtake @${rival.username}!';
+    } else if (streakGap == 0) {
+      tipText =
+          'You\'re tied with @${rival.username} at $myStreak days! Complete 1 more day to take #1.';
+    } else {
+      tipText =
+          'You\'re #1 — $streakGap ${streakGap == 1 ? 'day' : 'days'} ahead of @${rival.username}. Keep your streak alive!';
+    }
+
+    return Container(
+      decoration: cardDecoration,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: rival == null
+              ? () => _showAddRivalDialog(theme)
+              : () {
+                  final rivalRank = arena.leaderboard
+                          .indexWhere((e) => e.uid == rival.uid) +
+                      1;
                   _showPlayerDetailSheet(
                     context: context,
                     theme: theme,
                     sourceLabel: 'Momentum Arena',
                     rank: rivalRank > 0 ? rivalRank : 1,
-                    username: r.username,
-                    level: r.level,
-                    streak: r.streak,
-                    weeklyPoints: r.weeklyPoints,
-                    tierName: ArenaTierConfig.forPoints(r.weeklyPoints).name,
+                    username: rival.username,
+                    level: rival.level,
+                    streak: rival.streak,
+                    weeklyPoints: rival.weeklyPoints,
+                    tierName: ArenaTierConfig.forPoints(rival.weeklyPoints).name,
                     isMe: false,
-                    isHidden: r.isHidden,
-                    totalHabitsDone: r.totalHabitsDone,
-                    forgedBadgesCount: r.forgedBadgesCount,
-                    bestStreak: r.bestStreak,
-                    countryCode: r.countryCode,
-                    standingNote: note,
+                    isHidden: rival.isHidden,
+                    totalHabitsDone: rival.totalHabitsDone,
+                    forgedBadgesCount: rival.forgedBadgesCount,
+                    bestStreak: rival.bestStreak,
+                    countryCode: rival.countryCode,
+                    standingNote: tipText,
                   );
                 },
+          child: Stack(
+            children: [
+              Positioned(
+                right: 14,
+                top: 14,
                 child: Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: theme.highCardDecoration,
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 20,
-                        backgroundColor: AppStatsColors.coral.withOpacity(0.18),
-                        child: Text(
-                          matchup.rival.username.isNotEmpty
-                              ? matchup.rival.username[0].toUpperCase()
-                              : 'R',
-                          style: theme.bodyStrong
-                              .copyWith(color: AppStatsColors.coral),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '@${matchup.rival.username}',
-                              style: theme.bodyStrong,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              matchup.rival.isHidden
-                                  ? 'Hidden from leaderboards'
-                                  : 'Level ${matchup.rival.level} · ${matchup.rival.streak}d streak',
-                              style: theme.caption,
-                            ),
-                          ],
-                        ),
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            '${matchup.rival.weeklyPoints}',
-                            style: theme.title
-                                .copyWith(color: AppStatsColors.yellow),
-                          ),
-                          Text('pts', style: theme.caption),
-                        ],
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(Icons.chevron_right_rounded,
-                          size: 18, color: theme.textSecondary),
-                    ],
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: rival != null && !isBehind
+                        ? AppStatsColors.mint
+                        : theme.accent,
+                    shape: BoxShape.circle,
                   ),
                 ),
               ),
-            ),
-          ],
-        ],
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.cardPadding),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.bolt_rounded,
+                            size: 14, color: theme.accent),
+                        const SizedBox(width: 5),
+                        Text(
+                          'YOUR RIVAL',
+                          style: theme.overline.copyWith(
+                            fontSize: 10,
+                            letterSpacing: 1.0,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFC7D75).withOpacity(0.15),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(
+                            rival == null
+                                ? '—'
+                                : RivalsService.initialsForName(rival.username),
+                            style: theme.bodyStrong.copyWith(
+                              color: const Color(0xFFFC7D75),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                rival == null
+                                    ? 'No rival yet'
+                                    : '@${rival.username}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.bodyStrong.copyWith(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w900,
+                                  color: theme.text,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                rival == null
+                                    ? 'Add a rival to get matched'
+                                    : 'Level ${rival.level} · 🔥 ${rival.streak} streak',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.caption.copyWith(fontSize: 11.5),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              rival == null
+                                  ? '—'
+                                  : isBehind
+                                      ? '+$streakGap'
+                                      : streakGap == 0
+                                          ? 'TIE'
+                                          : '#1',
+                              style: theme.title.copyWith(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w900,
+                                color: rival != null && !isBehind
+                                    ? AppStatsColors.mint
+                                    : theme.accent,
+                              ),
+                            ),
+                            Text(
+                              rival == null
+                                  ? 'add rival'
+                                  : isBehind
+                                      ? 'days ahead'
+                                      : streakGap == 0
+                                          ? 'even streak'
+                                          : '+${-streakGap} lead',
+                              style: theme.caption.copyWith(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 6,
+                        backgroundColor: theme.surfaceHigh,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          rival != null && !isBehind
+                              ? AppStatsColors.mint
+                              : theme.accent,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      tipText,
+                      style: theme.caption.copyWith(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: theme.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 
   Widget _buildMomentumArenaCard(ArenaSnapshot arena, AppTheme theme) {
-    final tier = ArenaTierConfig.forPoints(arena.me.weeklyPoints);
-    final nextTier = ArenaTierConfig.nextTierForPoints(arena.me.weeklyPoints);
+    final isDark = theme.isDark;
+    final myIdx = arena.leaderboard.indexWhere((e) => e.isMe);
+    final aboveMe = myIdx > 0 ? arena.leaderboard[myIdx - 1] : null;
+    final daysToClimb =
+        aboveMe != null ? (aboveMe.streak - arena.me.streak + 1) : 0;
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.cardPadding),
-      decoration: theme.cardDecoration,
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF131313) : theme.cardBg,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? const Color(0xFF222222) : theme.hairline,
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Expanded(
-                child: GradientHeading(
-                  prefix: 'Momentum ',
-                  highlighted: 'Arena',
-                  style: theme.title,
-                  baseColor: theme.text,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'YOUR LEAGUE',
+                      style: theme.overline.copyWith(
+                        fontSize: 10,
+                        letterSpacing: 1.0,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    GradientHeading(
+                      prefix: 'Momentum ',
+                      highlighted: 'Arena',
+                      style: theme.title.copyWith(fontSize: 22),
+                      baseColor: theme.text,
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: tier.color.withOpacity(0.16),
-                  borderRadius: BorderRadius.circular(12),
+              TextButton.icon(
+                style: TextButton.styleFrom(
+                  backgroundColor: theme.accent.withOpacity(0.12),
+                  foregroundColor: theme.accent,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
-                child: Text(
-                  '${tier.name} Tier',
+                onPressed: () => _showAddRivalDialog(theme),
+                icon: const Icon(Icons.person_add_alt_1_rounded, size: 15),
+                label: Text(
+                  'Add Rival',
                   style: theme.caption.copyWith(
-                    color: tier.color,
-                    fontWeight: FontWeight.w700,
+                    color: theme.accent,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11.5,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Rank #${arena.myRank} · ${arena.me.weeklyPoints} pts',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.caption.copyWith(color: theme.text),
-                ),
-              ),
-              if (nextTier != null)
-                Text(
-                  '${nextTier.minPoints - arena.me.weeklyPoints} to ${nextTier.name}',
-                  style: theme.caption,
-                ),
             ],
           ),
           const SizedBox(height: 12),
-          if (arena.friends.isEmpty) ...[
-            Text(
-              'Tap yourself to view your breakdown, or challenge someone in Settings → Challenge & Compete.',
-              style: theme.caption,
-            ),
-            const SizedBox(height: 10),
-          ],
           Column(
             children: arena.leaderboard.asMap().entries.map((entry) {
               final rank = entry.key + 1;
@@ -1940,30 +2099,35 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 decoration: BoxDecoration(
                   color: item.isMe
                       ? theme.accent.withOpacity(0.12)
-                      : theme.surfaceHigh,
-                  borderRadius: BorderRadius.circular(12),
+                      : isDark
+                          ? const Color(0xFF0E0E0E)
+                          : theme.surfaceHigh,
+                  borderRadius: BorderRadius.circular(14),
                   border: item.isMe
-                      ? Border.all(color: theme.accent.withOpacity(0.45))
+                      ? Border.all(
+                          color: theme.accent.withOpacity(0.55),
+                          width: 1.2,
+                        )
                       : null,
                 ),
                 child: Material(
                   color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(14),
                     onTap: () {
-                      final diff = item.weeklyPoints - arena.me.weeklyPoints;
+                      final diff = item.streak - arena.me.streak;
                       String? note;
                       if (!item.isMe && !item.isHidden) {
                         if (diff > 0) {
                           note =
-                              '@${item.username} is ranked #$rank — $diff pts ahead of you this week in ${itemTier.name} Tier.';
+                              '@${item.username} is ranked #$rank — $diff streak ${diff == 1 ? 'day' : 'days'} ahead of you.';
                         } else if (diff < 0) {
                           note =
-                              '@${item.username} is ranked #$rank — ${-diff} pts behind you this week in ${itemTier.name} Tier.';
+                              '@${item.username} is ranked #$rank — ${-diff} streak ${-diff == 1 ? 'day' : 'days'} behind you.';
                         } else {
                           note =
-                              '@${item.username} is tied with you at ${item.weeklyPoints} pts this week!';
+                              '@${item.username} is tied with you at ${item.streak} streak days!';
                         }
                       }
                       _showPlayerDetailSheet(
@@ -1991,50 +2155,89 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                       child: Row(
                         children: [
                           SizedBox(
-                            width: 28,
+                            width: 24,
                             child: Text(
                               rank <= 3
                                   ? ['🥇', '🥈', '🥉'][rank - 1]
                                   : '#$rank',
                               style: theme.bodyStrong.copyWith(
-                                color: rankColor,
+                                color: item.isMe ? theme.accent : rankColor,
                                 fontSize: 13,
                               ),
                             ),
                           ),
                           const SizedBox(width: 6),
+                          Container(
+                            width: 34,
+                            height: 34,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: item.isMe
+                                  ? theme.accent.withOpacity(0.15)
+                                  : theme.surfaceHigh,
+                              shape: BoxShape.circle,
+                              border: item.isMe
+                                  ? Border.all(
+                                      color: theme.accent,
+                                      width: 1.5,
+                                    )
+                                  : null,
+                            ),
+                            child: Text(
+                              item.isMe
+                                  ? 'YOU'
+                                  : RivalsService.initialsForName(
+                                      item.username),
+                              style: theme.caption.copyWith(
+                                fontSize: item.isMe ? 9.5 : 11,
+                                fontWeight: FontWeight.w900,
+                                color: item.isMe
+                                    ? theme.accent
+                                    : theme.textSecondary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  item.isMe
-                                      ? '@${item.username} (You)'
-                                      : '@${item.username}',
-                                  style:
-                                      theme.bodyStrong.copyWith(fontSize: 13.5),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                Text(
-                                  item.isHidden
-                                      ? 'Hidden · Tap for info'
-                                      : 'L${item.level} · ${item.streak}d · ${itemTier.name}',
-                                  style: theme.caption.copyWith(fontSize: 11),
-                                ),
-                              ],
+                            child: Text(
+                              item.isMe ? 'You ⭐' : '@${item.username}',
+                              style: theme.bodyStrong.copyWith(
+                                fontSize: 14,
+                                color: item.isMe ? theme.accent : theme.text,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           Text(
-                            '${item.weeklyPoints} pts',
-                            style: theme.bodyStrong.copyWith(
-                              color: AppStatsColors.yellow,
-                              fontSize: 13.5,
+                            item.isHidden ? 'Hidden' : '🔥 ${item.streak}',
+                            style: theme.caption.copyWith(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: theme.textSecondary,
                             ),
                           ),
-                          const SizedBox(width: 2),
-                          Icon(Icons.chevron_right_rounded,
-                              size: 17, color: theme.textSecondary),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: item.isMe
+                                  ? theme.accent.withOpacity(0.15)
+                                  : theme.surfaceHigh,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              'L${item.level}',
+                              style: theme.caption.copyWith(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: item.isMe
+                                    ? theme.accent
+                                    : theme.textSecondary,
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -2042,6 +2245,43 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 ),
               );
             }).toList(),
+          ),
+          const SizedBox(height: 6),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: theme.accent.withOpacity(0.06),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: theme.accent.withOpacity(0.16),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '📈 How to climb',
+                  style: theme.caption.copyWith(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                    color: theme.accent,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  arena.friends.isEmpty
+                      ? 'Tap Add Rival above to compete by streak with friends.'
+                      : aboveMe != null
+                          ? 'Complete $daysToClimb more habit ${daysToClimb == 1 ? 'day' : 'days'} to move up!'
+                          : 'You\'re #1 in your league! Keep your streak alive.',
+                  style: theme.caption.copyWith(
+                    fontSize: 11.5,
+                    color: theme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -2057,42 +2297,46 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
     required String sourceLabel,
   }) {
     final isTopLegend = rank == 1;
+    final isDark = theme.isDark;
     final rankColor = rank == 1
         ? const Color(0xFFFFB43C)
         : rank == 2
-            ? const Color(0xFFC0C7D4)
+            ? const Color(0xFFAAAAAA)
             : rank == 3
-                ? const Color(0xFFD98A54)
+                ? const Color(0xFFC87840)
                 : theme.textSecondary;
-    final cardColor = isTopLegend
-        ? Color.alphaBlend(
-            const Color(0xFFFFB43C).withOpacity(0.10),
-            theme.surfaceHigh,
-          )
-        : isMe
-            ? theme.accent.withOpacity(0.12)
+    final avatarBg = rank == 1
+        ? const Color(0xFFFFB43C).withOpacity(0.15)
+        : rank == 2
+            ? const Color(0xFFB4B4C8).withOpacity(0.10)
+            : rank == 3
+                ? const Color(0xFFC87840).withOpacity(0.15)
+                : theme.surfaceHigh;
+    final rowBg = isMe
+        ? theme.accent.withOpacity(0.12)
+        : isDark
+            ? const Color(0xFF0E0E0E)
             : theme.surfaceHigh;
-    final flag = countryFlag(profile.countryCode);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(12),
-        border: isTopLegend
-            ? Border.all(
-                color: const Color(0xFFFFB43C).withOpacity(0.55),
-                width: 1.2,
-              )
-            : isMe
-                ? Border.all(color: theme.accent.withOpacity(0.45))
+        color: rowBg,
+        borderRadius: BorderRadius.circular(14),
+        border: isMe
+            ? Border.all(color: theme.accent.withOpacity(0.5), width: 1.2)
+            : isTopLegend
+                ? Border.all(
+                    color: const Color(0xFFFFB43C).withOpacity(0.35),
+                    width: 1.0,
+                  )
                 : null,
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           onTap: () {
             _showPlayerDetailSheet(
               context: ctx,
@@ -2131,82 +2375,72 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
             child: Row(
               children: [
                 SizedBox(
-                  width: 28,
+                  width: 24,
                   child: Text(
-                    rank <= 3 ? ['🥇', '🥈', '🥉'][rank - 1] : '#$rank',
+                    '#$rank',
                     style: theme.bodyStrong.copyWith(
                       fontSize: 13,
-                      color: isMe ? theme.accent : rankColor,
+                      fontWeight: FontWeight.w900,
+                      color: rankColor,
                     ),
                   ),
                 ),
-                const SizedBox(width: 4),
-                Text(flag, style: const TextStyle(fontSize: 18)),
                 const SizedBox(width: 8),
+                Container(
+                  width: 34,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: avatarBg,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    RivalsService.initialsForName(profile.username),
+                    style: theme.caption.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w900,
+                      color: rankColor,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isMe
-                            ? '@${profile.username} (You)'
-                            : '@${profile.username}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.bodyStrong.copyWith(
-                          fontSize: 13.5,
-                          color: isTopLegend
-                              ? (theme.isDark
-                                  ? const Color(0xFFFFE0A3)
-                                  : theme.text)
-                              : isMe
-                                  ? theme.accent
-                                  : theme.text,
-                        ),
-                      ),
-                      Text(
-                        '🔥 ${profile.streak}d'
-                        '${profile.forgedBadgesCount != null ? ' · 🏅 ${profile.forgedBadgesCount}' : ''}'
-                        '${isTopLegend ? ' · Top Legend' : ''}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.caption.copyWith(
-                          fontSize: 10.5,
-                          color: isTopLegend
-                              ? const Color(0xFFFFB43C)
-                              : theme.textSecondary,
-                          fontWeight:
-                              isTopLegend ? FontWeight.w700 : FontWeight.w500,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    isMe ? '@${profile.username} (You)' : '@${profile.username}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.bodyStrong.copyWith(
+                      fontSize: 14,
+                      color: isMe ? theme.accent : theme.text,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 6),
+                Text(
+                  '🔥 ${profile.streak}',
+                  style: theme.caption.copyWith(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: theme.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 8),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: (isTopLegend
-                            ? const Color(0xFFFFB43C)
-                            : theme.accent)
-                        .withOpacity(0.16),
+                    color: avatarBg,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    'L${profile.level}',
+                    'Level ${profile.level}',
                     style: theme.caption.copyWith(
-                      fontSize: 10.5,
+                      fontSize: 10,
                       fontWeight: FontWeight.w800,
-                      color: isTopLegend
-                          ? const Color(0xFFFFB43C)
-                          : theme.accent,
+                      color: rankColor,
                     ),
                   ),
                 ),
-                const SizedBox(width: 2),
-                Icon(Icons.chevron_right_rounded,
-                    size: 16, color: theme.textSecondary),
               ],
             ),
           ),
@@ -2320,7 +2554,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   ),
                 ),
                 const SizedBox(height: 14),
-                Text('TOP 10 · LEVEL 7+', style: theme.overline),
+                Text('TOP 10 · GLOBAL', style: theme.overline),
                 const SizedBox(height: 2),
                 Text(
                   sourceLabel,
@@ -2328,7 +2562,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Ranked high to low: Level → Forged badges → Streak.',
+                  'Opted-in users ranked high to low by streak.',
                   style: theme.caption,
                 ),
                 const SizedBox(height: 12),
@@ -2409,15 +2643,9 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
 
   Widget _buildGlobalLegendsCard(AppTheme theme) {
     final legends = _legends;
-    final myCountry = findCountry(RivalsService.instance.countryCode);
+    final isDark = theme.isDark;
     final top3 = legends?.profiles.take(3).toList() ?? const <PublicProfile>[];
-    final sourceLabel = _legendsCountryOnly && myCountry != null
-        ? '${myCountry.name} Legends'
-        : 'Global Legends';
-    final l7Progress =
-        (_perfectStreak / RivalsService.globalLegendsMinStreak).clamp(0.0, 1.0);
-    final daysToL7 =
-        (RivalsService.globalLegendsMinStreak - _perfectStreak).clamp(0, 365);
+    const sourceLabel = 'Global Legends';
 
     Widget body;
     if (_legendsLoading) {
@@ -2427,7 +2655,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       );
     } else if (legends == null || !legends.signedIn) {
       body = Text(
-        'Sign in to view Level 7+ Global Legends.',
+        'Sign in to view Global Legends.',
         style: theme.caption.copyWith(fontSize: 13),
       );
     } else if (legends.hasError) {
@@ -2439,77 +2667,62 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
       body = Container(
         width: double.infinity,
         padding: const EdgeInsets.all(14),
-        decoration: theme.highCardDecoration,
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF0E0E0E) : theme.surfaceHigh,
+          borderRadius: BorderRadius.circular(14),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              _legendsCountryOnly && myCountry != null
-                  ? 'No legends from ${myCountry.name} yet.'
-                  : 'No users have passed Level 7 (Legend · 365 zero-miss days) yet.',
+              'No opted-in legends yet.',
               style: theme.bodyStrong.copyWith(fontSize: 13),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
             Text(
-              daysToL7 == 0
-                  ? 'You qualified! Opt in under Settings → Challenge & Compete to appear #1.'
-                  : 'Finish EVERY habit every day — miss even 1 and the count resets. $daysToL7 more zero-miss ${daysToL7 == 1 ? 'day' : 'days'} to unlock.',
+              'Opt in under Settings → Challenge & Compete to appear on Global Legends by streak.',
               style: theme.caption,
-            ),
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: l7Progress,
-                minHeight: 6,
-                backgroundColor: theme.surface,
-                valueColor:
-                    const AlwaysStoppedAnimation<Color>(Color(0xFFFFB43C)),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '$_perfectStreak / ${RivalsService.globalLegendsMinStreak} zero-miss days to L7',
-              style: theme.caption.copyWith(
-                fontSize: 11,
-                color: const Color(0xFFFFB43C),
-                fontWeight: FontWeight.w700,
-              ),
             ),
           ],
         ),
       );
     } else {
       body = Column(
-        children: [
-          ...top3.asMap().entries.map((entry) {
-            final rank = entry.key + 1;
-            final profile = entry.value;
-            final isMe =
-                legends.currentUid != null && profile.uid == legends.currentUid;
-            return _buildLegendRow(
-              ctx: context,
-              theme: theme,
-              profile: profile,
-              rank: rank,
-              isMe: isMe,
-              sourceLabel: sourceLabel,
-            );
-          }),
-          const SizedBox(height: 4),
-          _buildExpandBadgesButton(
-            label: 'View Top 10 Legends',
-            isExpanded: false,
+        children: top3.asMap().entries.map((entry) {
+          final rank = entry.key + 1;
+          final profile = entry.value;
+          final isMe =
+              legends.currentUid != null && profile.uid == legends.currentUid;
+          return _buildLegendRow(
+            ctx: context,
             theme: theme,
-            onTap: () => _showTop10LegendsSheet(theme),
-          ),
-        ],
+            profile: profile,
+            rank: rank,
+            isMe: isMe,
+            sourceLabel: sourceLabel,
+          );
+        }).toList(),
       );
     }
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.cardPadding),
-      decoration: theme.cardDecoration,
+      decoration: BoxDecoration(
+        gradient: isDark
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF1A1A1A), Color(0xFF131313)],
+              )
+            : null,
+        color: isDark ? null : theme.cardBg,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark
+              ? const Color(0xFFFF906A).withOpacity(0.12)
+              : theme.hairline,
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2519,12 +2732,19 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('GLOBAL · LEVEL 7+ ONLY', style: theme.overline),
+                    Text(
+                      'GLOBAL',
+                      style: theme.overline.copyWith(
+                        fontSize: 10,
+                        letterSpacing: 1.0,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
                     const SizedBox(height: 4),
                     GradientHeading(
-                      prefix: 'Global ',
+                      prefix: '🌍 Global ',
                       highlighted: 'Legends',
-                      style: theme.title,
+                      style: theme.title.copyWith(fontSize: 20),
                       baseColor: theme.text,
                     ),
                   ],
@@ -2541,35 +2761,6 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                     ),
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _buildLegendsFilterChip(
-                label: '🌍 Global',
-                selected: !_legendsCountryOnly,
-                theme: theme,
-                onTap: () => _reloadLegends(countryOnly: false),
-              ),
-              _buildLegendsFilterChip(
-                label: myCountry != null
-                    ? '${myCountry.flag} ${myCountry.name}'
-                    : 'Set country',
-                selected: _legendsCountryOnly,
-                theme: theme,
-                onTap: () async {
-                  if (myCountry == null) {
-                    final picked = await showCountryPickerSheet(context);
-                    if (picked == null || picked.isEmpty) return;
-                    await RivalsService.instance.setCountryCode(picked);
-                    if (!mounted) return;
-                  }
-                  await _reloadLegends(countryOnly: true);
-                },
-              ),
             ],
           ),
           const SizedBox(height: 12),

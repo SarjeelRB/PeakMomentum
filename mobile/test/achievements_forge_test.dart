@@ -158,7 +158,7 @@ void main() {
       expect(findCountry('IN')?.name, 'India');
     });
 
-    test('sortGlobalLegends ranks high-to-low by level, badges, streak, points', () {
+    test('sortGlobalLegends ranks high-to-low by streak, level, badges, points', () {
       final ranked = RivalsService.sortGlobalLegends([
         const PublicProfile(
           uid: '1',
@@ -192,7 +192,70 @@ void main() {
         ),
       ]);
 
-      expect(ranked.map((p) => p.username).toList(), ['beta', 'gamma', 'alpha']);
+      expect(ranked.map((p) => p.username).toList(), ['beta', 'alpha', 'gamma']);
+    });
+
+    test('initialsForName and computeRivalMatchupByStreak handle all cases', () {
+      expect(RivalsService.initialsForName('sarjeel_rb'), 'SR');
+      expect(RivalsService.initialsForName('@alex'), 'AL');
+      expect(RivalsService.initialsForName('z'), 'Z');
+      expect(RivalsService.initialsForName(''), '?');
+
+      const me = ArenaEntry(
+        uid: 'me',
+        username: 'me',
+        level: 3,
+        streak: 10,
+        weeklyPoints: 20,
+        tier: 'Bronze',
+        isMe: true,
+      );
+      const aheadClose = ArenaEntry(
+        uid: 'a',
+        username: 'close_rival',
+        level: 4,
+        streak: 14,
+        weeklyPoints: 15,
+        tier: 'Bronze',
+        isMe: false,
+      );
+      const aheadFar = ArenaEntry(
+        uid: 'b',
+        username: 'far_rival',
+        level: 5,
+        streak: 25,
+        weeklyPoints: 50,
+        tier: 'Silver',
+        isMe: false,
+      );
+      const behind = ArenaEntry(
+        uid: 'c',
+        username: 'behind_rival',
+        level: 2,
+        streak: 6,
+        weeklyPoints: 10,
+        tier: 'Bronze',
+        isMe: false,
+      );
+
+      // No rivals -> null
+      expect(RivalsService.computeRivalMatchupByStreak(me, [me]), isNull);
+
+      // Picks closest rival strictly ABOVE me in streak
+      final behindMatch = RivalsService.computeRivalMatchupByStreak(
+        me,
+        [aheadFar, aheadClose, me, behind],
+      );
+      expect(behindMatch?.rival.username, 'close_rival');
+      expect(behindMatch?.delta, -4);
+
+      // Already #1 -> picks closest rival below me with positive lead
+      final leadingMatch = RivalsService.computeRivalMatchupByStreak(
+        me,
+        [me, behind],
+      );
+      expect(leadingMatch?.rival.username, 'behind_rival');
+      expect(leadingMatch?.delta, 4);
     });
   });
 }

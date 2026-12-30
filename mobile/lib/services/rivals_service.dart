@@ -729,8 +729,10 @@ class RivalsService extends ChangeNotifier {
     }
 
     entries.sort((a, b) {
-      final cmp = b.weeklyPoints.compareTo(a.weeklyPoints);
-      if (cmp != 0) return cmp;
+      final st = b.streak.compareTo(a.streak);
+      if (st != 0) return st;
+      final pts = b.weeklyPoints.compareTo(a.weeklyPoints);
+      if (pts != 0) return pts;
       if (a.isMe != b.isMe) return a.isMe ? -1 : 1;
       return a.username.compareTo(b.username);
     });
@@ -748,51 +750,77 @@ class RivalsService extends ChangeNotifier {
     );
   }
 
-  RivalMatchup? _computeRivalMatchup(
+  /// Generates 1-2 uppercase initials from a username or display name.
+  static String initialsForName(String raw) {
+    final cleaned = raw.trim().replaceAll(RegExp(r'^@+'), '');
+    if (cleaned.isEmpty) return '?';
+    final parts = cleaned
+        .split(RegExp(r'[\s_\-\.]+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.length >= 2) {
+      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    }
+    if (cleaned.length >= 2) {
+      return cleaned.substring(0, 2).toUpperCase();
+    }
+    return cleaned[0].toUpperCase();
+  }
+
+  /// Pure helper finding the rival matchup by streak days.
+  /// Picks the closest rival strictly ABOVE me in streak; if I am already #1
+  /// (no rival has a higher streak), returns the closest rival below/tied so
+  /// the UI can display my lead.
+  static RivalMatchup? computeRivalMatchupByStreak(
     ArenaEntry me,
     List<ArenaEntry> sortedLeaderboard,
   ) {
-    final others = sortedLeaderboard.where((e) => !e.isMe).toList();
+    final others =
+        sortedLeaderboard.where((e) => !e.isMe && !e.isHidden).toList();
     if (others.isEmpty) return null;
 
-    // Closest friend above me in weeklyPoints
-    final above = others
-        .where((e) => e.weeklyPoints > me.weeklyPoints)
-        .toList()
-      ..sort((a, b) => a.weeklyPoints.compareTo(b.weeklyPoints));
+    // Closest rival strictly above me in streak days.
+    final above = others.where((e) => e.streak > me.streak).toList()
+      ..sort((a, b) => a.streak.compareTo(b.streak));
     if (above.isNotEmpty) {
       final rival = above.first;
       return RivalMatchup(
         rival: rival,
-        delta: me.weeklyPoints - rival.weeklyPoints, // negative -> behind
+        delta: me.streak - rival.streak, // negative -> behind in streak days
       );
     }
 
-    // Closest friend below (or tied) if user is first
-    others.sort((a, b) => b.weeklyPoints.compareTo(a.weeklyPoints));
+    // Already #1 or tied at the top: compare against closest rival below/tied.
+    others.sort((a, b) => b.streak.compareTo(a.streak));
     final rival = others.first;
     return RivalMatchup(
       rival: rival,
-      delta: me.weeklyPoints - rival.weeklyPoints, // >= 0 -> ahead
+      delta: me.streak - rival.streak, // >= 0 -> ahead or tied
     );
   }
 
-  /// Ranks Global Legends high-to-low:
-  /// 1. Level (highest first)
-  /// 2. Forged badges count (most first)
-  /// 3. Streak days (longest first)
+  RivalMatchup? _computeRivalMatchup(
+    ArenaEntry me,
+    List<ArenaEntry> sortedLeaderboard,
+  ) =>
+      computeRivalMatchupByStreak(me, sortedLeaderboard);
+
+  /// Ranks Global Legends high-to-low by streak:
+  /// 1. Streak days (longest first)
+  /// 2. Level (highest first)
+  /// 3. Forged badges count (most first)
   /// 4. Weekly points (highest first)
   /// 5. Username (alphabetical tie-breaker)
   static List<PublicProfile> sortGlobalLegends(List<PublicProfile> profiles) {
     final sorted = List<PublicProfile>.from(profiles);
     sorted.sort((a, b) {
+      final st = b.streak.compareTo(a.streak);
+      if (st != 0) return st;
       final lvl = b.level.compareTo(a.level);
       if (lvl != 0) return lvl;
       final badges =
           (b.forgedBadgesCount ?? -1).compareTo(a.forgedBadgesCount ?? -1);
       if (badges != 0) return badges;
-      final st = b.streak.compareTo(a.streak);
-      if (st != 0) return st;
       final pts = b.weeklyPoints.compareTo(a.weeklyPoints);
       if (pts != 0) return pts;
       return a.username.compareTo(b.username);
@@ -800,9 +828,10 @@ class RivalsService extends ChangeNotifier {
     return sorted;
   }
 
-  /// Queries top opted-in Level 7+ legends from `publicProfiles` (requires sign-in
-  /// and respects the Firestore `limit <= 20` rule). Optionally filters by ISO
-  /// [countryCode]. Never returns fake profiles.
+  /// Queries top opted-in users worldwide from `publicProfiles` ordered by
+  /// `streak DESC` (uses existing READY composite index
+  /// `showOnLeaderboards ASC, streak DESC`, requires sign-in, respects the
+  /// Firestore `limit <= 20` rule). Never returns fake profiles.
   Future<GlobalLegendsResult> loadGlobalLegends({
     int limit = 10,
     String? countryCode,
@@ -820,21 +849,18 @@ class RivalsService extends ChangeNotifier {
 
     final safeLimit = limit.clamp(1, 20);
     try {
-      Query<Map<String, dynamic>> query = _db
+      final snap = await _db
           .collection('publicProfiles')
           .where('showOnLeaderboards', isEqualTo: true)
-          .where('level', isGreaterThanOrEqualTo: globalLegendsMinLevel);
-      if (normalizedCountry != null) {
-        query = query.where('countryCode', isEqualTo: normalizedCountry);
-      }
-      final snap = await query
-          .orderBy('level', descending: true)
+          .orderBy('streak', descending: true)
           .limit(20)
           .get();
       final filtered = snap.docs
           .map((d) => PublicProfile.fromMap(d.id, d.data()))
           .where((p) =>
-              p.username.isNotEmpty && p.level >= globalLegendsMinLevel)
+              p.username.isNotEmpty &&
+              (normalizedCountry == null ||
+                  normalizeCountryCode(p.countryCode) == normalizedCountry))
           .toList();
       final ranked = sortGlobalLegends(filtered).take(safeLimit).toList();
       return GlobalLegendsResult(
