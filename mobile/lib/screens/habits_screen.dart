@@ -10,7 +10,6 @@ import '../widgets/brand_header.dart';
 import '../widgets/confetti_celebration.dart';
 import '../widgets/voice_command_handler.dart';
 import '../services/app_settings_service.dart';
-import '../services/coach_service.dart';
 import '../services/family_service.dart';
 import '../services/habit_detector.dart';
 import '../services/habit_storage_service.dart';
@@ -38,9 +37,6 @@ class _HabitsScreenState extends State<HabitsScreen>
   int _streakFreezes = 2;
   int _monthlyPct = 0;
   bool _isLoading = true;
-  String? _dailyBrief;
-  bool _briefLoading = false;
-  bool _briefIsLocal = false;
   late int _selectedDayIndex;
   late List<Map<String, String>> _weekDays;
   late String _dateLabel;
@@ -140,62 +136,6 @@ class _HabitsScreenState extends State<HabitsScreen>
         _streakFreezes = freezes;
         _monthlyPct = monthlyPct;
         _isLoading = false;
-      });
-      _loadDailyBrief();
-    }
-  }
-
-  Future<void> _loadDailyBrief({bool forceRefresh = false}) async {
-    final today = DateTime.now().toIso8601String().substring(0, 10);
-    final prefs = await SharedPreferences.getInstance();
-    if (!forceRefresh && prefs.getString('pm_daily_brief_date') == today) {
-      final cached = prefs.getString('pm_daily_brief_text');
-      if (cached != null && cached.isNotEmpty) {
-        if (mounted) {
-          setState(() {
-            _dailyBrief = cached;
-            _briefIsLocal = false;
-            _briefLoading = false;
-          });
-        }
-        return;
-      }
-    }
-
-    final ctx = await CoachContext.fromStorage();
-    if (_dailyBrief == null && mounted) {
-      setState(() {
-        _dailyBrief = CoachService.buildLocalDailyBrief(ctx);
-        _briefIsLocal = true;
-        _briefLoading = true;
-      });
-    } else if (mounted) {
-      setState(() {
-        _briefLoading = true;
-      });
-    }
-
-    try {
-      final reply = await CoachService.sendMessage(
-        'Give me a punchy 1-2 sentence daily brief based on my habits, streak, and time of day.',
-        const [],
-        ctx,
-      );
-      await prefs.setString('pm_daily_brief_date', today);
-      await prefs.setString('pm_daily_brief_text', reply);
-      if (!mounted) return;
-      setState(() {
-        _dailyBrief = reply;
-        _briefIsLocal = false;
-        _briefLoading = false;
-      });
-    } catch (_) {
-      final localBrief = CoachService.buildLocalDailyBrief(ctx);
-      if (!mounted) return;
-      setState(() {
-        _dailyBrief = localBrief;
-        _briefIsLocal = true;
-        _briefLoading = false;
       });
     }
   }
@@ -626,74 +566,6 @@ class _HabitsScreenState extends State<HabitsScreen>
 
                   const SizedBox(height: AppSpacing.cardGap),
                 ],
-
-                // AI Coach Card (Gemini)
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.cardPadding),
-                  decoration: theme.cardDecoration,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.auto_awesome_outlined,
-                              color: theme.textSecondary, size: 18),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Daily brief',
-                              style: theme.bodyStrong,
-                            ),
-                          ),
-                          IconButton(
-                            icon: Icon(Icons.refresh_outlined,
-                                size: 18, color: theme.textSecondary),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                            onPressed: _briefLoading
-                                ? null
-                                : () => _loadDailyBrief(forceRefresh: true),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      if (_briefLoading && (_dailyBrief == null || _dailyBrief!.isEmpty))
-                        Row(
-                          children: [
-                            SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: theme.accent),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Loading your daily brief...',
-                              style: theme.caption,
-                            ),
-                          ],
-                        )
-                      else ...[
-                        Text(
-                          _dailyBrief ?? '',
-                          style: theme.body.copyWith(fontSize: 14),
-                        ),
-                        if (_briefIsLocal) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            'On-device brief · AI server not connected',
-                            style: theme.caption.copyWith(
-                              fontSize: 11,
-                              color: theme.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 20),
 
                 // Habit Cards Section
                 Row(

@@ -54,10 +54,9 @@ class _ProgressScreenState extends State<ProgressScreen>
       const [];
   Map<String, double> _categoryBreakdown = {};
 
-  WeeklyStats? _weeklyStats;
-  String? _aiReport;
-  bool _aiLoading = false;
-  String? _aiError;
+  String? _dailyBrief;
+  bool _briefLoading = false;
+  bool _briefIsLocal = false;
 
   @override
   void initState() {
@@ -166,68 +165,63 @@ class _ProgressScreenState extends State<ProgressScreen>
               : density.length - 1;
       _weekFocusDays = weekFocusDays;
       _categoryBreakdown = breakdown;
-      _weeklyStats = weekly;
       _isLoading = false;
     });
 
-    if (weekly.hasData) {
-      await _loadOrFetchAiReport(weekly);
-    }
+    await _loadDailyBrief();
   }
 
-  Future<void> _loadOrFetchAiReport(WeeklyStats stats,
-      {bool forceRefresh = false}) async {
-    final cacheKey = 'pm_weekly_analysis_${stats.weekCacheKey}';
+  Future<void> _loadDailyBrief({bool forceRefresh = false}) async {
+    final today = DateTime.now().toIso8601String().substring(0, 10);
     final prefs = await SharedPreferences.getInstance();
-    if (!forceRefresh) {
-      final cached = prefs.getString(cacheKey);
+    if (!forceRefresh && prefs.getString('pm_daily_brief_date') == today) {
+      final cached = prefs.getString('pm_daily_brief_text');
       if (cached != null && cached.isNotEmpty) {
-        if (!mounted) return;
-        setState(() {
-          _aiReport = cached;
-          _aiError = null;
-          _aiLoading = false;
-        });
+        if (mounted) {
+          setState(() {
+            _dailyBrief = cached;
+            _briefIsLocal = false;
+            _briefLoading = false;
+          });
+        }
         return;
       }
     }
 
-    if (mounted) {
+    final ctx = await CoachContext.fromStorage();
+    if (_dailyBrief == null && mounted) {
       setState(() {
-        _aiLoading = true;
-        _aiError = null;
+        _dailyBrief = CoachService.buildLocalDailyBrief(ctx);
+        _briefIsLocal = true;
+        _briefLoading = true;
+      });
+    } else if (mounted) {
+      setState(() {
+        _briefLoading = true;
       });
     }
 
     try {
-      final ctx = await CoachContext.fromStorage();
-      final prompt =
-          'Give a 3-sentence weekly review for ${stats.dateRangeLabel}. '
-          'Stats: streak=${stats.streak}d, avgCompletion=${stats.avgCompletionPct}%, '
-          'targets=${stats.completedTargets}/${stats.totalTargets}, '
-          'focusMinutes=${stats.focusMinutes}m, blockedAttempts=${stats.blockedAttempts}.';
-      final reply = await CoachService.sendMessage(prompt, const [], ctx);
-      await prefs.setString(cacheKey, reply);
+      final reply = await CoachService.sendMessage(
+        'Give me a punchy 1-2 sentence daily brief based on my habits, streak, and time of day.',
+        const [],
+        ctx,
+      );
+      await prefs.setString('pm_daily_brief_date', today);
+      await prefs.setString('pm_daily_brief_text', reply);
       if (!mounted) return;
       setState(() {
-        _aiReport = reply;
-        _aiLoading = false;
+        _dailyBrief = reply;
+        _briefIsLocal = false;
+        _briefLoading = false;
       });
     } catch (_) {
-      final fallback = CoachService.buildLocalWeeklyReview(
-        dateRangeLabel: stats.dateRangeLabel,
-        streak: stats.streak,
-        avgCompletionPct: stats.avgCompletionPct,
-        completedTargets: stats.completedTargets,
-        totalTargets: stats.totalTargets,
-        focusMinutes: stats.focusMinutes,
-        blockedAttempts: stats.blockedAttempts,
-      );
+      final localBrief = CoachService.buildLocalDailyBrief(ctx);
       if (!mounted) return;
       setState(() {
-        _aiReport = fallback;
-        _aiLoading = false;
-        _aiError = null;
+        _dailyBrief = localBrief;
+        _briefIsLocal = true;
+        _briefLoading = false;
       });
     }
   }
@@ -534,8 +528,8 @@ class _ProgressScreenState extends State<ProgressScreen>
 
                             const SizedBox(height: AppSpacing.cardGap),
 
-                            // Weekly AI Report · Peak AI (last section on Progress page)
-                            _buildWeeklyAiReportCard(theme),
+                            // Daily brief (last section on Progress page)
+                            _buildDailyBriefCard(theme),
                             const SizedBox(height: 24),
                           ],
                         ),
@@ -827,27 +821,7 @@ class _ProgressScreenState extends State<ProgressScreen>
     );
   }
 
-  Widget _buildWeeklyAiReportCard(AppTheme theme) {
-    final stats = _weeklyStats;
-    final canRefresh = stats != null && stats.hasData && !_aiLoading;
-
-    String bodyText;
-    Color bodyColor = theme.textSecondary;
-    if (stats == null || !stats.hasData) {
-      bodyText =
-          'Complete habits or focus sessions this week to generate your Peak AI review.';
-    } else if (_aiLoading) {
-      bodyText = 'Analyzing your week...';
-    } else if (_aiError != null) {
-      bodyText = _aiError!;
-      bodyColor = theme.danger;
-    } else if (_aiReport != null && _aiReport!.isNotEmpty) {
-      bodyText = _aiReport!;
-      bodyColor = theme.text;
-    } else {
-      bodyText = 'Tap refresh to generate your Peak AI weekly report.';
-    }
-
+  Widget _buildDailyBriefCard(AppTheme theme) {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.cardPadding),
       decoration: BoxDecoration(
@@ -860,22 +834,23 @@ class _ProgressScreenState extends State<ProgressScreen>
         children: [
           Row(
             children: [
-              Icon(Icons.psychology_rounded, color: theme.accent, size: 20),
+              Icon(Icons.auto_awesome_outlined,
+                  color: theme.accent, size: 18),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  AppLocalizations.of(context).weeklyAiReport,
-                  style: theme.overline,
+                  'Daily brief',
+                  style: theme.bodyStrong,
                 ),
               ),
               IconButton(
-                tooltip: 'Refresh report',
-                onPressed: canRefresh
-                    ? () => _loadOrFetchAiReport(stats, forceRefresh: true)
-                    : null,
+                tooltip: 'Refresh brief',
+                onPressed: _briefLoading
+                    ? null
+                    : () => _loadDailyBrief(forceRefresh: true),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                icon: _aiLoading
+                icon: _briefLoading
                     ? SizedBox(
                         width: 16,
                         height: 16,
@@ -887,22 +862,44 @@ class _ProgressScreenState extends State<ProgressScreen>
                     : Icon(
                         Icons.refresh_rounded,
                         size: 18,
-                        color: canRefresh
-                            ? theme.textSecondary
-                            : theme.textSecondary.withOpacity(0.4),
+                        color: theme.textSecondary,
                       ),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            bodyText,
-            style: theme.body.copyWith(
-              color: bodyColor,
-              fontSize: 13.5,
-              height: 1.5,
+          if (_briefLoading && (_dailyBrief == null || _dailyBrief!.isEmpty))
+            Row(
+              children: [
+                SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: theme.accent),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Loading your daily brief...',
+                  style: theme.caption,
+                ),
+              ],
+            )
+          else ...[
+            Text(
+              _dailyBrief ?? '',
+              style: theme.body.copyWith(fontSize: 13.5, height: 1.5),
             ),
-          ),
+            if (_briefIsLocal) ...[
+              const SizedBox(height: 6),
+              Text(
+                'On-device brief · AI server not connected',
+                style: theme.caption.copyWith(
+                  fontSize: 11,
+                  color: theme.textSecondary,
+                ),
+              ),
+            ],
+          ],
         ],
       ),
     );

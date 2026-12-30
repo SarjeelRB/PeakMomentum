@@ -556,11 +556,12 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
   }
 
   void _showEditAppSheet(ShieldApp app) {
-    final limitCtrl = TextEditingController(text: '${app.dailyLimitMinutes}');
     final customMinutesCtrl = TextEditingController(
-      text: app.remainingTimedBlockMinutes() > 0
-          ? '${app.remainingTimedBlockMinutes()}'
-          : '${app.dailyLimitMinutes}',
+      text: app.isHardLocked
+          ? ''
+          : app.remainingTimedBlockMinutes() > 0
+              ? '${app.remainingTimedBlockMinutes()}'
+              : '${app.dailyLimitMinutes}',
     );
     String blockMode = app.isHardLocked
         ? ShieldApp.modeWholeDay
@@ -641,19 +642,31 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                     ),
                     const SizedBox(height: 14),
                     TextField(
-                      controller: limitCtrl,
+                      controller: customMinutesCtrl,
                       keyboardType: TextInputType.number,
                       style: theme.body,
                       decoration: const InputDecoration(
-                        labelText: 'Daily Limit (minutes)',
+                        labelText: 'Custom limit (minutes)',
+                        hintText: 'e.g. 20, 45, 60, 120',
                       ),
+                      onChanged: (val) {
+                        final digits = val.replaceAll(RegExp(r'[^0-9]'), '');
+                        final parsed = int.tryParse(digits);
+                        setModalState(() {
+                          if (parsed != null && parsed > 0) {
+                            blockMode = parsed == 30
+                                ? ShieldApp.modeThirtyMinutes
+                                : ShieldApp.modeCustom;
+                          }
+                        });
+                      },
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      'Strict Block Duration',
+                      'Or choose a preset',
                       style: theme.bodyStrong,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 6),
                     RadioListTile<String>(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
@@ -662,11 +675,14 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                       groupValue: blockMode,
                       title: Text('Block for 30 min', style: theme.bodyStrong),
                       subtitle: Text(
-                        'Minimum half-hour strict block (no 10s breathing bypass)',
+                        'Strict half-hour block (no bypass)',
                         style: theme.caption,
                       ),
                       onChanged: (v) {
-                        if (v != null) setModalState(() => blockMode = v);
+                        if (v != null) {
+                          customMinutesCtrl.text = '30';
+                          setModalState(() => blockMode = v);
+                        }
                       },
                     ),
                     RadioListTile<String>(
@@ -681,83 +697,65 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
                         style: theme.caption,
                       ),
                       onChanged: (v) {
-                        if (v != null) setModalState(() => blockMode = v);
+                        if (v != null) {
+                          customMinutesCtrl.clear();
+                          setModalState(() => blockMode = v);
+                        }
                       },
                     ),
-                    RadioListTile<String>(
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      activeColor: theme.accent,
-                      value: ShieldApp.modeCustom,
-                      groupValue: blockMode,
-                      title: Text('Custom (enter minutes)', style: theme.bodyStrong),
-                      subtitle: Text(
-                        'Type the exact number of minutes you want',
-                        style: theme.caption,
-                      ),
-                      onChanged: (v) {
-                        if (v != null) setModalState(() => blockMode = v);
-                      },
-                    ),
-                    if (blockMode == ShieldApp.modeCustom) ...[
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: customMinutesCtrl,
-                        keyboardType: TextInputType.number,
-                        style: theme.body,
-                        decoration: const InputDecoration(
-                          labelText: 'Block duration (minutes)',
-                          hintText: 'e.g. 20, 60, 120',
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
                         onPressed: () async {
-                          final parsed = int.tryParse(limitCtrl.text.trim());
-                          final newLimit = (parsed != null && parsed > 0)
-                              ? parsed
-                              : app.dailyLimitMinutes;
-                          int? customMins;
-                          if (blockMode == ShieldApp.modeCustom) {
-                            final digits = customMinutesCtrl.text
-                                .replaceAll(RegExp(r'[^0-9]'), '');
-                            customMins = int.tryParse(digits);
-                            if (customMins == null || customMins <= 0) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                      'Enter a valid number of minutes (1 or more).'),
-                                ),
-                              );
-                              return;
-                            }
-                          }
+                          final digits = customMinutesCtrl.text
+                              .replaceAll(RegExp(r'[^0-9]'), '');
+                          final typedMins = int.tryParse(digits);
                           final isWholeDay =
                               blockMode == ShieldApp.modeWholeDay;
+                          if (!isWholeDay &&
+                              (typedMins == null || typedMins <= 0)) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                    'Enter minutes (1 or more) or choose a preset.'),
+                              ),
+                            );
+                            return;
+                          }
+                          final effectiveMode = isWholeDay
+                              ? ShieldApp.modeWholeDay
+                              : typedMins == 30
+                                  ? ShieldApp.modeThirtyMinutes
+                                  : ShieldApp.modeCustom;
                           await ShieldService.instance.updateApp(
                             app.copyWith(
-                              dailyLimitMinutes: customMins ?? newLimit,
+                              dailyLimitMinutes: isWholeDay
+                                  ? app.dailyLimitMinutes
+                                  : typedMins!,
                               delaySeconds: 0,
                               isHardLocked: isWholeDay,
-                              blockMode: blockMode,
+                              blockMode: effectiveMode,
                               blockedUntilMs: ShieldApp.resolveBlockedUntilMs(
-                                blockMode,
-                                customMinutes: customMins,
+                                effectiveMode,
+                                customMinutes: isWholeDay ? null : typedMins,
                               ),
                             ),
                           );
                           if (ctx.mounted) Navigator.pop(ctx);
                         },
-                        child: Text(
-                          blockMode == ShieldApp.modeWholeDay
-                              ? 'Block for whole day'
-                              : blockMode == ShieldApp.modeCustom
-                                  ? 'Block for custom limit'
-                                  : 'Block for 30 min',
-                        ),
+                        child: Text(() {
+                          if (blockMode == ShieldApp.modeWholeDay) {
+                            return 'Block for whole day';
+                          }
+                          final digits = customMinutesCtrl.text
+                              .replaceAll(RegExp(r'[^0-9]'), '');
+                          final typedMins = int.tryParse(digits);
+                          if (typedMins != null && typedMins > 0) {
+                            return 'Block for $typedMins min';
+                          }
+                          return 'Block for 30 min';
+                        }()),
                       ),
                     ),
                   ],

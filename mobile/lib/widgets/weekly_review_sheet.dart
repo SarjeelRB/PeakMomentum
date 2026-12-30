@@ -198,15 +198,32 @@ class _WeeklyReviewSheetState extends State<WeeklyReviewSheet> {
                               children: [
                                 Row(
                                   children: [
-                                    Icon(Icons.psychology, color: theme.primary, size: 22),
+                                    Icon(Icons.psychology_rounded, color: theme.primary, size: 22),
                                     const SizedBox(width: 8),
-                                    Text(
-                                      'GEMINI COACH ANALYSIS',
-                                      style: GoogleFonts.manrope(
-                                        color: theme.primary,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 1.2,
+                                    Expanded(
+                                      child: Text(
+                                        'WEEKLY AI REPORT · PEAK AI',
+                                        style: GoogleFonts.manrope(
+                                          color: theme.primary,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: 1.2,
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Refresh report',
+                                      onPressed: _loadingAnalysis
+                                          ? null
+                                          : () => _loadOrFetchAnalysis(stats, forceRefresh: true),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                      icon: Icon(
+                                        Icons.refresh_rounded,
+                                        size: 18,
+                                        color: _loadingAnalysis
+                                            ? theme.textSub.withOpacity(0.4)
+                                            : theme.textSub,
                                       ),
                                     ),
                                   ],
