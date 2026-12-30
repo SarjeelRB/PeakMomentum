@@ -15,12 +15,18 @@ class ChildDetailScreen extends StatefulWidget {
 class _ChildDetailScreenState extends State<ChildDetailScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  int _selectedTab = 0;
   DateTime _selectedDate = DateTime.now();
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
+    _tabController.addListener(() {
+      if (_tabController.index != _selectedTab && mounted) {
+        setState(() => _selectedTab = _tabController.index);
+      }
+    });
   }
 
   @override
@@ -108,226 +114,266 @@ class _ChildDetailScreenState extends State<ChildDetailScreen>
         final link = linkSnap.data ?? widget.link;
         final isActive = link.status == FamilyLinkStatus.active;
 
-        return Scaffold(
-          backgroundColor: theme.bg,
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            scrolledUnderElevation: 0,
-            leadingWidth: 64,
-            leading: Padding(
-              padding: const EdgeInsets.only(left: 16, top: 8, bottom: 8),
-              child: InkWell(
+        final leadingBack = Padding(
+          padding: const EdgeInsets.only(left: 16, top: 8, bottom: 8),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => Navigator.of(context).pop(),
+            child: Container(
+              decoration: BoxDecoration(
+                color: theme.surface,
                 borderRadius: BorderRadius.circular(12),
-                onTap: () => Navigator.of(context).pop(),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: theme.surface,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    color: theme.text,
-                    size: 16,
-                  ),
-                ),
+              ),
+              child: Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: theme.text,
+                size: 16,
               ),
             ),
-            actions: [
+          ),
+        );
+
+        final statusPill = Container(
+          margin: const EdgeInsets.only(right: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+          decoration: BoxDecoration(
+            color: _statusColor(link.status, theme).withOpacity(0.15),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               Container(
-                margin: const EdgeInsets.only(right: 16),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                width: 6,
+                height: 6,
                 decoration: BoxDecoration(
-                  color: _statusColor(link.status, theme).withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(20),
+                  color: _statusColor(link.status, theme),
+                  shape: BoxShape.circle,
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: _statusColor(link.status, theme),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      _statusLabel(link),
-                      style: GoogleFonts.manrope(
-                        color: _statusColor(link.status, theme),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
+              ),
+              const SizedBox(width: 6),
+              Text(
+                _statusLabel(link),
+                style: GoogleFonts.manrope(
+                  color: _statusColor(link.status, theme),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ],
           ),
-          body: !isActive
-              ? _buildNonActiveState(theme, link)
-              : StreamBuilder<DailyUsage?>(
-                  stream: family.watchUsageForDate(link.id, dateKey),
-                  builder: (context, usageSnap) {
-                    return StreamBuilder<DailyProgress?>(
-                      stream: family.watchProgressForDate(link.id, dateKey),
-                      builder: (context, progSnap) {
-                        if (usageSnap.hasError || progSnap.hasError) {
-                          return _buildErrorState(
-                              theme, 'Could not load data. Check permissions.');
-                        }
-                        final usage = usageSnap.data;
-                        final progress = progSnap.data;
-                        final lastUpdated =
-                            usage?.updatedAt ?? progress?.updatedAt;
-                        final screenSummary = usage != null
-                            ? _formatMinutes(usage.totalScreenMinutes)
-                            : '--';
-                        final streakSummary =
-                            progress != null ? '${progress.streak}-day streak' : 'Streak --';
-                        final habitsSummary = progress != null
-                            ? '${progress.habitsDone}/${progress.habitsTotal} habits'
-                            : 'Habits --';
+        );
 
-                        return Column(
-                          children: [
-                            Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 16),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'FAMILY LINK · ${_relativeTime(lastUpdated).toUpperCase()}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.overline.copyWith(
-                                      color: _isStale(lastUpdated)
-                                          ? AppStatsColors.yellow
-                                          : theme.textSub,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  GradientHeading(
-                                    prefix: "${link.childName}'s ",
-                                    highlighted: 'Momentum',
-                                    style: theme.display,
-                                    baseColor: theme.text,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '$screenSummary screen time · $streakSummary · $habitsSummary',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.caption.copyWith(fontSize: 13),
-                                  ),
-                                  if (_isStale(lastUpdated)) ...[
-                                    const SizedBox(height: 10),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 12, vertical: 8),
-                                      decoration: BoxDecoration(
-                                        color: AppStatsColors.yellow
-                                            .withOpacity(0.14),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          const Icon(
-                                            Icons.schedule_rounded,
-                                            size: 16,
-                                            color: AppStatsColors.yellow,
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              'Last update was over 1 hour ago. Data may be waiting for ${link.childName}\'s device to come online.',
-                                              style: GoogleFonts.manrope(
-                                                color: theme.text,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                  const SizedBox(height: 14),
-                                  _buildDayStrip(theme),
-                                  const SizedBox(height: 12),
-                                  _buildSummaryStrip(theme, usage, progress),
-                                  const SizedBox(height: 12),
-                                  Container(
-                                    padding: const EdgeInsets.all(4),
-                                    decoration: theme.highCardDecoration.copyWith(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: TabBar(
-                                      controller: _tabController,
-                                      indicator: BoxDecoration(
-                                        color: theme.accent,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      indicatorSize: TabBarIndicatorSize.tab,
-                                      dividerColor: Colors.transparent,
-                                      labelColor: theme.onAccent,
-                                      unselectedLabelColor: theme.textSub,
-                                      labelStyle: GoogleFonts.manrope(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 13,
-                                      ),
-                                      tabs: const [
-                                        Tab(text: 'Usage'),
-                                        Tab(text: 'Habits'),
-                                        Tab(text: 'Limits'),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
+        if (!isActive) {
+          return Scaffold(
+            backgroundColor: theme.bg,
+            appBar: AppBar(
+              backgroundColor: theme.bg,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              leadingWidth: 64,
+              leading: leadingBack,
+              actions: [statusPill],
+            ),
+            body: _buildNonActiveState(theme, link),
+          );
+        }
+
+        return Scaffold(
+          backgroundColor: theme.bg,
+          body: StreamBuilder<DailyUsage?>(
+            stream: family.watchUsageForDate(link.id, dateKey),
+            builder: (context, usageSnap) {
+              return StreamBuilder<DailyProgress?>(
+                stream: family.watchProgressForDate(link.id, dateKey),
+                builder: (context, progSnap) {
+                  if (usageSnap.hasError || progSnap.hasError) {
+                    return SafeArea(
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            height: 56,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                SizedBox(width: 64, child: leadingBack),
+                                statusPill,
+                              ],
                             ),
-                            const SizedBox(height: 8),
-                            Expanded(
-                              child: TabBarView(
-                                controller: _tabController,
-                                children: [
-                                  _UsageTab(
-                                    link: link,
-                                    selectedDate: _selectedDate,
-                                    dateKey: dateKey,
-                                    yesterdayKey: yesterdayKey,
-                                    usage: usage,
-                                    onPickDate: _pickDate,
-                                    onShiftDate: (delta) {
-                                      final next = _selectedDate
-                                          .add(Duration(days: delta));
-                                      final now = DateTime.now();
-                                      if (!next.isAfter(now)) {
-                                        setState(() => _selectedDate = next);
-                                      }
-                                    },
-                                    formatMinutes: _formatMinutes,
-                                  ),
-                                  _HabitsTab(
-                                    link: link,
-                                    progress: progress,
-                                  ),
-                                  _LimitsTab(
-                                    link: link,
-                                    knownApps: usage?.apps ?? const [],
-                                  ),
-                                ],
-                              ),
+                          ),
+                          Expanded(
+                            child: _buildErrorState(
+                              theme,
+                              'Could not load data. Check permissions.',
                             ),
-                          ],
-                        );
-                      },
+                          ),
+                        ],
+                      ),
                     );
-                  },
-                ),
+                  }
+                  final usage = usageSnap.data;
+                  final progress = progSnap.data;
+                  final lastUpdated =
+                      usage?.updatedAt ?? progress?.updatedAt;
+                  final screenSummary = usage != null
+                      ? _formatMinutes(usage.totalScreenMinutes)
+                      : '--';
+                  final streakSummary = progress != null
+                      ? '${progress.streak}-day streak'
+                      : 'Streak --';
+                  final habitsSummary = progress != null
+                      ? '${progress.habitsDone}/${progress.habitsTotal} habits'
+                      : 'Habits --';
+
+                  final Widget activeTab = switch (_selectedTab) {
+                    1 => _HabitsTab(
+                        link: link,
+                        progress: progress,
+                      ),
+                    2 => _LimitsTab(
+                        link: link,
+                        knownApps: usage?.apps ?? const [],
+                      ),
+                    _ => _UsageTab(
+                        link: link,
+                        selectedDate: _selectedDate,
+                        dateKey: dateKey,
+                        yesterdayKey: yesterdayKey,
+                        usage: usage,
+                        onPickDate: _pickDate,
+                        onShiftDate: (delta) {
+                          final next = _selectedDate.add(Duration(days: delta));
+                          final now = DateTime.now();
+                          if (!next.isAfter(now)) {
+                            setState(() => _selectedDate = next);
+                          }
+                        },
+                        formatMinutes: _formatMinutes,
+                      ),
+                  };
+
+                  return CustomScrollView(
+                    slivers: [
+                      SliverAppBar(
+                        pinned: true,
+                        backgroundColor: theme.bg,
+                        surfaceTintColor: Colors.transparent,
+                        elevation: 0,
+                        scrolledUnderElevation: 0,
+                        toolbarHeight: 54,
+                        leadingWidth: 64,
+                        leading: leadingBack,
+                        actions: [statusPill],
+                      ),
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'FAMILY LINK · ${_relativeTime(lastUpdated).toUpperCase()}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.overline.copyWith(
+                                  color: _isStale(lastUpdated)
+                                      ? AppStatsColors.yellow
+                                      : theme.textSub,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              GradientHeading(
+                                prefix: "${link.childName}'s ",
+                                highlighted: 'Momentum',
+                                style: theme.display,
+                                baseColor: theme.text,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '$screenSummary screen time · $streakSummary · $habitsSummary',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.caption.copyWith(fontSize: 13),
+                              ),
+                              if (_isStale(lastUpdated)) ...[
+                                const SizedBox(height: 10),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: AppStatsColors.yellow
+                                        .withOpacity(0.14),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.schedule_rounded,
+                                        size: 16,
+                                        color: AppStatsColors.yellow,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Last update was over 1 hour ago. Data may be waiting for ${link.childName}\'s device to come online.',
+                                          style: GoogleFonts.manrope(
+                                            color: theme.text,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 14),
+                              _buildDayStrip(theme),
+                              const SizedBox(height: 12),
+                              _buildSummaryStrip(theme, usage, progress),
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: theme.highCardDecoration.copyWith(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: TabBar(
+                                  controller: _tabController,
+                                  onTap: (idx) {
+                                    if (_selectedTab != idx) {
+                                      setState(() => _selectedTab = idx);
+                                    }
+                                  },
+                                  indicator: BoxDecoration(
+                                    color: theme.accent,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  indicatorSize: TabBarIndicatorSize.tab,
+                                  dividerColor: Colors.transparent,
+                                  labelColor: theme.onAccent,
+                                  unselectedLabelColor: theme.textSub,
+                                  labelStyle: GoogleFonts.manrope(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13,
+                                  ),
+                                  tabs: const [
+                                    Tab(text: 'Usage'),
+                                    Tab(text: 'Habits'),
+                                    Tab(text: 'Limits'),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                          ),
+                        ),
+                      ),
+                      SliverToBoxAdapter(child: activeTab),
+                    ],
+                  );
+                },
+              );
+            },
+          ),
         );
       },
     );
@@ -593,7 +639,9 @@ class _UsageTab extends StatelessWidget {
                 };
 
                 return ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
                   children: [
                     // Date selector
                     Row(
@@ -1204,7 +1252,9 @@ class _HabitsTab extends StatelessWidget {
         const shortDays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
           children: [
             if (progress == null)
               Container(
@@ -1760,109 +1810,140 @@ class _LimitsTabState extends State<_LimitsTab> {
         return StreamBuilder<StudySettings>(
           stream: family.watchStudySettings(widget.link.id),
           builder: (context, studySnap) {
-            final limits = limitsSnap.data ?? const <ParentAppLimit>[];
-            final study = studySnap.data ?? const StudySettings();
-            final labelsByPkg = {
-              for (final a in widget.knownApps) a.package: a.label,
-            };
+            return StreamBuilder<LimitsAck?>(
+              stream: family.watchLimitsAck(widget.link.id),
+              builder: (context, ackSnap) {
+                final limits = limitsSnap.data ?? const <ParentAppLimit>[];
+                final study = studySnap.data ?? const StudySettings();
+                final ack = ackSnap.data;
+                final labelsByPkg = {
+                  for (final a in widget.knownApps) a.package: a.label,
+                };
 
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: theme.cardDecoration,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'STUDY HOURS',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.manrope(
-                                color: theme.textSub,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 1.2,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          TextButton(
-                            onPressed: () => _showStudyHoursDialog(study),
-                            child: Text(
-                              'Configure',
-                              style: GoogleFonts.manrope(
-                                color: theme.accent,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ],
+                Widget buildSyncPill(bool applied) {
+                  final color =
+                      applied ? AppStatsColors.mint : AppStatsColors.yellow;
+                  return Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: color.withOpacity(0.14),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      applied ? 'Applied' : 'Waiting for device',
+                      style: GoogleFonts.manrope(
+                        color: color,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
                       ),
-                      const SizedBox(height: 4),
-                      Row(
+                    ),
+                  );
+                }
+
+                return ListView(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: theme.cardDecoration,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  study.enabled
-                                      ? '${study.start} – ${study.end}'
-                                      : 'Not active',
-                                  style: GoogleFonts.epilogue(
-                                    color: study.enabled
-                                        ? theme.text
-                                        : theme.textSub,
-                                    fontSize: 17,
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'STUDY HOURS',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.manrope(
+                                    color: theme.textSub,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.2,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              TextButton(
+                                onPressed: () => _showStudyHoursDialog(study),
+                                child: Text(
+                                  'Configure',
+                                  style: GoogleFonts.manrope(
+                                    color: theme.accent,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  study.enabled
-                                      ? '${study.blockedPackages.length} apps blocked automatically'
-                                      : 'Tap Configure to set daily study hours',
-                                  style: theme.caption,
-                                ),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: (study.enabled
-                                      ? AppStatsColors.mint
-                                      : theme.surfaceHigh)
-                                  .withOpacity(study.enabled ? 0.16 : 1),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              study.enabled ? 'ON' : 'OFF',
-                              style: GoogleFonts.manrope(
-                                color: study.enabled
-                                    ? AppStatsColors.mint
-                                    : theme.textSub,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w900,
                               ),
-                            ),
+                            ],
                           ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      study.enabled
+                                          ? '${study.start} – ${study.end}'
+                                          : 'Not active',
+                                      style: GoogleFonts.epilogue(
+                                        color: study.enabled
+                                            ? theme.text
+                                            : theme.textSub,
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      study.enabled
+                                          ? '${study.blockedPackages.length} apps blocked automatically'
+                                          : 'Tap Configure to set daily study hours',
+                                      style: theme.caption,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: (study.enabled
+                                          ? AppStatsColors.mint
+                                          : theme.surfaceHigh)
+                                      .withOpacity(study.enabled ? 0.16 : 1),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  study.enabled ? 'ON' : 'OFF',
+                                  style: GoogleFonts.manrope(
+                                    color: study.enabled
+                                        ? AppStatsColors.mint
+                                        : theme.textSub,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (study.enabled) ...[
+                            const SizedBox(height: 8),
+                            buildSyncPill(ack?.studyEnabled == true),
+                          ],
                         ],
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: theme.cardDecoration,
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: theme.cardDecoration,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -1976,6 +2057,13 @@ class _LimitsTabState extends State<_LimitsTab> {
                                               : FontWeight.w500,
                                         ),
                                       ),
+                                      const SizedBox(height: 4),
+                                      buildSyncPill(
+                                        FamilyService.isLimitAppliedByAck(
+                                          lim,
+                                          ack,
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -2003,6 +2091,8 @@ class _LimitsTabState extends State<_LimitsTab> {
                   ),
                 ),
               ],
+            );
+              },
             );
           },
         );

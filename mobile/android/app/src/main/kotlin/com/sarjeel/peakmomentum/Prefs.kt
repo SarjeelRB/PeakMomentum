@@ -37,6 +37,11 @@ object Prefs {
     private const val FLUTTER_PREFS_NAME = "FlutterSharedPreferences"
     private const val FLUTTER_HABITS_KEY = "flutter.pm_habits"
     private const val FLUTTER_HABITS_DIRTY_KEY = "flutter.pm_habits_dirty_from_native"
+    private const val FLUTTER_PARENT_HAS_RULES_KEY = "flutter.pm_parent_has_rules"
+    private const val FLUTTER_PARENT_BLOCKED_APPS_KEY = "flutter.pm_parent_blocked_apps"
+    private const val FLUTTER_PARENT_LIMITS_KEY = "flutter.pm_parent_limits"
+    private const val FLUTTER_PARENT_SOURCES_KEY = "flutter.pm_parent_sources"
+    private const val FLUTTER_PARENT_STUDY_KEY = "flutter.pm_parent_study_schedules"
 
     const val MAX_TASK_UNLOCKS_PER_DAY = 3
     const val TASK_UNLOCK_MS = 10 * 60 * 1000L
@@ -65,16 +70,18 @@ object Prefs {
         }
     }
 
-    fun isShieldActive(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_SHIELD_ACTIVE, false)
+    private fun flutterPrefs(context: Context) =
+        context.getSharedPreferences(FLUTTER_PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun setShieldActive(context: Context, active: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SHIELD_ACTIVE, active).apply()
-    }
+    @Volatile
+    private var cachedParentBlockedRaw: String? = null
+    @Volatile
+    private var cachedParentBlockedSet: Set<String> = emptySet()
 
-    fun getBlockedApps(context: Context): Set<String> {
-        val raw = prefs(context).getString(KEY_BLOCKED_APPS, "[]") ?: "[]"
-        return try {
+    private fun getParentBlockedApps(context: Context): Set<String> {
+        val raw = flutterPrefs(context).getString(FLUTTER_PARENT_BLOCKED_APPS_KEY, "[]") ?: "[]"
+        if (raw == cachedParentBlockedRaw) return cachedParentBlockedSet
+        val parsed = try {
             val arr = JSONArray(raw)
             val set = mutableSetOf<String>()
             for (i in 0 until arr.length()) {
@@ -85,6 +92,36 @@ object Prefs {
         } catch (_: Exception) {
             emptySet()
         }
+        cachedParentBlockedRaw = raw
+        cachedParentBlockedSet = parsed
+        return parsed
+    }
+
+    fun hasActiveParentRules(context: Context): Boolean =
+        flutterPrefs(context).getBoolean(FLUTTER_PARENT_HAS_RULES_KEY, false)
+
+    fun isShieldActive(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SHIELD_ACTIVE, false) || hasActiveParentRules(context)
+
+    fun setShieldActive(context: Context, active: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SHIELD_ACTIVE, active).apply()
+    }
+
+    fun getBlockedApps(context: Context): Set<String> {
+        val raw = prefs(context).getString(KEY_BLOCKED_APPS, "[]") ?: "[]"
+        val local = try {
+            val arr = JSONArray(raw)
+            val set = mutableSetOf<String>()
+            for (i in 0 until arr.length()) {
+                val pkg = arr.optString(i)
+                if (pkg.isNotEmpty()) set.add(pkg)
+            }
+            set
+        } catch (_: Exception) {
+            emptySet()
+        }
+        val parent = getParentBlockedApps(context)
+        return if (parent.isEmpty()) local else local + parent
     }
 
     fun setBlockedApps(context: Context, packages: List<String>) {
@@ -107,6 +144,23 @@ object Prefs {
     }
 
     fun getLimit(context: Context, pkg: String): AppLimit? {
+        // Parent-enforced rules stored in FlutterSharedPreferences always take precedence
+        // and survive local syncNativeConfig() or background Workmanager updates.
+        val parentRaw = flutterPrefs(context).getString(FLUTTER_PARENT_LIMITS_KEY, "{}") ?: "{}"
+        try {
+            val pRoot = JSONObject(parentRaw)
+            if (pRoot.has(pkg)) {
+                val obj = pRoot.getJSONObject(pkg)
+                return AppLimit(
+                    dailyMinutes = obj.optInt("dailyMinutes", 30),
+                    maxOpens = obj.optInt("maxOpens", 5),
+                    delaySeconds = obj.optInt("delaySeconds", 0),
+                    breathingEnabled = obj.optBoolean("breathingEnabled", false)
+                )
+            }
+        } catch (_: Exception) {
+        }
+
         val raw = prefs(context).getString(KEY_LIMITS, "{}") ?: "{}"
         return try {
             val root = JSONObject(raw)
@@ -265,6 +319,14 @@ object Prefs {
     }
 
     fun getParentSource(context: Context, pkg: String): String? {
+        val parentRaw = flutterPrefs(context).getString(FLUTTER_PARENT_SOURCES_KEY, "{}") ?: "{}"
+        try {
+            val pObj = JSONObject(parentRaw)
+            val pv = pObj.optString(pkg, "")
+            if (pv.isNotEmpty()) return pv
+        } catch (_: Exception) {
+        }
+
         val raw = prefs(context).getString(KEY_PARENT_SOURCES, "{}") ?: "{}"
         return try {
             val obj = JSONObject(raw)
@@ -295,10 +357,9 @@ object Prefs {
         prefs(context).edit().putString(KEY_STUDY_SCHEDULES, arr.toString()).apply()
     }
 
-    fun getActiveStudyParentForPackage(context: Context, pkg: String): String? {
-        val raw = prefs(context).getString(KEY_STUDY_SCHEDULES, "[]") ?: "[]"
+    private fun findActiveStudyParent(rawJson: String, pkg: String): String? {
         return try {
-            val arr = JSONArray(raw)
+            val arr = JSONArray(rawJson)
             val cal = java.util.Calendar.getInstance()
             val nowMins = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 +
                 cal.get(java.util.Calendar.MINUTE)
@@ -330,6 +391,13 @@ object Prefs {
         } catch (_: Exception) {
             null
         }
+    }
+
+    fun getActiveStudyParentForPackage(context: Context, pkg: String): String? {
+        val parentRaw = flutterPrefs(context).getString(FLUTTER_PARENT_STUDY_KEY, "[]") ?: "[]"
+        findActiveStudyParent(parentRaw, pkg)?.let { return it }
+        val localRaw = prefs(context).getString(KEY_STUDY_SCHEDULES, "[]") ?: "[]"
+        return findActiveStudyParent(localRaw, pkg)
     }
 
     private fun parseHHmm(hhmm: String): Int {

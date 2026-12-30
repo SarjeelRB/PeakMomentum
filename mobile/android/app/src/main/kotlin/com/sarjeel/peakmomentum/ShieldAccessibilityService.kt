@@ -125,6 +125,10 @@ class ShieldAccessibilityService : AccessibilityService() {
             lower == "android"
     }
 
+    private var cachedUsagePkg: String? = null
+    private var cachedUsageAtMs: Long = 0L
+    private var cachedUsageSnapshot: AppUsageSnapshot = AppUsageSnapshot(0, 0)
+
     private fun isPackageBlocked(pkg: String): Boolean {
         if (Prefs.getBlockedApps(this).contains(pkg)) return true
         if (Prefs.isTimedBlocked(this, pkg)) return true
@@ -140,9 +144,18 @@ class ShieldAccessibilityService : AccessibilityService() {
             return true
         }
 
-        // Fallback to real Android UsageStatsManager data so apps already past
-        // their limit today are blocked even if ShieldService wasn't polling.
-        val sys = UsageHelper.getTodayAppUsage(this, pkg)
+        // Cache Android UsageStatsManager queries for 5s per package to prevent
+        // frame drops when apps fire rapid TYPE_WINDOW_STATE_CHANGED events.
+        val now = System.currentTimeMillis()
+        val sys = if (pkg == cachedUsagePkg && now - cachedUsageAtMs < 5000L) {
+            cachedUsageSnapshot
+        } else {
+            val fresh = UsageHelper.getTodayAppUsage(this, pkg)
+            cachedUsagePkg = pkg
+            cachedUsageAtMs = now
+            cachedUsageSnapshot = fresh
+            fresh
+        }
         val effectiveMins = maxOf(prefsMins, sys.minutes)
         val effectiveOpens = maxOf(prefsOpens, sys.opens)
         return effectiveMins >= limit.dailyMinutes || effectiveOpens > limit.maxOpens

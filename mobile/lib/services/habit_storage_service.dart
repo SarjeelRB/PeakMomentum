@@ -14,6 +14,10 @@ class HabitStorageService {
   static const String _historyKey = 'pm_history';
   static const String _unitMigrationKey = 'pm_habit_unit_migrated_v1';
 
+  /// Incremented whenever habits are saved so live tabs like ProgressScreen
+  /// recalculate streak ("Days active") immediately inside IndexedStack.
+  static final ValueNotifier<int> habitsDataVersion = ValueNotifier<int>(0);
+
   /// One-time migration: if unit == 'STEP' and goal contains a recognised
   /// number + unit, update unit & target from it.
   static Future<({List<Habit> habits, bool changed})> migrateUnitsIfNeeded(
@@ -69,6 +73,7 @@ class HabitStorageService {
       final prefs = await SharedPreferences.getInstance();
       final encoded = json.encode(habits.map((h) => h.toMap()).toList());
       await prefs.setString(_habitsKey, encoded);
+      habitsDataVersion.value++;
       await NotificationService.instance.refreshStreakReminder(
         habitsOverride: habits,
       );

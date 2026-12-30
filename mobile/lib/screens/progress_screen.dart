@@ -38,7 +38,8 @@ class ProgressScreen extends StatefulWidget {
   State<ProgressScreen> createState() => _ProgressScreenState();
 }
 
-class _ProgressScreenState extends State<ProgressScreen> {
+class _ProgressScreenState extends State<ProgressScreen>
+    with WidgetsBindingObserver {
   bool _isHeatmapTab = true;
   bool _isLoading = true;
 
@@ -61,23 +62,38 @@ class _ProgressScreenState extends State<ProgressScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     FocusStorage.focusDataVersion.addListener(_onFocusDataChanged);
+    HabitStorageService.habitsDataVersion.addListener(_onHabitsDataChanged);
     _loadData();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     FocusStorage.focusDataVersion.removeListener(_onFocusDataChanged);
+    HabitStorageService.habitsDataVersion.removeListener(_onHabitsDataChanged);
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _loadData();
+    }
   }
 
   void _onFocusDataChanged() {
     if (mounted) _loadData();
   }
 
+  void _onHabitsDataChanged() {
+    if (mounted) _loadData();
+  }
+
   Future<void> _loadData() async {
     final habits = await HabitStorageService.loadHabits();
-    final streak = await HabitStorageService.loadStreak();
+    final streak = await HabitStorageService.recalculateStreak();
     final history = await HabitStorageService.loadHistory();
     final shield = ShieldService.instance;
     final weekly = await WeeklyStats.load(

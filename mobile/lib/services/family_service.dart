@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -43,11 +44,19 @@ void familyLinkWorkmanagerDispatcher() {
           .where('status', isEqualTo: 'active')
           .get();
 
-      if (snap.docs.isEmpty) return true;
+      final activeLinks = snap.docs.map(FamilyLink.fromDoc).toList();
+      // Always sync parent rules even when empty so removed/ended links clear
+      // previously enforced parent blocks on the child phone.
+      await FamilyService.syncAndApplyParentRulesForLinks(
+        db: db,
+        links: activeLinks,
+      );
+
+      if (activeLinks.isEmpty) return true;
 
       await FamilyService.uploadTodaySnapshotForLinks(
         db: db,
-        linkIds: snap.docs.map((d) => d.id).toList(),
+        linkIds: activeLinks.map((l) => l.id).toList(),
       );
       return true;
     } catch (_) {
@@ -317,6 +326,40 @@ class ParentAppLimit {
       maxOpens: (data['maxOpens'] as num?)?.toInt() ?? 5,
       blocked: data['blocked'] == true,
       updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
+    );
+  }
+}
+
+class LimitsAck {
+  final DateTime? appliedAt;
+  final int limitCount;
+  final bool studyEnabled;
+  final Map<String, DateTime> packages;
+
+  const LimitsAck({
+    this.appliedAt,
+    this.limitCount = 0,
+    this.studyEnabled = false,
+    this.packages = const {},
+  });
+
+  factory LimitsAck.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    if (!doc.exists) return const LimitsAck();
+    final data = doc.data() ?? const <String, dynamic>{};
+    final rawPkgs = data['packages'] as Map<String, dynamic>? ?? const {};
+    final parsed = <String, DateTime>{};
+    rawPkgs.forEach((key, val) {
+      if (val is Timestamp) {
+        parsed[key] = val.toDate();
+      } else if (val is num) {
+        parsed[key] = DateTime.fromMillisecondsSinceEpoch(val.toInt());
+      }
+    });
+    return LimitsAck(
+      appliedAt: (data['appliedAt'] as Timestamp?)?.toDate(),
+      limitCount: (data['limitCount'] as num?)?.toInt() ?? 0,
+      studyEnabled: data['studyEnabled'] == true,
+      packages: parsed,
     );
   }
 }
@@ -744,48 +787,170 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _pushActiveLimitsToShield() async {
-    final shield = ShieldService.instance;
-    if (!shield.isSupported) return;
+  static const String _parentHasRulesKey = 'pm_parent_has_rules';
+  static const String _parentBlockedAppsKey = 'pm_parent_blocked_apps';
+  static const String _parentLimitsKey = 'pm_parent_limits';
+  static const String _parentSourcesKey = 'pm_parent_sources';
+  static const String _parentStudyKey = 'pm_parent_study_schedules';
 
-    final active = activeChildLinks;
-    if (active.isEmpty) {
-      await shield.setParentLimitSources({});
-      await shield.setStudySchedules([]);
-      await shield.syncNativeConfig();
-      return;
+  /// Pure helper deciding whether a parent-configured limit has been
+  /// acknowledged by the child's device.
+  static bool isLimitAppliedByAck(ParentAppLimit limit, LimitsAck? ack) {
+    if (ack == null || ack.appliedAt == null) return false;
+    final pkgAck = ack.packages[limit.packageName];
+    if (limit.updatedAt == null) {
+      return pkgAck != null || ack.limitCount > 0;
     }
+    if (pkgAck != null && !pkgAck.isBefore(limit.updatedAt!)) {
+      return true;
+    }
+    // If ack contains an explicit entry older than the edit, wait for device.
+    if (pkgAck != null) return false;
+    return false;
+  }
 
+  /// Writes authoritative parent rules into FlutterSharedPreferences so Android
+  /// Prefs.kt enforces them immediately in foreground, background Workmanager,
+  /// after local syncNativeConfig(), and across process restarts.
+  static Future<void> persistParentRulesToPrefs({
+    required List<String> hardBlocked,
+    required Map<String, Map<String, dynamic>> limits,
+    required Map<String, String> parentSources,
+    required List<Map<String, dynamic>> studySchedules,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final hasRules = parentSources.isNotEmpty || studySchedules.isNotEmpty;
+    await prefs.setBool(_parentHasRulesKey, hasRules);
+    await prefs.setString(_parentBlockedAppsKey, jsonEncode(hardBlocked));
+    await prefs.setString(_parentLimitsKey, jsonEncode(limits));
+    await prefs.setString(_parentSourcesKey, jsonEncode(parentSources));
+    await prefs.setString(_parentStudyKey, jsonEncode(studySchedules));
+  }
+
+  /// Fetches limits & study settings from Firestore for all active child links,
+  /// persists them for native enforcement (even when app is closed inside
+  /// Workmanager), and acknowledges application back to Firestore.
+  static Future<void> syncAndApplyParentRulesForLinks({
+    required FirebaseFirestore db,
+    required List<FamilyLink> links,
+  }) async {
     final hardBlocked = <String>{};
     final limits = <String, Map<String, dynamic>>{};
     final parentSources = <String, String>{};
-
-    // Start with local Shield apps
-    for (final app in shield.apps.where((a) => a.isProtected)) {
-      if (app.isHardLocked) hardBlocked.add(app.id);
-      limits[app.id] = {
-        'dailyMinutes': app.dailyLimitMinutes,
-        'maxOpens': app.maxOpens,
-        'delaySeconds': app.delaySeconds,
-        'breathingEnabled': app.delaySeconds > 0,
-      };
-    }
-
-    // Merge active parent limits (parent rules override for those packages)
     final studySchedules = <Map<String, dynamic>>[];
-    for (final link in active) {
-      final list = _limitsByLink[link.id] ?? const <ParentAppLimit>[];
-      for (final lim in list) {
+
+    final ackPayloads = <String, Map<String, dynamic>>{};
+
+    for (final link in links) {
+      final linkRef = db.collection('links').doc(link.id);
+      List<ParentAppLimit> limitDocs = const [];
+      StudySettings study = const StudySettings();
+
+      try {
+        final limSnap = await linkRef.collection('limits').get();
+        limitDocs = limSnap.docs.map(ParentAppLimit.fromDoc).toList();
+      } catch (_) {}
+
+      try {
+        final studyDoc =
+            await linkRef.collection('settings').doc('study').get();
+        study = StudySettings.fromDoc(studyDoc);
+      } catch (_) {}
+
+      final pkgAckMs = <String, int>{};
+      for (final lim in limitDocs) {
         if (lim.blocked) {
           hardBlocked.add(lim.packageName);
         }
         limits[lim.packageName] = {
           'dailyMinutes': lim.dailyMinutes,
           'maxOpens': lim.maxOpens,
-          'delaySeconds': 10,
+          'delaySeconds': 0,
           'breathingEnabled': false,
         };
         parentSources[lim.packageName] = link.parentName;
+        pkgAckMs[lim.packageName] =
+            (lim.updatedAt ?? DateTime.now()).millisecondsSinceEpoch;
+      }
+
+      if (study.enabled && study.blockedPackages.isNotEmpty) {
+        studySchedules.add({
+          'parentName': link.parentName,
+          'enabled': true,
+          'start': study.start,
+          'end': study.end,
+          'blockedPackages': study.blockedPackages,
+        });
+      }
+
+      ackPayloads[link.id] = {
+        'appliedAt': FieldValue.serverTimestamp(),
+        'limitCount': limitDocs.length,
+        'studyEnabled': study.enabled && study.blockedPackages.isNotEmpty,
+        'packages': pkgAckMs,
+      };
+    }
+
+    await persistParentRulesToPrefs(
+      hardBlocked: hardBlocked.toList(),
+      limits: limits,
+      parentSources: parentSources,
+      studySchedules: studySchedules,
+    );
+
+    // Best-effort ack write (safe before new Firestore rules are deployed).
+    for (final entry in ackPayloads.entries) {
+      try {
+        await db
+            .collection('links')
+            .doc(entry.key)
+            .collection('acks')
+            .doc('limits')
+            .set(entry.value);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _pushActiveLimitsToShield() async {
+    final shield = ShieldService.instance;
+    final active = activeChildLinks;
+
+    if (active.isEmpty) {
+      await persistParentRulesToPrefs(
+        hardBlocked: const [],
+        limits: const {},
+        parentSources: const {},
+        studySchedules: const [],
+      );
+      if (shield.isSupported) {
+        await shield.setParentLimitSources({});
+        await shield.setStudySchedules([]);
+        await shield.syncNativeConfig();
+      }
+      return;
+    }
+
+    final parentHardBlocked = <String>{};
+    final parentLimits = <String, Map<String, dynamic>>{};
+    final parentSources = <String, String>{};
+    final studySchedules = <Map<String, dynamic>>[];
+
+    for (final link in active) {
+      final list = _limitsByLink[link.id] ?? const <ParentAppLimit>[];
+      final pkgAckMs = <String, int>{};
+      for (final lim in list) {
+        if (lim.blocked) {
+          parentHardBlocked.add(lim.packageName);
+        }
+        parentLimits[lim.packageName] = {
+          'dailyMinutes': lim.dailyMinutes,
+          'maxOpens': lim.maxOpens,
+          'delaySeconds': 0,
+          'breathingEnabled': false,
+        };
+        parentSources[lim.packageName] = link.parentName;
+        pkgAckMs[lim.packageName] =
+            (lim.updatedAt ?? DateTime.now()).millisecondsSinceEpoch;
       }
 
       final study = _studyByLink[link.id];
@@ -798,16 +963,46 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
           'blockedPackages': study.blockedPackages,
         });
       }
+
+      // Best-effort ack write so parent sees "Applied" immediately.
+      try {
+        await _db
+            .collection('links')
+            .doc(link.id)
+            .collection('acks')
+            .doc('limits')
+            .set({
+          'appliedAt': FieldValue.serverTimestamp(),
+          'limitCount': list.length,
+          'studyEnabled': study != null &&
+              study.enabled &&
+              study.blockedPackages.isNotEmpty,
+          'packages': pkgAckMs,
+        });
+      } catch (_) {}
     }
 
-    await shield.setBlockedApps(hardBlocked.toList());
-    await shield.setLimits(limits);
+    // Persist parent rules directly to SharedPreferences so Prefs.kt enforces
+    // them reliably even after syncNativeConfig() or process restart.
+    await persistParentRulesToPrefs(
+      hardBlocked: parentHardBlocked.toList(),
+      limits: parentLimits,
+      parentSources: parentSources,
+      studySchedules: studySchedules,
+    );
+
+    if (!shield.isSupported) return;
+
+    // Also push merged config via MethodChannel for instant foreground refresh.
     await shield.setParentLimitSources(parentSources);
     await shield.setStudySchedules(studySchedules);
+    await shield.syncNativeConfig();
 
     final hasRemoteRules =
         parentSources.isNotEmpty || studySchedules.isNotEmpty;
-    if (hasRemoteRules && await shield.hasAllRequiredPermissions()) {
+    if (hasRemoteRules &&
+        (await shield.hasAllRequiredPermissions() ||
+            await shield.hasAccessibilityPermission())) {
       await shield.startShield();
     }
   }
@@ -1416,6 +1611,17 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
         .doc('study')
         .snapshots()
         .map(StudySettings.fromDoc);
+  }
+
+  Stream<LimitsAck?> watchLimitsAck(String linkId) {
+    return _db
+        .collection('links')
+        .doc(linkId)
+        .collection('acks')
+        .doc('limits')
+        .snapshots()
+        .map<LimitsAck?>((doc) => doc.exists ? LimitsAck.fromDoc(doc) : null)
+        .handleError((_) {});
   }
 
   Future<bool> setChildAppLimit(

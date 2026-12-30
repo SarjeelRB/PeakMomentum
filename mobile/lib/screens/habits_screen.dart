@@ -113,7 +113,7 @@ class _HabitsScreenState extends State<HabitsScreen>
     if (migration.changed) {
       SyncService.pushHabits(refreshedHabits);
     }
-    final streak = await HabitStorageService.loadStreak();
+    final streak = await HabitStorageService.recalculateStreak();
     final freezes = await HabitStorageService.loadStreakFreezes();
     final history = await HabitStorageService.loadHistory();
 

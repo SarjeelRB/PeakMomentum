@@ -490,6 +490,22 @@ service cloud.firestore {
         allow delete: if (isLinkParent(linkId) && isLinkActive(linkId)) ||
           (isLinkChild(linkId) && isLinkEnded(linkId));
       }
+
+      match /acks/{ackId} {
+        allow read: if isLinkChild(linkId) || (isLinkParent(linkId) && isLinkActive(linkId));
+        allow create, update: if isLinkChild(linkId) &&
+          isLinkActive(linkId) &&
+          ackId == 'limits' &&
+          request.resource.data.keys().hasOnly(['appliedAt', 'limitCount', 'studyEnabled', 'packages']) &&
+          request.resource.data.appliedAt == request.time &&
+          request.resource.data.limitCount is int &&
+          request.resource.data.limitCount >= 0 &&
+          request.resource.data.limitCount <= 200 &&
+          request.resource.data.studyEnabled is bool &&
+          request.resource.data.packages is map &&
+          request.resource.data.packages.size() <= 200;
+        allow delete: if isLinkChild(linkId);
+      }
     }
 
     match /inviteCodes/{code} {
