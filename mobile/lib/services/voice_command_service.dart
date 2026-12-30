@@ -43,23 +43,56 @@ class VoiceListenException implements Exception {
   String toString() => message;
 }
 
+class VoiceLiveEvent {
+  final String type; // 'ready', 'speaking', 'rms', 'partial', 'end'
+  final String? text;
+  final double rms;
+
+  const VoiceLiveEvent({
+    required this.type,
+    this.text,
+    this.rms = 0.0,
+  });
+}
+
 class VoiceCommandService {
   VoiceCommandService._();
 
   static const MethodChannel _channel = MethodChannel('peakmomentum/voice');
+  static bool _handlerBound = false;
+  static void Function(VoiceLiveEvent event)? _activeListener;
+
+  static void _ensureHandlerBound() {
+    if (_handlerBound) return;
+    _handlerBound = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onVoiceEvent' && call.arguments is Map) {
+        final map = Map<dynamic, dynamic>.from(call.arguments as Map);
+        final type = map['type'] as String? ?? '';
+        final text = map['text'] as String?;
+        final rms = (map['value'] as num?)?.toDouble() ?? 0.0;
+        _activeListener?.call(VoiceLiveEvent(type: type, text: text, rms: rms));
+      }
+    });
+  }
 
   static bool get isSupported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   /// Requests microphone permission only when called (on mic tap), then listens
-  /// once for a spoken command.
-  static Future<String> listenOnce({String localeTag = 'en-IN'}) async {
+  /// once for a spoken command using in-app SpeechRecognizer (no Google dialog).
+  static Future<String> listenOnce({
+    String localeTag = 'en-IN',
+    void Function(VoiceLiveEvent event)? onEvent,
+  }) async {
     if (!isSupported) {
       throw const VoiceListenException(
         'unsupported',
         'Voice commands are available on Android devices.',
       );
     }
+    _ensureHandlerBound();
+    _activeListener = onEvent;
     try {
       final result = await _channel.invokeMethod<String>(
         'listen',
@@ -86,7 +119,25 @@ class VoiceCommandService {
             e.message ?? 'Could not capture voice input.',
           );
       }
+    } finally {
+      if (identical(_activeListener, onEvent)) {
+        _activeListener = null;
+      }
     }
+  }
+
+  static Future<void> stopListening() async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('stop');
+    } catch (_) {}
+  }
+
+  static Future<void> cancelListening() async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('cancel');
+    } catch (_) {}
   }
 
   static String localeTagFor(String languageCode) {

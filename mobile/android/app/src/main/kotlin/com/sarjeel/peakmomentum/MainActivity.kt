@@ -17,11 +17,14 @@ import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.util.Base64
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
@@ -51,6 +54,9 @@ class MainActivity : FlutterActivity() {
 
     private var pendingVoiceResult: MethodChannel.Result? = null
     private var pendingVoiceLocale: String = "en-IN"
+    private var voiceChannel: MethodChannel? = null
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var lastPartialTranscript: String = ""
     private var pendingSecurityResult: MethodChannel.Result? = null
     private var shieldChannel: MethodChannel? = null
     private var pendingOpenTab: Int? = null
@@ -286,9 +292,10 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, VOICE_CHANNEL)
-            .setMethodCallHandler { call, result ->
-                if (call.method == "listen") {
+        voiceChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, VOICE_CHANNEL)
+        voiceChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "listen" -> {
                     if (pendingVoiceResult != null) {
                         result.error("busy", "Voice listener is already active.", null)
                         return@setMethodCallHandler
@@ -296,6 +303,7 @@ class MainActivity : FlutterActivity() {
                     val locale = call.argument<String>("locale")?.takeIf { it.isNotBlank() } ?: "en-IN"
                     pendingVoiceLocale = locale
                     pendingVoiceResult = result
+                    lastPartialTranscript = ""
                     if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                         == PackageManager.PERMISSION_GRANTED
                     ) {
@@ -307,10 +315,29 @@ class MainActivity : FlutterActivity() {
                             REQ_RECORD_AUDIO
                         )
                     }
-                } else {
-                    result.notImplemented()
                 }
+                "stop" -> {
+                    runOnUiThread {
+                        try {
+                            speechRecognizer?.stopListening()
+                        } catch (_: Exception) {
+                        }
+                    }
+                    result.success(true)
+                }
+                "cancel" -> {
+                    runOnUiThread {
+                        destroySpeechRecognizer()
+                        val res = pendingVoiceResult
+                        pendingVoiceResult = null
+                        lastPartialTranscript = ""
+                        res?.error("cancelled", "Listening cancelled.", null)
+                    }
+                    result.success(true)
+                }
+                else -> result.notImplemented()
             }
+        }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SECURITY_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -409,20 +436,136 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun emitVoiceEvent(payload: Map<String, Any?>) {
+        runOnUiThread {
+            voiceChannel?.invokeMethod("onVoiceEvent", payload)
+        }
+    }
+
+    private fun destroySpeechRecognizer() {
+        val sr = speechRecognizer
+        speechRecognizer = null
+        if (sr != null) {
+            try {
+                sr.cancel()
+            } catch (_: Exception) {
+            }
+            try {
+                sr.destroy()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     private fun launchSpeechRecognizer() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, pendingVoiceLocale)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a command...")
+        runOnUiThread {
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                val res = pendingVoiceResult
+                pendingVoiceResult = null
+                res?.error("unavailable", "Speech recognition is not available on this device.", null)
+                return@runOnUiThread
+            }
+
+            destroySpeechRecognizer()
+            lastPartialTranscript = ""
+
+            val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            speechRecognizer = recognizer
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    emitVoiceEvent(mapOf("type" to "ready"))
+                }
+
+                override fun onBeginningOfSpeech() {
+                    emitVoiceEvent(mapOf("type" to "speaking"))
+                }
+
+                override fun onRmsChanged(rmsdB: Float) {
+                    emitVoiceEvent(mapOf("type" to "rms", "value" to rmsdB.toDouble()))
+                }
+
+                override fun onBufferReceived(buffer: ByteArray?) {}
+
+                override fun onEndOfSpeech() {
+                    emitVoiceEvent(mapOf("type" to "end"))
+                }
+
+                override fun onError(error: Int) {
+                    val res = pendingVoiceResult
+                    pendingVoiceResult = null
+                    val partial = lastPartialTranscript.trim()
+                    lastPartialTranscript = ""
+                    destroySpeechRecognizer()
+                    if (res == null) return
+                    // If we already captured partial speech and the recognizer only timed out
+                    // or reported no final match, still deliver the partial transcript.
+                    if (partial.isNotEmpty() &&
+                        (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                    ) {
+                        res.success(partial)
+                        return
+                    }
+                    when (error) {
+                        SpeechRecognizer.ERROR_NO_MATCH,
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+                            res.error("no_match", "Didn't catch that. Tap mic and try again.", null)
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+                            res.error("permission_denied", "Microphone permission denied.", null)
+                        SpeechRecognizer.ERROR_NETWORK,
+                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                            res.error("network", "No internet connection for voice recognition.", null)
+                        else ->
+                            res.error("speech_error", "Could not recognize speech. Please try again.", null)
+                    }
+                }
+
+                override fun onResults(results: Bundle?) {
+                    val res = pendingVoiceResult
+                    pendingVoiceResult = null
+                    val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    val finalText = matches?.firstOrNull()?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: lastPartialTranscript.trim()
+                    lastPartialTranscript = ""
+                    destroySpeechRecognizer()
+                    res?.success(finalText)
+                }
+
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    val partial = matches?.firstOrNull()?.trim().orEmpty()
+                    if (partial.isNotEmpty()) {
+                        lastPartialTranscript = partial
+                        emitVoiceEvent(mapOf("type" to "partial", "text" to partial))
+                    }
+                }
+
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, pendingVoiceLocale)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            }
+
+            try {
+                recognizer.startListening(intent)
+            } catch (_: Exception) {
+                destroySpeechRecognizer()
+                val res = pendingVoiceResult
+                pendingVoiceResult = null
+                res?.error("unavailable", "Speech recognition is not available on this device.", null)
+            }
         }
-        try {
-            @Suppress("DEPRECATION")
-            startActivityForResult(intent, REQ_SPEECH_RECOGNITION)
-        } catch (_: Exception) {
-            val res = pendingVoiceResult
-            pendingVoiceResult = null
-            res?.error("unavailable", "Speech recognition is not available on this device.", null)
-        }
+    }
+
+    override fun onDestroy() {
+        destroySpeechRecognizer()
+        super.onDestroy()
     }
 
     override fun onRequestPermissionsResult(
