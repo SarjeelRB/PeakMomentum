@@ -94,13 +94,13 @@ object BlockOverlayManager {
      * the last [windowMs] (prevents ghost overlays after closing without ever
      * permanently silencing blocking if the app stays open or is reopened).
      */
-    fun shouldIgnoreStaleResume(pkg: String, resumedAtMs: Long, windowMs: Long = 3500L): Boolean {
+    fun shouldIgnoreStaleResume(pkg: String, resumedAtMs: Long, windowMs: Long = 5000L): Boolean {
         val exitedAt = exitTimesByPkg[pkg] ?: return false
         val sinceExit = (System.currentTimeMillis() - exitedAt).coerceAtLeast(0L)
         return sinceExit < windowMs && resumedAtMs <= exitedAt
     }
 
-    fun isInExitBounce(pkg: String, bounceMs: Long = 450L): Boolean {
+    fun isInExitBounce(pkg: String, bounceMs: Long = 1800L): Boolean {
         val lastPkg = lastExitPkg ?: return false
         if (lastPkg != pkg) return false
         val elapsed = (System.currentTimeMillis() - lastExitAtMs).coerceAtLeast(0L)
@@ -377,9 +377,10 @@ object BlockOverlayManager {
                 setPadding(48, 28, 48, 28)
                 setOnClickListener {
                     markExitedApp(pkg)
-                    dismissInternal()
-                    val intent = Intent(context, BlockActivity::class.java).apply {
-                        putExtra(BlockActivity.EXTRA_PACKAGE_NAME, pkg)
+                    dismissInternal(context, "opened Habits")
+                    val intent = Intent(context, MainActivity::class.java).apply {
+                        putExtra(MainActivity.EXTRA_OPEN_TAB, "habits")
+                        putExtra(MainActivity.EXTRA_UNLOCK_PACKAGE, pkg)
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                             Intent.FLAG_ACTIVITY_CLEAR_TOP or
                             Intent.FLAG_ACTIVITY_SINGLE_TOP

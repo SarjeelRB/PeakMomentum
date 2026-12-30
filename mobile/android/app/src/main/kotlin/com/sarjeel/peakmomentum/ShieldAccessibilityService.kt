@@ -43,7 +43,7 @@ class ShieldAccessibilityService : AccessibilityService() {
         if (isHomeLauncher(pkg)) {
             if (BlockOverlayManager.isShowing() &&
                 event.isFullScreen &&
-                BlockOverlayManager.elapsedSinceShownMs() > 1000L
+                BlockOverlayManager.elapsedSinceShownMs() > 350L
             ) {
                 BlockOverlayManager.markExitedApp(BlockOverlayManager.currentPackage())
                 BlockOverlayManager.dismiss(this, "went home")
@@ -83,7 +83,7 @@ class ShieldAccessibilityService : AccessibilityService() {
         }
 
         // Ignore closing animation events right after user explicitly left this app.
-        if (BlockOverlayManager.isInExitBounce(pkg, 450L)) {
+        if (BlockOverlayManager.isInExitBounce(pkg, 1800L)) {
             Log.d("PMShield", "Skip $pkg: within exit bounce window")
             return
         }

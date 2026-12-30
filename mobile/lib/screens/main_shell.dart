@@ -3,6 +3,7 @@ import '../l10n/app_localizations.dart';
 import '../services/app_settings_service.dart';
 import '../services/family_service.dart';
 import '../services/notification_service.dart';
+import '../services/shield_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/nav_visibility.dart';
 import 'habits_screen.dart';
@@ -46,11 +47,25 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     }
   }
 
+  void _openTabFromNative(int tab) {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    _selectTab(tab);
+  }
+
+  Future<void> _checkPendingNativeNavigation() async {
+    final tab = await ShieldService.instance.consumePendingNavigation();
+    if (tab != null && tab >= 0 && tab < _screens.length) {
+      _openTabFromNative(tab);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     MainShell.requestedTab.addListener(_onRequestedTab);
+    ShieldService.instance.bindNavigationHandler(_openTabFromNative);
     _locked = AppSettingsService.instance.biometricLockEnabled &&
         AppSettingsService.instance.isBiometricPlatformSupported;
     FamilyService.instance.syncTodayForActiveLinks();
@@ -60,6 +75,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         _promptUnlock();
       } else {
         NotificationService.instance.onAuthenticatedShellReady(context);
+        _checkPendingNativeNavigation();
       }
     });
   }
@@ -82,6 +98,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed) {
       if (_locked && !_authInProgress) {
         _promptUnlock();
+      } else {
+        _checkPendingNativeNavigation();
       }
       FamilyService.instance.syncTodayForActiveLinks();
       NotificationService.instance.rescheduleAll();

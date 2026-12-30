@@ -39,6 +39,8 @@ import java.util.Calendar
 class MainActivity : FlutterActivity() {
 
     companion object {
+        const val EXTRA_OPEN_TAB = "open_tab"
+        const val EXTRA_UNLOCK_PACKAGE = "unlock_package"
         private const val CHANNEL = "peakmomentum/shield"
         private const val VOICE_CHANNEL = "peakmomentum/voice"
         private const val SECURITY_CHANNEL = "peakmomentum/security"
@@ -50,11 +52,47 @@ class MainActivity : FlutterActivity() {
     private var pendingVoiceResult: MethodChannel.Result? = null
     private var pendingVoiceLocale: String = "en-IN"
     private var pendingSecurityResult: MethodChannel.Result? = null
+    private var shieldChannel: MethodChannel? = null
+    private var pendingOpenTab: Int? = null
+    private var pendingUnlockPackage: String? = null
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        handleNavigationIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNavigationIntent(intent)
+    }
+
+    private fun handleNavigationIntent(intent: Intent?) {
+        if (intent == null) return
+        val tabName = intent.getStringExtra(EXTRA_OPEN_TAB) ?: return
+        val pkg = intent.getStringExtra(EXTRA_UNLOCK_PACKAGE)
+        intent.removeExtra(EXTRA_OPEN_TAB)
+        intent.removeExtra(EXTRA_UNLOCK_PACKAGE)
+        if (tabName == "habits") {
+            pendingOpenTab = 0
+            if (!pkg.isNullOrEmpty()) {
+                pendingUnlockPackage = pkg
+            }
+            shieldChannel?.invokeMethod(
+                "openTab",
+                mapOf(
+                    "tab" to 0,
+                    "package" to (pendingUnlockPackage ?: ""),
+                    "appName" to resolveAppName(pendingUnlockPackage ?: ""),
+                ),
+            )
+        }
+    }
 
     override fun onResume() {
         super.onResume()
         BlockOverlayManager.isOwnAppInForeground = true
-        BlockOverlayManager.dismiss()
+        BlockOverlayManager.dismiss(this, "opened PeakMomentum")
     }
 
     override fun onPause() {
@@ -65,7 +103,9 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        shieldChannel = channel
+        channel
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "hasUsageAccess" -> result.success(hasUsageAccess())
@@ -209,6 +249,35 @@ class MainActivity : FlutterActivity() {
                                 "lastBlockDebug" to Prefs.getLastBlockDebug(this),
                             )
                         )
+                    }
+                    "consumePendingNavigation" -> {
+                        val tab = pendingOpenTab
+                        val pkg = pendingUnlockPackage
+                        pendingOpenTab = null
+                        if (tab != null) {
+                            result.success(
+                                mapOf(
+                                    "tab" to tab,
+                                    "package" to (pkg ?: ""),
+                                    "appName" to resolveAppName(pkg ?: ""),
+                                )
+                            )
+                        } else {
+                            result.success(null)
+                        }
+                    }
+                    "grantTaskUnlockForHabit" -> {
+                        val pkg = call.argument<String>("package") ?: ""
+                        val habitId = call.argument<String>("habitId") ?: ""
+                        val granted = if (pkg.isNotEmpty() && habitId.isNotEmpty()) {
+                            Prefs.grantTaskUnlockForHabit(this, pkg, habitId)
+                        } else {
+                            false
+                        }
+                        if (granted && pkg == pendingUnlockPackage) {
+                            pendingUnlockPackage = null
+                        }
+                        result.success(granted)
                     }
                     else -> result.notImplemented()
                 }
@@ -857,6 +926,16 @@ class MainActivity : FlutterActivity() {
             }
         } catch (_: Exception) {
             "other"
+        }
+    }
+
+    private fun resolveAppName(pkg: String): String {
+        if (pkg.isEmpty()) return ""
+        return try {
+            val info = packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(info).toString()
+        } catch (_: Exception) {
+            pkg
         }
     }
 }

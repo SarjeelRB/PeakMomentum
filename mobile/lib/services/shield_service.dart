@@ -47,6 +47,81 @@ class ShieldService extends ChangeNotifier {
   int _blockedAttempts = 0;
   int _minutesSaved = 0;
   bool _syncingNativeBlocks = false;
+  bool _channelHandlerBound = false;
+  String? _pendingUnlockPackage;
+  String? _pendingUnlockAppName;
+  void Function(int tab)? _onOpenTabRequested;
+
+  String? get pendingUnlockPackage => _pendingUnlockPackage;
+  String? get pendingUnlockAppName => _pendingUnlockAppName;
+
+  void bindNavigationHandler(void Function(int tab) onOpenTab) {
+    _onOpenTabRequested = onOpenTab;
+    if (isSupported && !_channelHandlerBound) {
+      _channelHandlerBound = true;
+      _channel.setMethodCallHandler((call) async {
+        if (call.method == 'openTab') {
+          final args = call.arguments;
+          if (args is Map) {
+            final tab = (args['tab'] as num?)?.toInt();
+            final pkg = args['package']?.toString() ?? '';
+            final name = args['appName']?.toString() ?? '';
+            if (pkg.isNotEmpty) {
+              _pendingUnlockPackage = pkg;
+              _pendingUnlockAppName = name.isNotEmpty ? name : pkg;
+              notifyListeners();
+            }
+            if (tab != null) {
+              _onOpenTabRequested?.call(tab);
+            }
+          }
+        }
+      });
+    }
+  }
+
+  Future<int?> consumePendingNavigation() async {
+    if (!isSupported) return null;
+    try {
+      final raw = await _channel.invokeMethod<dynamic>('consumePendingNavigation');
+      if (raw is Map) {
+        final tab = (raw['tab'] as num?)?.toInt();
+        final pkg = raw['package']?.toString() ?? '';
+        final name = raw['appName']?.toString() ?? '';
+        if (pkg.isNotEmpty) {
+          _pendingUnlockPackage = pkg;
+          _pendingUnlockAppName = name.isNotEmpty ? name : pkg;
+          notifyListeners();
+        }
+        return tab;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> grantTaskUnlockForHabit(String habitId) async {
+    final pkg = _pendingUnlockPackage;
+    if (!isSupported || pkg == null || pkg.isEmpty || habitId.isEmpty) {
+      return false;
+    }
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+            'grantTaskUnlockForHabit',
+            {'package': pkg, 'habitId': habitId},
+          ) ??
+          false;
+      if (ok) {
+        _pendingUnlockPackage = null;
+        _pendingUnlockAppName = null;
+        notifyListeners();
+      }
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
 
   static const String _nativeSyncDateKey = 'pm_shield_native_sync_date';
   static const String _nativeSyncCountKey = 'pm_shield_native_sync_count';

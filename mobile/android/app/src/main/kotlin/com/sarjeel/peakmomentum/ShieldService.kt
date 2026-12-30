@@ -140,7 +140,7 @@ class ShieldService : Service() {
             return
         }
         if (isHomeLauncherPackage(fgPkg)) {
-            if (BlockOverlayManager.isShowing() && BlockOverlayManager.elapsedSinceShownMs() > 1000L) {
+            if (BlockOverlayManager.isShowing() && BlockOverlayManager.elapsedSinceShownMs() > 350L) {
                 BlockOverlayManager.markExitedApp(BlockOverlayManager.currentPackage())
                 BlockOverlayManager.dismiss(this, "went home (service)")
             }
@@ -148,9 +148,12 @@ class ShieldService : Service() {
             return
         }
 
-        // Ignore stale ACTIVITY_RESUMED entries only briefly right after an explicit exit,
-        // so ghost overlays never appear while blocking can never be permanently silenced.
-        if (BlockOverlayManager.shouldIgnoreStaleResume(fgPkg, fg.resumedAtMs)) {
+        // Ignore closing-animation bounces and stale ACTIVITY_RESUMED entries briefly
+        // right after an explicit exit, so ghost overlays never flash on Home while
+        // real reopens still block immediately.
+        if (BlockOverlayManager.isInExitBounce(fgPkg, 1800L) ||
+            BlockOverlayManager.shouldIgnoreStaleResume(fgPkg, fg.resumedAtMs)
+        ) {
             lastForegroundPkg = null
             return
         }
@@ -322,6 +325,7 @@ class ShieldService : Service() {
     }
 
     private fun triggerBlock(pkg: String) {
+        if (BlockOverlayManager.isInExitBounce(pkg, 1800L)) return
         if (BlockOverlayManager.isShowingFor(pkg)) return
         val overlayShown = BlockOverlayManager.show(this, pkg)
         if (overlayShown) {

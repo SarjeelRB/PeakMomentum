@@ -502,6 +502,37 @@ object Prefs {
         return true
     }
 
+    /**
+     * Grants a +10 min temporary unlock for [pkg] after the user already completed
+     * [habitId] inside the real PeakMomentum Habits page. Enforces the exact same
+     * strict-lock checks, daily cap, and per-habit deduplication.
+     */
+    @Synchronized
+    fun grantTaskUnlockForHabit(
+        context: Context,
+        pkg: String,
+        habitId: String
+    ): Boolean {
+        ensureToday(context)
+        if (!canBypassWithTask(context, pkg)) return false
+        val used = getTaskUnlocksUsedToday(context)
+        if (used >= MAX_TASK_UNLOCKS_PER_DAY) return false
+        val rewarded = getRewardedHabitIdsToday(context)
+        if (habitId.isEmpty() || rewarded.contains(habitId)) return false
+
+        val nextRewarded = JSONArray()
+        rewarded.forEach { nextRewarded.put(it) }
+        nextRewarded.put(habitId)
+
+        prefs(context).edit()
+            .putInt(KEY_TASK_UNLOCKS_COUNT, used + 1)
+            .putString(KEY_REWARDED_HABIT_IDS, nextRewarded.toString())
+            .apply()
+
+        setTempAllow(context, pkg, TASK_UNLOCK_MS)
+        return true
+    }
+
     fun setDefaultDelaySeconds(context: Context, seconds: Int) {
         prefs(context).edit()
             .putInt(KEY_DEFAULT_DELAY_SECS, seconds.coerceIn(5, 120))

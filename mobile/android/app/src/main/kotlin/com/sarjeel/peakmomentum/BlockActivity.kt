@@ -67,11 +67,6 @@ class BlockActivity : Activity() {
         val canUseTaskUnlock = Prefs.canBypassWithTask(this, pkg)
         val taskUnlocksUsed = Prefs.getTaskUnlocksUsedToday(this)
         val taskUnlocksLeft = (Prefs.MAX_TASK_UNLOCKS_PER_DAY - taskUnlocksUsed).coerceAtLeast(0)
-        val eligibleHabits = if (canUseTaskUnlock && taskUnlocksLeft > 0) {
-            Prefs.getEligiblePendingHabits(this)
-        } else {
-            emptyList()
-        }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -159,11 +154,9 @@ class BlockActivity : Activity() {
         val completeTaskBtn = if (canUseTaskUnlock) {
             Button(this).apply {
                 val hasUnlocks = taskUnlocksLeft > 0
-                val hasHabits = eligibleHabits.isNotEmpty()
-                isEnabled = hasUnlocks && hasHabits
+                isEnabled = hasUnlocks
                 text = when {
                     !hasUnlocks -> "Daily habit unlocks used (${Prefs.MAX_TASK_UNLOCKS_PER_DAY}/${Prefs.MAX_TASK_UNLOCKS_PER_DAY})"
-                    !hasHabits -> "No pending habits to unlock with"
                     else -> "Complete a habit (+10 min · $taskUnlocksLeft left)"
                 }
                 setTextColor(if (isEnabled) Color.parseColor("#FF906A") else Color.parseColor("#7A7A82"))
@@ -176,7 +169,7 @@ class BlockActivity : Activity() {
                 }
                 setPadding(48, 28, 48, 28)
                 setOnClickListener {
-                    showHabitUnlockPicker(pkg, eligibleHabits)
+                    openHabitsPage(pkg)
                 }
             }
         } else null
@@ -213,33 +206,24 @@ class BlockActivity : Activity() {
         }
     }
 
-    private fun showHabitUnlockPicker(pkg: String, habits: List<Prefs.PendingHabitItem>) {
-        if (habits.isEmpty()) return
-        val labels = habits.map { "${it.emoji}  ${it.name}" }.toTypedArray()
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Complete a habit for +10 min")
-            .setItems(labels) { _, which ->
-                val chosen = habits.getOrNull(which) ?: return@setItems
-                val ok = Prefs.completePendingHabitAndUnlock(this, pkg, chosen.id)
-                if (ok) {
-                    android.widget.Toast.makeText(
-                        this,
-                        "${chosen.name} completed! 10 min unlocked.",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                    packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) }
-                    finish()
-                } else {
-                    android.widget.Toast.makeText(
-                        this,
-                        "Could not unlock. Check daily limit or restrictions.",
-                        android.widget.Toast.LENGTH_SHORT
-                    ).show()
-                    renderUi(pkg)
-                }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+    private fun openHabitsPage(pkg: String) {
+        BlockOverlayManager.markExitedApp(pkg)
+        val intent = Intent(this, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_OPEN_TAB, "habits")
+            putExtra(MainActivity.EXTRA_UNLOCK_PACKAGE, pkg)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+            finishAndRemoveTask()
+        } else {
+            finish()
+        }
     }
 
     private fun resolveAppName(pkg: String): String {

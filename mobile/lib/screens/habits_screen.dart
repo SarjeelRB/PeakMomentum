@@ -14,6 +14,7 @@ import '../services/coach_service.dart';
 import '../services/family_service.dart';
 import '../services/habit_detector.dart';
 import '../services/habit_storage_service.dart';
+import '../services/shield_service.dart';
 import '../services/sync_service.dart';
 import '../services/theme_service.dart';
 import 'settings_screen.dart';
@@ -207,23 +208,48 @@ class _HabitsScreenState extends State<HabitsScreen>
     }
   }
 
+  Future<void> _maybeRewardTaskUnlock(Habit habit) async {
+    final pendingName = ShieldService.instance.pendingUnlockAppName;
+    if (pendingName == null || pendingName.isEmpty) return;
+    final granted =
+        await ShieldService.instance.grantTaskUnlockForHabit('${habit.id}');
+    if (granted && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '"${habit.name}" done! +10 min unlocked for $pendingName.',
+          ),
+        ),
+      );
+    }
+  }
+
   void _toggleHabit(int index) {
     AppSettingsService.instance.lightImpact();
+    late Habit updated;
+    bool becameDone = false;
     setState(() {
       final habit = _habits[index];
       final isNowDone = !habit.done;
-      _habits[index] = habit.copyWith(
+      becameDone = isNowDone;
+      updated = habit.copyWith(
         done: isNowDone,
         progress: isNowDone ? habit.target : 0.0,
       );
+      _habits[index] = updated;
     });
     SyncService.pushHabits(_habits);
     FamilyService.instance.syncTodayForActiveLinks();
     _checkAllDoneCelebration();
+    if (becameDone) {
+      _maybeRewardTaskUnlock(updated);
+    }
   }
 
   void _incrementHabit(int index) {
     AppSettingsService.instance.lightImpact();
+    Habit? updated;
+    bool becameDone = false;
     setState(() {
       final habit = _habits[index];
       if (habit.done) return;
@@ -231,14 +257,19 @@ class _HabitsScreenState extends State<HabitsScreen>
       final step = HabitDetector.stepForUnit(habit.unit);
       final newProgress = ((habit.progress + step) * 100).round() / 100.0;
       final isDone = newProgress >= habit.target;
-      _habits[index] = habit.copyWith(
+      becameDone = isDone;
+      updated = habit.copyWith(
         progress: isDone ? habit.target : newProgress,
         done: isDone,
       );
+      _habits[index] = updated!;
     });
     SyncService.pushHabits(_habits);
     FamilyService.instance.syncTodayForActiveLinks();
     _checkAllDoneCelebration();
+    if (becameDone && updated != null) {
+      _maybeRewardTaskUnlock(updated!);
+    }
   }
 
   Future<void> _confirmDeleteHabit(int index) async {
