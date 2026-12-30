@@ -19,24 +19,36 @@ import 'services/sync_service.dart';
 import 'screens/landing_screen.dart';
 import 'screens/main_shell.dart';
 
+void _warmUpBackgroundServices() {
+  SharedPreferences.getInstance().then((prefs) {
+    prefs.remove('pm-gemini-key');
+    prefs.remove('pm_gemini_key');
+  }).catchError((_) {});
+
+  AppSettingsService.instance.init().catchError((_) {});
+  SyncService.init().catchError((_) {});
+  ShieldService.instance.init().catchError((_) {});
+  FamilyService.instance.init().catchError((_) {});
+  RivalsService.instance.init().catchError((_) {});
+  NotificationService.instance.init().catchError((_) {});
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
-  await AuthService.instance.init();
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.remove('pm-gemini-key');
-  await prefs.remove('pm_gemini_key');
-  await ThemeService.instance.init();
-  await LocaleService.instance.init();
-  await AppSettingsService.instance.init();
-  await SyncService.init();
-  await ShieldService.instance.init();
-  await FamilyService.instance.init();
-  await RivalsService.instance.init();
-  await NotificationService.instance.init();
+  // Only await the lightweight essentials required for an accurate first frame.
+  await Future.wait([
+    AuthService.instance.init(),
+    ThemeService.instance.init(),
+    LocaleService.instance.init(),
+  ]);
   runApp(const PeakMomentumApp());
+  // Kick off heavier platform, Firestore, and notification work without blocking UI.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    _warmUpBackgroundServices();
+  });
 }
 
 class PeakMomentumApp extends StatelessWidget {

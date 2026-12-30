@@ -2680,7 +2680,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Opt in under Settings → Challenge & Compete to appear on Global Legends by streak.',
+              'Opt in under Settings → Leaderboard Privacy to appear on Global Legends by streak.',
               style: theme.caption,
             ),
           ],

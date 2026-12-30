@@ -31,17 +31,32 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   bool _locked = false;
   bool _authInProgress = false;
 
-  final List<Widget> _screens = const [
-    HabitsScreen(),
-    ProgressScreen(),
-    FocusScreen(),
-    AchievementsScreen(),
-    CoachScreen(),
-  ];
+  static const int _tabCount = 5;
+  final Set<int> _builtTabs = {0};
+
+  Widget _buildTab(int index) {
+    if (!_builtTabs.contains(index)) {
+      return const SizedBox.shrink();
+    }
+    switch (index) {
+      case 0:
+        return const HabitsScreen();
+      case 1:
+        return const ProgressScreen();
+      case 2:
+        return const FocusScreen();
+      case 3:
+        return const AchievementsScreen();
+      case 4:
+        return const CoachScreen();
+      default:
+        return const SizedBox.shrink();
+    }
+  }
 
   void _onRequestedTab() {
     final target = MainShell.requestedTab.value;
-    if (target != null && target >= 0 && target < _screens.length) {
+    if (target != null && target >= 0 && target < _tabCount) {
       MainShell.requestedTab.value = null;
       _selectTab(target);
     }
@@ -55,7 +70,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   Future<void> _checkPendingNativeNavigation() async {
     final tab = await ShieldService.instance.consumePendingNavigation();
-    if (tab != null && tab >= 0 && tab < _screens.length) {
+    if (tab != null && tab >= 0 && tab < _tabCount) {
       _openTabFromNative(tab);
     }
   }
@@ -68,9 +83,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     ShieldService.instance.bindNavigationHandler(_openTabFromNative);
     _locked = AppSettingsService.instance.biometricLockEnabled &&
         AppSettingsService.instance.isBiometricPlatformSupported;
-    FamilyService.instance.syncTodayForActiveLinks();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      FamilyService.instance.syncTodayForActiveLinks();
       if (_locked) {
         _promptUnlock();
       } else {
@@ -124,8 +139,11 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   void _selectTab(int index) {
     NavVisibilityController.show();
-    if (_currentIndex != index) {
-      setState(() => _currentIndex = index);
+    if (_currentIndex != index || !_builtTabs.contains(index)) {
+      setState(() {
+        _builtTabs.add(index);
+        _currentIndex = index;
+      });
     }
   }
 
@@ -294,7 +312,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       removeTop: incomingInvites.isNotEmpty || isChildLinked,
                       child: IndexedStack(
                         index: _currentIndex,
-                        children: _screens,
+                        children: List.generate(_tabCount, _buildTab),
                       ),
                     ),
                   ),

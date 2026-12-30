@@ -48,10 +48,6 @@ class _SettingsScreenState extends State<SettingsScreen>
   int _defaultDelaySecs = 10;
   int _defaultSessionMins = 5;
 
-  final TextEditingController _trackingUserCtrl = TextEditingController();
-  bool _addingFriend = false;
-  String? _friendError;
-
   @override
   void initState() {
     super.initState();
@@ -65,13 +61,11 @@ class _SettingsScreenState extends State<SettingsScreen>
     _defaultDelaySecs = appSettings.defaultDelaySecs;
     _defaultSessionMins = appSettings.defaultSessionMins;
     _loadReminderState();
-    RivalsService.instance.refreshFriends();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _trackingUserCtrl.dispose();
     super.dispose();
   }
 
@@ -1119,9 +1113,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                   animation: RivalsService.instance,
                   builder: (context, _) {
                     final rivals = RivalsService.instance;
-                    final friends = rivals.friends;
                     return _buildSectionCard(
-                      title: 'CHALLENGE & COMPETE',
+                      title: 'LEADERBOARD PRIVACY',
                       theme: theme,
                       children: [
                         Container(
@@ -1269,166 +1262,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                             ],
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Add someone to compete with weekly in Your Rival and Momentum Arena.',
-                          style: TextStyle(color: theme.textSub, fontSize: 12),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _trackingUserCtrl,
-                                autocorrect: false,
-                                enableSuggestions: false,
-                                style:
-                                    TextStyle(color: theme.text, fontSize: 13),
-                                onChanged: (_) {
-                                  if (_friendError != null) {
-                                    setState(() => _friendError = null);
-                                  }
-                                },
-                                decoration: InputDecoration(
-                                  hintText: 'Challenge by username',
-                                  hintStyle: TextStyle(
-                                      color: theme.textSub.withOpacity(0.5),
-                                      fontSize: 13),
-                                  prefixText: '@',
-                                  filled: true,
-                                  fillColor: theme.surfaceVariant,
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 12, vertical: 10),
-                                  border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                      borderSide: BorderSide.none),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: theme.primary,
-                                foregroundColor: theme.primaryDark,
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10)),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 10),
-                              ),
-                              onPressed: _addingFriend
-                                  ? null
-                                  : () async {
-                                      final target =
-                                          RivalsService.normalizeUsername(
-                                              _trackingUserCtrl.text);
-                                      setState(() {
-                                        _addingFriend = true;
-                                        _friendError = null;
-                                      });
-                                      try {
-                                        await rivals.addFriendByUsername(
-                                            _trackingUserCtrl.text);
-                                        _trackingUserCtrl.clear();
-                                        if (mounted) {
-                                          setState(
-                                              () => _addingFriend = false);
-                                        }
-                                        if (context.mounted) {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                  'Challenging @$target in Momentum Arena!'),
-                                            ),
-                                          );
-                                        }
-                                      } on RivalsException catch (e) {
-                                        if (mounted) {
-                                          setState(() {
-                                            _addingFriend = false;
-                                            _friendError = e.message;
-                                          });
-                                        }
-                                      } catch (_) {
-                                        if (mounted) {
-                                          setState(() {
-                                            _addingFriend = false;
-                                            _friendError =
-                                                'Could not add challenger.';
-                                          });
-                                        }
-                                      }
-                                    },
-                              child: Text(
-                                _addingFriend ? '...' : 'CHALLENGE',
-                                style: GoogleFonts.manrope(
-                                    fontWeight: FontWeight.w900, fontSize: 11.5),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (_friendError != null) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            _friendError!,
-                            style: TextStyle(color: theme.danger, fontSize: 12),
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                        if (friends.isEmpty)
-                          Text(
-                            'No challengers added yet.',
-                            style: TextStyle(color: theme.textSub, fontSize: 12),
-                          )
-                        else
-                          Column(
-                            children: friends.map((f) {
-                              final pts = f.profile?.weeklyPoints;
-                              return Container(
-                                margin: const EdgeInsets.only(bottom: 6),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: theme.surfaceVariant,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.person_outline,
-                                        size: 16, color: theme.primary),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        '@${f.username}',
-                                        style: GoogleFonts.manrope(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: theme.text,
-                                        ),
-                                      ),
-                                    ),
-                                    Text(
-                                      pts != null ? '$pts pts' : 'Private',
-                                      style: TextStyle(
-                                        color: pts != null
-                                            ? AppStatsColors.yellow
-                                            : theme.textSub,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    GestureDetector(
-                                      onTap: () => rivals.removeFriend(f.uid),
-                                      child: Icon(Icons.close,
-                                          size: 16, color: theme.textSub),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }).toList(),
-                          ),
                       ],
                     );
                   },
