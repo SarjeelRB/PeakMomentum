@@ -152,6 +152,30 @@ class FamilyLink {
   }
 }
 
+class ChildLinkPermissions {
+  final bool shareUsage;
+  final bool shareHabits;
+  final bool allowLimits;
+
+  const ChildLinkPermissions({
+    this.shareUsage = true,
+    this.shareHabits = true,
+    this.allowLimits = true,
+  });
+
+  ChildLinkPermissions copyWith({
+    bool? shareUsage,
+    bool? shareHabits,
+    bool? allowLimits,
+  }) {
+    return ChildLinkPermissions(
+      shareUsage: shareUsage ?? this.shareUsage,
+      shareHabits: shareHabits ?? this.shareHabits,
+      allowLimits: allowLimits ?? this.allowLimits,
+    );
+  }
+}
+
 class UsageAppEntry {
   final String package;
   final String label;
@@ -792,6 +816,68 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
   static const String _parentLimitsKey = 'pm_parent_limits';
   static const String _parentSourcesKey = 'pm_parent_sources';
   static const String _parentStudyKey = 'pm_parent_study_schedules';
+  static const String _linkPermPrefix = 'pm_link_perm_';
+
+  final Map<String, ChildLinkPermissions> _childPermissions = {};
+
+  ChildLinkPermissions getChildPermissions(String linkId) =>
+      _childPermissions[linkId] ?? const ChildLinkPermissions();
+
+  static Future<ChildLinkPermissions> loadChildLinkPermissions(
+      String linkId) async {
+    final prefs = await SharedPreferences.getInstance();
+    return ChildLinkPermissions(
+      shareUsage: prefs.getBool('$_linkPermPrefix${linkId}_usage') ?? true,
+      shareHabits: prefs.getBool('$_linkPermPrefix${linkId}_habits') ?? true,
+      allowLimits: prefs.getBool('$_linkPermPrefix${linkId}_limits') ?? true,
+    );
+  }
+
+  static Future<void> saveChildLinkPermissions(
+    String linkId,
+    ChildLinkPermissions perms,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('$_linkPermPrefix${linkId}_usage', perms.shareUsage);
+    await prefs.setBool('$_linkPermPrefix${linkId}_habits', perms.shareHabits);
+    await prefs.setBool('$_linkPermPrefix${linkId}_limits', perms.allowLimits);
+  }
+
+  Future<void> ensureChildPermissionsLoaded(List<FamilyLink> links) async {
+    var changed = false;
+    for (final link in links) {
+      if (!_childPermissions.containsKey(link.id)) {
+        _childPermissions[link.id] = await loadChildLinkPermissions(link.id);
+        changed = true;
+      }
+    }
+    if (changed) notifyListeners();
+  }
+
+  Future<void> updateChildPermissions(
+    FamilyLink link, {
+    bool? shareUsage,
+    bool? shareHabits,
+    bool? allowLimits,
+  }) async {
+    final current = await loadChildLinkPermissions(link.id);
+    final next = current.copyWith(
+      shareUsage: shareUsage,
+      shareHabits: shareHabits,
+      allowLimits: allowLimits,
+    );
+    _childPermissions[link.id] = next;
+    await saveChildLinkPermissions(link.id, next);
+    notifyListeners();
+
+    if (allowLimits != null && allowLimits != current.allowLimits) {
+      await _pushActiveLimitsToShield();
+    }
+    if ((shareUsage == true && !current.shareUsage) ||
+        (shareHabits == true && !current.shareHabits)) {
+      await syncTodayForActiveLinks(forceLinkIds: [link.id]);
+    }
+  }
 
   /// Pure helper deciding whether a parent-configured limit has been
   /// acknowledged by the child's device.
@@ -842,6 +928,10 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
     final ackPayloads = <String, Map<String, dynamic>>{};
 
     for (final link in links) {
+      final perms = await loadChildLinkPermissions(link.id);
+      if (!perms.allowLimits) {
+        continue;
+      }
       final linkRef = db.collection('links').doc(link.id);
       List<ParentAppLimit> limitDocs = const [];
       StudySettings study = const StudySettings();
@@ -936,6 +1026,11 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
     final studySchedules = <Map<String, dynamic>>[];
 
     for (final link in active) {
+      final perms = await loadChildLinkPermissions(link.id);
+      _childPermissions[link.id] = perms;
+      if (!perms.allowLimits) {
+        continue;
+      }
       final list = _limitsByLink[link.id] ?? const <ParentAppLimit>[];
       final pkgAckMs = <String, int>{};
       for (final lim in list) {
@@ -1483,9 +1578,10 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
         todayDateKey(now.subtract(const Duration(days: _retentionDays)));
 
     for (final linkId in linkIds) {
+      final perms = await loadChildLinkPermissions(linkId);
       final linkRef = db.collection('links').doc(linkId);
 
-      if (usageSummary.isNotEmpty) {
+      if (perms.shareUsage && usageSummary.isNotEmpty) {
         await linkRef.collection('usage').doc(dateKey).set({
           'totalScreenMinutes':
               (usageSummary['totalScreenMinutes'] as num?)?.toInt() ?? 0,
@@ -1507,16 +1603,18 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
         });
       }
 
-      await linkRef.collection('progress').doc(dateKey).set({
-        'streak': streak,
-        'bestStreak': bestStreak,
-        'habitsDone': habitsDone,
-        'habitsTotal': habitsTotal,
-        'pct': pct,
-        'focusMins': focus.minutes,
-        'habits': habitChecks,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+      if (perms.shareHabits) {
+        await linkRef.collection('progress').doc(dateKey).set({
+          'streak': streak,
+          'bestStreak': bestStreak,
+          'habitsDone': habitsDone,
+          'habitsTotal': habitsTotal,
+          'pct': pct,
+          'focusMins': focus.minutes,
+          'habits': habitChecks,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
 
       // Prune usage and progress docs older than 30 days
       await _pruneOldDocs(linkRef.collection('usage'), cutoffKey);

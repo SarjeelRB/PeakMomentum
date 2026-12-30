@@ -625,6 +625,11 @@ class _ShieldScreenState extends State<ShieldScreen> with WidgetsBindingObserver
     String blockMode = app.isHardLocked
         ? ShieldApp.modeWholeDay
         : app.blockMode;
+    final customMinutesCtrl = TextEditingController(
+      text: app.remainingTimedBlockMinutes() > 0
+          ? '${app.remainingTimedBlockMinutes()}'
+          : '$limit',
+    );
 
     showModalBottomSheet(
       context: context,
@@ -742,6 +747,40 @@ class _ShieldScreenState extends State<ShieldScreen> with WidgetsBindingObserver
                       }),
                       theme: theme,
                     ),
+                    const SizedBox(height: 8),
+                    _buildBlockModeOption(
+                      title: 'Custom (enter minutes)',
+                      subtitle: 'Type the exact number of minutes you want',
+                      selected: blockMode == ShieldApp.modeCustom,
+                      accentColor: theme.primary,
+                      onTap: () => setModalState(() {
+                        blockMode = ShieldApp.modeCustom;
+                      }),
+                      theme: theme,
+                    ),
+                    if (blockMode == ShieldApp.modeCustom) ...[
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: customMinutesCtrl,
+                        keyboardType: TextInputType.number,
+                        style: GoogleFonts.manrope(
+                          color: theme.text,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Block duration (minutes)',
+                          hintText: 'e.g. 20, 60, 120',
+                          labelStyle: GoogleFonts.manrope(color: theme.textSub),
+                          filled: true,
+                          fillColor: theme.surface,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: theme.border),
+                          ),
+                        ),
+                      ),
+                    ],
 
                     const SizedBox(height: 20),
 
@@ -756,17 +795,32 @@ class _ShieldScreenState extends State<ShieldScreen> with WidgetsBindingObserver
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                         ),
                         onPressed: () {
+                          int? customMins;
+                          if (blockMode == ShieldApp.modeCustom) {
+                            final digits = customMinutesCtrl.text
+                                .replaceAll(RegExp(r'[^0-9]'), '');
+                            customMins = int.tryParse(digits);
+                            if (customMins == null || customMins <= 0) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                      'Enter a valid number of minutes (1 or more).'),
+                                ),
+                              );
+                              return;
+                            }
+                          }
                           final isWholeDay = blockMode == ShieldApp.modeWholeDay;
                           final updated = app.copyWith(
-                            dailyLimitMinutes: limit,
+                            dailyLimitMinutes: customMins ?? limit,
                             maxOpens: opens,
                             delaySeconds: 0,
                             isHardLocked: isWholeDay,
                             blockMode: blockMode,
-                            blockedUntilMs: isWholeDay
-                                ? 0
-                                : DateTime.now().millisecondsSinceEpoch +
-                                    ShieldApp.thirtyMinutesMs,
+                            blockedUntilMs: ShieldApp.resolveBlockedUntilMs(
+                              blockMode,
+                              customMinutes: customMins,
+                            ),
                           );
                           ShieldService.instance.updateApp(updated);
                           Navigator.pop(ctx);
@@ -774,7 +828,9 @@ class _ShieldScreenState extends State<ShieldScreen> with WidgetsBindingObserver
                         child: Text(
                           blockMode == ShieldApp.modeWholeDay
                               ? 'BLOCK FOR WHOLE DAY'
-                              : 'BLOCK FOR 30 MIN',
+                              : blockMode == ShieldApp.modeCustom
+                                  ? 'BLOCK FOR CUSTOM LIMIT'
+                                  : 'BLOCK FOR 30 MIN',
                           style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 13),
                         ),
                       ),
@@ -994,6 +1050,7 @@ class _ShieldScreenState extends State<ShieldScreen> with WidgetsBindingObserver
     final appsFuture = shield.getInstalledApps();
     String query = '';
     String selectedBlockMode = ShieldApp.modeThirtyMinutes;
+    final customMinutesCtrl = TextEditingController(text: '60');
 
     await showModalBottomSheet(
       context: context,
@@ -1140,7 +1197,7 @@ class _ShieldScreenState extends State<ShieldScreen> with WidgetsBindingObserver
                       children: [
                         Expanded(
                           child: ChoiceChip(
-                            label: const Center(child: Text('Block 30 min')),
+                            label: const Center(child: Text('30 min')),
                             selected:
                                 selectedBlockMode == ShieldApp.modeThirtyMinutes,
                             selectedColor: theme.primary.withOpacity(0.22),
@@ -1163,7 +1220,7 @@ class _ShieldScreenState extends State<ShieldScreen> with WidgetsBindingObserver
                             }),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
                         Expanded(
                           child: ChoiceChip(
                             label: const Center(child: Text('Whole day')),
@@ -1188,8 +1245,54 @@ class _ShieldScreenState extends State<ShieldScreen> with WidgetsBindingObserver
                             }),
                           ),
                         ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Center(child: Text('Custom')),
+                            selected: selectedBlockMode == ShieldApp.modeCustom,
+                            selectedColor: theme.primary.withOpacity(0.22),
+                            side: BorderSide(
+                              color: selectedBlockMode == ShieldApp.modeCustom
+                                  ? theme.primary
+                                  : theme.border,
+                            ),
+                            labelStyle: GoogleFonts.manrope(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
+                              color: selectedBlockMode == ShieldApp.modeCustom
+                                  ? theme.primary
+                                  : theme.textSub,
+                            ),
+                            onSelected: (_) => setModalState(() {
+                              selectedBlockMode = ShieldApp.modeCustom;
+                            }),
+                          ),
+                        ),
                       ],
                     ),
+                    if (selectedBlockMode == ShieldApp.modeCustom) ...[
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: customMinutesCtrl,
+                        keyboardType: TextInputType.number,
+                        style: GoogleFonts.manrope(
+                          color: theme.text,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Custom limit (minutes)',
+                          hintText: 'e.g. 20, 60, 120',
+                          labelStyle: GoogleFonts.manrope(color: theme.textSub),
+                          filled: true,
+                          fillColor: theme.surface,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: theme.border),
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 10),
                     SizedBox(
                       width: double.infinity,
@@ -1201,19 +1304,37 @@ class _ShieldScreenState extends State<ShieldScreen> with WidgetsBindingObserver
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
                         onPressed: () async {
+                          int? customMins;
+                          if (selectedBlockMode == ShieldApp.modeCustom) {
+                            final digits = customMinutesCtrl.text
+                                .replaceAll(RegExp(r'[^0-9]'), '');
+                            customMins = int.tryParse(digits);
+                            if (customMins == null || customMins <= 0) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                      'Enter a valid number of minutes (1 or more).'),
+                                ),
+                              );
+                              return;
+                            }
+                          }
                           final chosen = allApps
                               .where((a) => selectedPackages.contains(a.package))
                               .toList();
                           await shield.setProtectedApps(
                             chosen,
                             blockMode: selectedBlockMode,
+                            customMinutes: customMins,
                           );
                           if (ctx.mounted) Navigator.pop(ctx);
                         },
                         child: Text(
                           selectedBlockMode == ShieldApp.modeWholeDay
                               ? 'BLOCK FOR WHOLE DAY'
-                              : 'BLOCK FOR 30 MIN',
+                              : selectedBlockMode == ShieldApp.modeCustom
+                                  ? 'BLOCK FOR CUSTOM LIMIT'
+                                  : 'BLOCK FOR 30 MIN',
                           style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 13),
                         ),
                       ),

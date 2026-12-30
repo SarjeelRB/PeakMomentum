@@ -898,6 +898,7 @@ class _FamilyScreenState extends State<FamilyScreen>
   Widget _buildChildLinkCard(
       AppTheme theme, FamilyService family, FamilyLink link) {
     final isActive = link.status == FamilyLinkStatus.active;
+    final perms = family.getChildPermissions(link.id);
     final parentLimits = family.enforcedLimits
         .where((e) => e.linkId == link.id)
         .toList();
@@ -929,7 +930,7 @@ class _FamilyScreenState extends State<FamilyScreen>
             ),
             subtitle: Text(
               isActive
-                  ? 'Active · usage, habits & limits synced'
+                  ? 'Active · choose what ${link.parentName} can see or limit below'
                   : 'Paused · uploads stopped & parent sees nothing',
               style: GoogleFonts.manrope(
                 color: isActive ? AppStatsColors.mint : AppStatsColors.yellow,
@@ -940,7 +941,97 @@ class _FamilyScreenState extends State<FamilyScreen>
             value: isActive,
             onChanged: (val) => family.toggleSharing(link, val),
           ),
+          if (isActive) ...[
+            const Divider(),
+            Text(
+              'PERMISSIONS FOR ${link.parentName.toUpperCase()}',
+              style: GoogleFonts.manrope(
+                color: theme.textSub,
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.1,
+              ),
+            ),
+            SwitchListTile.adaptive(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              activeColor: AppStatsColors.mint,
+              title: Text(
+                'Screen time & usage',
+                style: GoogleFonts.manrope(
+                  color: theme.text,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: Text(
+                perms.shareUsage
+                    ? 'Sharing daily screen time and app usage'
+                    : 'Not shared with ${link.parentName}',
+                style: GoogleFonts.manrope(
+                  color: theme.textSub,
+                  fontSize: 11,
+                ),
+              ),
+              value: perms.shareUsage,
+              onChanged: (val) =>
+                  family.updateChildPermissions(link, shareUsage: val),
+            ),
+            SwitchListTile.adaptive(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              activeColor: AppStatsColors.mint,
+              title: Text(
+                'Habits & streaks',
+                style: GoogleFonts.manrope(
+                  color: theme.text,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: Text(
+                perms.shareHabits
+                    ? 'Sharing completed habits and streaks'
+                    : 'Not shared with ${link.parentName}',
+                style: GoogleFonts.manrope(
+                  color: theme.textSub,
+                  fontSize: 11,
+                ),
+              ),
+              value: perms.shareHabits,
+              onChanged: (val) =>
+                  family.updateChildPermissions(link, shareHabits: val),
+            ),
+            SwitchListTile.adaptive(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              activeColor: AppStatsColors.mint,
+              title: Text(
+                'App limits & blocking',
+                style: GoogleFonts.manrope(
+                  color: theme.text,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: Text(
+                perms.allowLimits
+                    ? 'Enforced even if Control Apps is OFF'
+                    : 'Off · parent app blocks are paused',
+                style: GoogleFonts.manrope(
+                  color: perms.allowLimits
+                      ? AppStatsColors.mint
+                      : AppStatsColors.yellow,
+                  fontSize: 11,
+                ),
+              ),
+              value: perms.allowLimits,
+              onChanged: (val) =>
+                  family.updateChildPermissions(link, allowLimits: val),
+            ),
+          ],
           if (isActive &&
+              perms.allowLimits &&
               (parentLimits.isNotEmpty || parentStudies.isNotEmpty)) ...[
             const Divider(),
             Text(

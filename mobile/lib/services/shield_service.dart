@@ -587,21 +587,31 @@ class ShieldService extends ChangeNotifier {
   Future<void> setProtectedApps(
     List<InstalledAppInfo> selected, {
     String blockMode = ShieldApp.modeThirtyMinutes,
+    int? customMinutes,
   }) async {
     final existingById = {for (final a in _apps) a.id: a};
     final settings = AppSettingsService.instance;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final isWholeDay = blockMode == ShieldApp.modeWholeDay;
+    final isCustom = blockMode == ShieldApp.modeCustom &&
+        customMinutes != null &&
+        customMinutes > 0;
+    final blockedUntil = ShieldApp.resolveBlockedUntilMs(
+      blockMode,
+      customMinutes: customMinutes,
+      nowMs: nowMs,
+    );
     _apps = selected.map((info) {
       final prev = existingById[info.package];
       if (prev != null) {
         return prev.copyWith(
           name: info.name,
           iconBase64: info.iconBase64,
+          dailyLimitMinutes: isCustom ? customMinutes : prev.dailyLimitMinutes,
           delaySeconds: 0,
           isHardLocked: isWholeDay,
           blockMode: blockMode,
-          blockedUntilMs: isWholeDay ? 0 : nowMs + ShieldApp.thirtyMinutesMs,
+          blockedUntilMs: blockedUntil,
         );
       }
       return ShieldApp(
@@ -610,11 +620,12 @@ class ShieldService extends ChangeNotifier {
         icon: '📱',
         iconBase64: info.iconBase64,
         category: 'Android App',
+        dailyLimitMinutes: isCustom ? customMinutes : 30,
         delaySeconds: 0,
         sessionLimitMinutes: settings.defaultSessionMins,
         isHardLocked: isWholeDay,
         blockMode: blockMode,
-        blockedUntilMs: isWholeDay ? 0 : nowMs + ShieldApp.thirtyMinutesMs,
+        blockedUntilMs: blockedUntil,
       );
     }).toList();
 

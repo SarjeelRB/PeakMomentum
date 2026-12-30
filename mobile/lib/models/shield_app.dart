@@ -1,7 +1,21 @@
 class ShieldApp {
   static const String modeThirtyMinutes = '30m';
   static const String modeWholeDay = 'whole_day';
+  static const String modeCustom = 'custom';
   static const int thirtyMinutesMs = 30 * 60 * 1000;
+
+  static int resolveBlockedUntilMs(
+    String blockMode, {
+    int? customMinutes,
+    int? nowMs,
+  }) {
+    if (blockMode == modeWholeDay) return 0;
+    final base = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    if (blockMode == modeCustom && customMinutes != null && customMinutes > 0) {
+      return base + customMinutes * 60 * 1000;
+    }
+    return base + thirtyMinutesMs;
+  }
 
   final String id;
   final String name;

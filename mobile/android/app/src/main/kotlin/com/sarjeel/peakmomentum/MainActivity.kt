@@ -211,8 +211,10 @@ class MainActivity : FlutterActivity() {
                     }
                     "stopShield" -> {
                         Prefs.setShieldActive(this, false)
-                        stopService(Intent(this, ShieldService::class.java))
-                        android.util.Log.d("PMShield", "stopShield: shield_active=false")
+                        if (!Prefs.hasActiveParentRules(this)) {
+                            stopService(Intent(this, ShieldService::class.java))
+                        }
+                        android.util.Log.d("PMShield", "stopShield: shield_active=false (parentRules=${Prefs.hasActiveParentRules(this)})")
                         result.success(true)
                     }
                     "getUsageToday" -> {
@@ -236,13 +238,14 @@ class MainActivity : FlutterActivity() {
                     "getShieldDiagnostics" -> {
                         result.success(
                             mapOf(
-                                "nativeShieldActive" to Prefs.isShieldActive(this),
+                                "nativeShieldActive" to Prefs.isLocalShieldActive(this),
+                                "nativeParentRulesActive" to Prefs.hasActiveParentRules(this),
                                 "hasUsageAccess" to hasUsageAccess(),
                                 "hasOverlay" to hasOverlayPermission(),
                                 "hasAccessibility" to hasAccessibilityPermission(),
                                 "hasNotifications" to hasNotificationPermission(),
                                 "batteryExempt" to isBatteryOptimizationIgnored(),
-                                "hardBlockedCount" to Prefs.getBlockedApps(this).size,
+                                "hardBlockedCount" to Prefs.getLocalBlockedApps(this).size,
                                 "limitsCount" to Prefs.getLimitsCount(this),
                                 "nativeBlockedAttempts" to Prefs.getBlockedAttempts(this),
                                 "nativeBlockedDate" to Prefs.getUsageDate(this),

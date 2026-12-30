@@ -289,9 +289,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       ),
                     ),
                   Expanded(
-                    child: IndexedStack(
-                      index: _currentIndex,
-                      children: _screens,
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeTop: incomingInvites.isNotEmpty || isChildLinked,
+                      child: IndexedStack(
+                        index: _currentIndex,
+                        children: _screens,
+                      ),
                     ),
                   ),
                 ],

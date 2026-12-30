@@ -100,16 +100,21 @@ object Prefs {
     fun hasActiveParentRules(context: Context): Boolean =
         flutterPrefs(context).getBoolean(FLUTTER_PARENT_HAS_RULES_KEY, false)
 
+    /** True ONLY when the user's own Control Apps main switch is enabled. */
+    fun isLocalShieldActive(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SHIELD_ACTIVE, false)
+
+    /** True when either the local Control Apps switch OR parent Family Link rules are active. */
     fun isShieldActive(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_SHIELD_ACTIVE, false) || hasActiveParentRules(context)
+        isLocalShieldActive(context) || hasActiveParentRules(context)
 
     fun setShieldActive(context: Context, active: Boolean) {
         prefs(context).edit().putBoolean(KEY_SHIELD_ACTIVE, active).apply()
     }
 
-    fun getBlockedApps(context: Context): Set<String> {
+    fun getLocalBlockedApps(context: Context): Set<String> {
         val raw = prefs(context).getString(KEY_BLOCKED_APPS, "[]") ?: "[]"
-        val local = try {
+        return try {
             val arr = JSONArray(raw)
             val set = mutableSetOf<String>()
             for (i in 0 until arr.length()) {
@@ -120,7 +125,17 @@ object Prefs {
         } catch (_: Exception) {
             emptySet()
         }
+    }
+
+    /**
+     * Effective blocked apps currently enforced:
+     * - Parent-enforced blocks apply whenever Family Link limits are allowed/active.
+     * - Local Control Apps blocks apply ONLY when the user's Control Apps switch is ON.
+     */
+    fun getBlockedApps(context: Context): Set<String> {
         val parent = getParentBlockedApps(context)
+        if (!isLocalShieldActive(context)) return parent
+        val local = getLocalBlockedApps(context)
         return if (parent.isEmpty()) local else local + parent
     }
 
@@ -143,24 +158,24 @@ object Prefs {
         prefs(context).edit().putString(KEY_LIMITS, root.toString()).apply()
     }
 
-    fun getLimit(context: Context, pkg: String): AppLimit? {
-        // Parent-enforced rules stored in FlutterSharedPreferences always take precedence
-        // and survive local syncNativeConfig() or background Workmanager updates.
+    fun getParentLimit(context: Context, pkg: String): AppLimit? {
         val parentRaw = flutterPrefs(context).getString(FLUTTER_PARENT_LIMITS_KEY, "{}") ?: "{}"
-        try {
+        return try {
             val pRoot = JSONObject(parentRaw)
-            if (pRoot.has(pkg)) {
-                val obj = pRoot.getJSONObject(pkg)
-                return AppLimit(
-                    dailyMinutes = obj.optInt("dailyMinutes", 30),
-                    maxOpens = obj.optInt("maxOpens", 5),
-                    delaySeconds = obj.optInt("delaySeconds", 0),
-                    breathingEnabled = obj.optBoolean("breathingEnabled", false)
-                )
-            }
+            if (!pRoot.has(pkg)) return null
+            val obj = pRoot.getJSONObject(pkg)
+            AppLimit(
+                dailyMinutes = obj.optInt("dailyMinutes", 30),
+                maxOpens = obj.optInt("maxOpens", 5),
+                delaySeconds = obj.optInt("delaySeconds", 0),
+                breathingEnabled = obj.optBoolean("breathingEnabled", false)
+            )
         } catch (_: Exception) {
+            null
         }
+    }
 
+    fun getLocalLimit(context: Context, pkg: String): AppLimit? {
         val raw = prefs(context).getString(KEY_LIMITS, "{}") ?: "{}"
         return try {
             val root = JSONObject(raw)
@@ -175,6 +190,17 @@ object Prefs {
         } catch (_: Exception) {
             null
         }
+    }
+
+    /**
+     * Effective limit currently enforced:
+     * - Parent-enforced rules always take precedence when active.
+     * - Local Control Apps limits apply ONLY when the user's Control Apps switch is ON.
+     */
+    fun getLimit(context: Context, pkg: String): AppLimit? {
+        getParentLimit(context, pkg)?.let { return it }
+        if (!isLocalShieldActive(context)) return null
+        return getLocalLimit(context, pkg)
     }
 
     @Synchronized
@@ -427,7 +453,7 @@ object Prefs {
 
     @Synchronized
     fun getTimedBlockRemainingMs(context: Context, pkg: String): Long {
-        if (pkg.isEmpty()) return 0L
+        if (pkg.isEmpty() || !isLocalShieldActive(context)) return 0L
         val raw = prefs(context).getString(KEY_TIMED_BLOCKS, "{}") ?: "{}"
         val obj = try {
             JSONObject(raw)
@@ -628,9 +654,10 @@ object Prefs {
     }
 
     fun isFocusGuardActiveForPackage(context: Context, pkg: String): Boolean {
+        if (!isLocalShieldActive(context)) return false
         val p = prefs(context)
         if (!p.getBoolean(KEY_FOCUS_GUARD_ENABLED, false)) return false
-        if (getLimit(context, pkg) == null && !getBlockedApps(context).contains(pkg)) {
+        if (getLocalLimit(context, pkg) == null && !getLocalBlockedApps(context).contains(pkg)) {
             return false
         }
         val startMins = parseHHmm(p.getString(KEY_FOCUS_GUARD_START, "17:00") ?: "17:00")
