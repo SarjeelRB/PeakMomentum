@@ -4,6 +4,10 @@ scratch/
 mobile/build/
 mobile/android/build/
 mobile/android/.gradle/
+mobile/android/.kotlin/
 mobile/.dart_tool/
 .vscode/
 .DS_Store
+.env
+.env.*
+!.env.example

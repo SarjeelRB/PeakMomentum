@@ -1,8 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'notification_service.dart';
+import 'rivals_service.dart';
 
 class AuthException implements Exception {
   final String message;
@@ -19,15 +22,17 @@ class AuthService extends ChangeNotifier {
   static const String _googleServerClientId =
       '622603662776-ndf333e6m11oemboj9e9jcrjgsktnq61.apps.googleusercontent.com';
 
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  FirebaseAuth get _auth => FirebaseAuth.instance;
+  FirebaseFirestore get _db => FirebaseFirestore.instance;
   bool _googleInitialized = false;
 
-  User? get currentUser => _auth.currentUser;
-  Stream<User?> get authStateChanges => _auth.authStateChanges();
-  String? get userEmail => _auth.currentUser?.email;
+  User? get currentUser => Firebase.apps.isEmpty ? null : _auth.currentUser;
+  Stream<User?> get authStateChanges => Firebase.apps.isEmpty
+      ? Stream<User?>.value(null)
+      : _auth.authStateChanges();
+  String? get userEmail => currentUser?.email;
   String get displayName {
-    final name = _auth.currentUser?.displayName?.trim();
+    final name = currentUser?.displayName?.trim();
     if (name != null && name.isNotEmpty) return name;
     return 'PeakMomentum User';
   }
@@ -206,7 +211,88 @@ class AuthService extends ChangeNotifier {
 
   Future<void> _deleteUserFirestoreData(String uid) async {
     final userRef = _db.collection('users').doc(uid);
-    for (final subcollection in const ['habits', 'history', 'devices']) {
+
+    // Collect candidate username claims even if publicProfiles/{uid} was deleted (hidden leaderboard)
+    final candidateUsernames = <String>{};
+    final inMemoryUsername = RivalsService.instance.username?.trim().toLowerCase();
+    if (inMemoryUsername != null && inMemoryUsername.isNotEmpty) {
+      candidateUsernames.add(inMemoryUsername);
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedUsername = prefs.getString('pm_rivals_username')?.trim().toLowerCase();
+      if (savedUsername != null && savedUsername.isNotEmpty) {
+        candidateUsernames.add(savedUsername);
+      }
+    } catch (_) {}
+
+    final profileRef = _db.collection('publicProfiles').doc(uid);
+    final profileSnap = await profileRef.get();
+    if (profileSnap.exists) {
+      final profileUsername =
+          profileSnap.data()?['username']?.toString().trim().toLowerCase();
+      if (profileUsername != null && profileUsername.isNotEmpty) {
+        candidateUsernames.add(profileUsername);
+      }
+      await profileRef.delete();
+    }
+
+    for (final name in candidateUsernames) {
+      final usernameRef = _db.collection('usernames').doc(name);
+      final usernameSnap = await usernameRef.get();
+      if (usernameSnap.exists && usernameSnap.data()?['uid']?.toString() == uid) {
+        await usernameRef.delete();
+      }
+    }
+
+    // End active/pending Family Links created by this user and remove invite codes
+    try {
+      final parentLinks =
+          await _db.collection('links').where('parentUid', isEqualTo: uid).get();
+      for (final doc in parentLinks.docs) {
+        final data = doc.data();
+        final status = data['status']?.toString();
+        final code = data['inviteCode']?.toString() ?? '';
+        if (status == 'pending' || status == 'active' || status == 'paused') {
+          try {
+            await doc.reference.update({'status': 'ended'});
+          } catch (_) {}
+        }
+        if (code.isNotEmpty) {
+          try {
+            await _db.collection('inviteCodes').doc(code).delete();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+
+    // End active/paused Family Links where this user is the child and delete shared data
+    try {
+      final childLinks =
+          await _db.collection('links').where('childUid', isEqualTo: uid).get();
+      for (final doc in childLinks.docs) {
+        final status = doc.data()['status']?.toString();
+        if (status == 'active' || status == 'paused') {
+          try {
+            await doc.reference.update({'status': 'ended'});
+          } catch (_) {}
+        }
+        for (final sub in const ['usage', 'progress', 'limits', 'settings']) {
+          try {
+            final snap = await doc.reference.collection(sub).get();
+            if (snap.docs.isNotEmpty) {
+              final batch = _db.batch();
+              for (final subDoc in snap.docs) {
+                batch.delete(subDoc.reference);
+              }
+              await batch.commit();
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+
+    for (final subcollection in const ['habits', 'history', 'devices', 'friends']) {
       final snap = await userRef.collection(subcollection).get();
       if (snap.docs.isNotEmpty) {
         final batch = _db.batch();

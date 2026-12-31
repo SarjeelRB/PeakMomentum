@@ -70,13 +70,25 @@ function getProgressStats() {
   var bestStreak = 0;
   var currentStreak = 0;
   var runningStreak = 0;
+  var perfectDays = 0;
   var prevDay = null;
 
   timeline.forEach(function(dayKey) {
-    var pct = dayKey === today ? todayPct : (history[dayKey] ? history[dayKey].pct : 0);
-    if (pct === 100) {
+    var isToday = dayKey === today;
+    var entry = isToday
+      ? { done: todayDone, total: todayTotal, pct: todayPct, frozen: false }
+      : history[dayKey];
+    var done = entry && typeof entry.done === 'number' ? entry.done : 0;
+    var pct = entry && typeof entry.pct === 'number' ? entry.pct : 0;
+    var isFrozen = !!(entry && entry.frozen);
+
+    if (!isFrozen && pct === 100 && (!isToday || todayTotal > 0)) {
+      perfectDays++;
+    }
+
+    if (done > 0 || pct > 0 || isFrozen) {
       if (prevDay) {
-        var diff = (new Date(dayKey) - new Date(prevDay)) / 86400000;
+        var diff = Math.round((new Date(dayKey) - new Date(prevDay)) / 86400000);
         runningStreak = diff === 1 ? runningStreak + 1 : 1;
       } else {
         runningStreak = 1;
@@ -89,10 +101,19 @@ function getProgressStats() {
   });
 
   var cursor = new Date(today);
+  var todayQualifies = todayDone > 0 || todayPct > 0;
+  if (todayQualifies) {
+    currentStreak = 1;
+  }
+  cursor.setDate(cursor.getDate() - 1);
   while (true) {
     var key = cursor.toDateString();
-    var pct = key === today ? todayPct : (history[key] ? history[key].pct : null);
-    if (pct === 100) {
+    var entry = history[key];
+    if (!entry) break;
+    var done = typeof entry.done === 'number' ? entry.done : 0;
+    var pct = typeof entry.pct === 'number' ? entry.pct : 0;
+    var isFrozen = !!entry.frozen;
+    if (done > 0 || pct > 0 || isFrozen) {
       currentStreak++;
       cursor.setDate(cursor.getDate() - 1);
     } else {
@@ -111,6 +132,7 @@ function getProgressStats() {
     totalDays: orderedDays.length + (todayTotal ? 1 : 0),
     bestStreak: bestStreak,
     currentStreak: currentStreak,
+    perfectDays: perfectDays,
     totalFocusMins: totalMins,
     history: history
   };
@@ -978,9 +1000,9 @@ function renderHabits() {
       (stackedToHabit ? '<div class="stack-badge">⛓ STACKED</div>' : '')
       + '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px">'
       + '<div style="flex:1">'
-      + '<div class="text-[10px] font-black uppercase tracking-[.15em] ' + h.color + ' mb-1">' + h.emoji + ' ' + h.category + '</div>'
-      + '<div class="hf text-2xl font-black tracking-tight" style="' + (isDone ? 'text-decoration:line-through;opacity:.6' : '') + '">' + h.name + '</div>'
-      + '<div class="text-on-surface-variant text-xs mt-1">' + h.goal + '</div>'
+      + '<div class="text-[10px] font-black uppercase tracking-[.15em] ' + h.color + ' mb-1">' + escapeHtml(h.emoji) + ' ' + escapeHtml(h.category) + '</div>'
+      + '<div class="hf text-2xl font-black tracking-tight" style="' + (isDone ? 'text-decoration:line-through;opacity:.6' : '') + '">' + escapeHtml(h.name) + '</div>'
+      + '<div class="text-on-surface-variant text-xs mt-1">' + escapeHtml(h.goal) + '</div>'
       + '</div>'
       + '<div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end;flex-shrink:0">'
       + '<button class="w-11 h-11 rounded-[14px] ' + btnBg + ' border-none flex items-center justify-center cursor-pointer" onclick="toggleHabit(' + h.id + ')">'
@@ -1105,10 +1127,10 @@ function openStackModal(sourceId) {
   } else {
     list.innerHTML = others.map(function(h) {
       return '<div class="stack-habit-option" id="sopt-' + h.id + '" onclick="selectStackOption(' + h.id + ')">'
-        + '<div class="emoji">' + h.emoji + '</div>'
+        + '<div class="emoji">' + escapeHtml(h.emoji) + '</div>'
         + '<div class="info">'
-        + '<div class="name">' + h.name + '</div>'
-        + '<div class="cat">' + h.category + ' · ' + h.goal + '</div>'
+        + '<div class="name">' + escapeHtml(h.name) + '</div>'
+        + '<div class="cat">' + escapeHtml(h.category) + ' · ' + escapeHtml(h.goal) + '</div>'
         + '</div>'
         + '<span class="material-symbols-outlined" style="color:var(--text-sub);font-size:18px">radio_button_unchecked</span>'
         + '</div>';
@@ -1958,9 +1980,8 @@ function useFreeze() {
 
   var hist = PM.history;
   if (!hist[yKey]) {
-    hist[yKey] = { done: 0, total: 1, pct: 100, frozen: true };
+    hist[yKey] = { done: 0, total: 1, pct: 0, frozen: true };
   } else {
-    hist[yKey].pct = 100;
     hist[yKey].frozen = true;
   }
   PM.history = hist;
@@ -2216,10 +2237,10 @@ var CI = {
       var habits = PM.habits.slice(0, 4);
       listEl.innerHTML = habits.map(function(h) {
         return '<div class="checkin-habit-row">'
-          + '<div class="checkin-habit-emoji">' + h.emoji + '</div>'
+          + '<div class="checkin-habit-emoji">' + escapeHtml(h.emoji) + '</div>'
           + '<div>'
-          + '<div class="checkin-habit-name">' + h.name + '</div>'
-          + '<div class="checkin-habit-goal">' + h.goal + '</div>'
+          + '<div class="checkin-habit-name">' + escapeHtml(h.name) + '</div>'
+          + '<div class="checkin-habit-goal">' + escapeHtml(h.goal) + '</div>'
           + '</div>'
           + '</div>';
       }).join('');
@@ -2547,9 +2568,9 @@ var WR = {
         breakEl.innerHTML = sorted.map(function(h) {
           var pct = rates[h.id] || 0;
           return '<div class="wr-habit-row">'
-            + '<div class="wr-habit-emoji">' + h.emoji + '</div>'
+            + '<div class="wr-habit-emoji">' + escapeHtml(h.emoji) + '</div>'
             + '<div class="wr-habit-info">'
-            + '<div class="wr-habit-name">' + h.name + '</div>'
+            + '<div class="wr-habit-name">' + escapeHtml(h.name) + '</div>'
             + '<div class="wr-habit-bar-wrap"><div class="wr-habit-bar-fill" style="width:' + pct + '%"></div></div>'
             + '</div>'
             + '<div class="wr-habit-pct">' + pct + '%</div>'
@@ -2885,12 +2906,12 @@ var TPL = {
       return '<div class="tpl-habit-item' + (already ? '' : '') + '" '
         + 'id="tpl-item-' + h.id + '" '
         + (already ? '' : 'onclick="TPL.toggleItem(\'' + h.id + '\')"') + '>'
-        + '<div class="tpl-habit-emoji">' + h.emoji + '</div>'
+        + '<div class="tpl-habit-emoji">' + escapeHtml(h.emoji) + '</div>'
         + '<div class="tpl-habit-info">'
-        + '<div class="tpl-habit-name">' + h.name + '</div>'
-        + '<div class="tpl-habit-meta">' + h.goal + '</div>'
+        + '<div class="tpl-habit-name">' + escapeHtml(h.name) + '</div>'
+        + '<div class="tpl-habit-meta">' + escapeHtml(h.goal) + '</div>'
         + '<span class="tpl-habit-cat" style="background:rgba(255,144,106,0.1);color:var(--primary)">'
-        + h.category + '</span>'
+        + escapeHtml(h.category) + '</span>'
         + '</div>'
         + (already
           ? '<div class="tpl-already-badge">Added</div>'
@@ -3460,7 +3481,7 @@ var SHARECARD = {
       var isDone = h.done;
       return '<div class="sc-habit-row">'
         + '<div class="sc-habit-dot" style="background:' + (isDone ? t.accent : t.textSub) + '"></div>'
-        + '<div class="sc-habit-name" style="color:' + t.text + '">' + h.name + '</div>'
+        + '<div class="sc-habit-name" style="color:' + t.text + '">' + escapeHtml(h.name) + '</div>'
         + '<div class="sc-habit-status" style="color:' + (isDone ? t.accent : t.textSub) + '">'
         + (isDone ? '✓' : '○') + '</div>'
         + '</div>';
@@ -4133,6 +4154,7 @@ function renderAchievements() {
   var stats = getProgressStats();
   var streak = stats.currentStreak;
   var bestStreak = stats.bestStreak;
+  var perfectDays = stats.perfectDays || 0;
 
   // ── Momentum Score (reuse MS if available) ──
   var score = typeof MS !== 'undefined' ? MS.compute().total : 0;
@@ -4233,8 +4255,8 @@ function renderAchievements() {
     { id: 'streak21',  icon: '⚡', name: 'Focus Beast',    desc: '21-day streak',   earned: streak >= 21  },
     { id: 'streak30',  icon: '💎', name: 'Diamond Mind',   desc: '30-day streak',   earned: streak >= 30  },
     { id: 'streak60',  icon: '👑', name: 'Iron Will',      desc: '60-day streak',   earned: streak >= 60  },
-    { id: 'perfect1',  icon: '✅', name: 'Perfect Day',    desc: '100% in a day',   earned: bestStreak >= 1},
-    { id: 'perfect7',  icon: '🏆', name: 'Perfect Week',   desc: '7 perfect days',  earned: bestStreak >= 7},
+    { id: 'perfect1',  icon: '✅', name: 'Perfect Day',    desc: '100% in a day',   earned: perfectDays >= 1},
+    { id: 'perfect7',  icon: '🏆', name: 'Perfect Week',   desc: '7 perfect days',  earned: perfectDays >= 7},
     { id: 'focus5',    icon: '🧠', name: 'Deep Worker',    desc: '5 focus sessions', earned: (function(){
         var s = JSON.parse(localStorage.getItem('pm-focus-sessions') || '[]');
         return s.length >= 5;

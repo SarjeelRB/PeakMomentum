@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'auth_service.dart';
 import 'habit_storage_service.dart';
+import 'shield_service.dart';
+import '../config/badges_config.dart';
+import '../config/countries.dart';
 import '../theme/app_theme.dart';
 
 class ArenaTierConfig {
@@ -50,7 +53,12 @@ class PublicProfile {
   final int weeklyPoints;
   final String weekId;
   final String tier;
+  final bool showOnLeaderboards;
   final DateTime? updatedAt;
+  final int? totalHabitsDone;
+  final int? forgedBadgesCount;
+  final int? bestStreak;
+  final String? countryCode;
 
   const PublicProfile({
     required this.uid,
@@ -60,7 +68,12 @@ class PublicProfile {
     required this.weeklyPoints,
     required this.weekId,
     required this.tier,
+    this.showOnLeaderboards = false,
     this.updatedAt,
+    this.totalHabitsDone,
+    this.forgedBadgesCount,
+    this.bestStreak,
+    this.countryCode,
   });
 
   factory PublicProfile.fromMap(String uid, Map<String, dynamic> map) {
@@ -73,7 +86,12 @@ class PublicProfile {
       weeklyPoints: (map['weeklyPoints'] as num?)?.toInt() ?? 0,
       weekId: map['weekId']?.toString() ?? '',
       tier: map['tier']?.toString() ?? 'Bronze',
+      showOnLeaderboards: map['showOnLeaderboards'] == true,
       updatedAt: ts is Timestamp ? ts.toDate() : null,
+      totalHabitsDone: (map['totalHabitsDone'] as num?)?.toInt(),
+      forgedBadgesCount: (map['forgedBadgesCount'] as num?)?.toInt(),
+      bestStreak: (map['bestStreak'] as num?)?.toInt(),
+      countryCode: normalizeCountryCode(map['countryCode']?.toString()),
     );
   }
 }
@@ -99,6 +117,11 @@ class ArenaEntry {
   final String tier;
   final bool isMe;
   final bool isHidden;
+  final int? totalHabitsDone;
+  final int? forgedBadgesCount;
+  final int? bestStreak;
+  final String? countryCode;
+  final DateTime? updatedAt;
 
   const ArenaEntry({
     required this.uid,
@@ -109,6 +132,11 @@ class ArenaEntry {
     required this.tier,
     required this.isMe,
     this.isHidden = false,
+    this.totalHabitsDone,
+    this.forgedBadgesCount,
+    this.bestStreak,
+    this.countryCode,
+    this.updatedAt,
   });
 }
 
@@ -160,6 +188,9 @@ class RivalsService extends ChangeNotifier {
   static const String _optInKey = 'pm_rivals_opted_in';
   static const String _showKey = 'pm_rivals_show_on_leaderboards';
   static const String _usernameKey = 'pm_rivals_username';
+  static const String _countryKey = 'pm_rivals_country_code';
+  static const int globalLegendsMinLevel = 7;
+  static const int globalLegendsMinStreak = 365;
   static final RegExp _usernameRegex = RegExp(r'^[a-z0-9_]{3,20}$');
 
   final FirebaseFirestore _db = FirebaseFirestore.instance;
@@ -168,11 +199,13 @@ class RivalsService extends ChangeNotifier {
   bool _hasOptedIn = false;
   bool _showOnLeaderboards = false;
   String? _username;
+  String? _countryCode;
   List<FriendEntry> _friends = [];
 
   bool get hasOptedIn => _hasOptedIn;
   bool get showOnLeaderboards => _showOnLeaderboards;
   String? get username => _username;
+  String? get countryCode => _countryCode;
   List<FriendEntry> get friends => List.unmodifiable(_friends);
   bool get isSignedIn => AuthService.instance.currentUser != null;
 
@@ -192,12 +225,25 @@ class RivalsService extends ChangeNotifier {
         '${monday.day.toString().padLeft(2, '0')}';
   }
 
-  static int levelForStreak(int streak) {
+  /// Multi-year 10-level Forge ladder:
+  /// L1 Fast Start (0d), L2 Momentum (7d), L3 Locked In (21d), L4 Elite (45d),
+  /// L5 Master (90d), L6 Grandmaster (180d).
+  /// Strict ZERO-MISS lock (every habit added must be completed, 0 missed):
+  /// L7 Legend (365 zero-miss days · unlocks Global Legends),
+  /// L8 Titan (730 zero-miss days / 2y),
+  /// L9 Mythic (1095 zero-miss days / 3y),
+  /// L10 Immortal (1825 zero-miss days / 5y).
+  static int levelForStreak(int streak, {int perfectStreak = 0}) {
     if (streak < 7) return 1;
-    if (streak < 14) return 2;
-    if (streak < 30) return 3;
-    if (streak < 60) return 4;
-    return 5;
+    if (streak < 21) return 2;
+    if (streak < 45) return 3;
+    if (streak < 90) return 4;
+    if (streak < 180) return 5;
+    if (streak < 365 || perfectStreak < 365) return 6;
+    if (streak < 730 || perfectStreak < 730) return 7;
+    if (streak < 1095 || perfectStreak < 1095) return 8;
+    if (streak < 1825 || perfectStreak < 1825) return 9;
+    return 10;
   }
 
   /// Computes weekly points from Monday of the current week through today:
@@ -208,8 +254,17 @@ class RivalsService extends ChangeNotifier {
   ///
   /// NOTE: Client-side points can be cheated and should later be verified
   /// by a Cloud Function.
-  static Future<({int points, int streak, int level, String weekId, String tier})>
-      computeWeeklyStats() async {
+  static Future<({
+    int points,
+    int streak,
+    int level,
+    String weekId,
+    String tier,
+    int totalHabitsDone,
+    int forgedBadgesCount,
+    int bestStreak,
+    int perfectStreak,
+  })> computeWeeklyStats() async {
     final now = DateTime.now();
     final weekId = currentWeekId(now);
     final todayStr = now.toIso8601String().substring(0, 10);
@@ -218,8 +273,15 @@ class RivalsService extends ChangeNotifier {
 
     final habits = await HabitStorageService.loadHabits();
     final streak = await HabitStorageService.loadStreak();
+    final perfectStreak = await HabitStorageService.loadPerfectStreak();
+    final loadedBestStreak = await HabitStorageService.loadBestStreak();
     final history = await HabitStorageService.loadHistory();
     final focusMinsSinceMonday = await FocusStorage.loadMinutesSinceMonday();
+    final focusWeekMins = await FocusStorage.loadWeekMinutes();
+    final focusTotalMins = await FocusStorage.loadTotalMinutes();
+    final totalHabitsDone = await HabitStorageService.loadTotalHabitsDone();
+    final perfectDays = await HabitStorageService.loadPerfectDaysCount();
+    final blockedAttempts = ShieldService.instance.blockedAttempts;
 
     final todayDone = habits.where((h) => h.done).length;
     final todayTotal = habits.length;
@@ -246,8 +308,20 @@ class RivalsService extends ChangeNotifier {
     final focusPoints = focusMinsSinceMonday ~/ 5;
     final streakBonus = (streak * 5).clamp(0, 100);
     final totalPoints = (habitPoints + focusPoints + streakBonus).clamp(0, 1000000);
-    final level = levelForStreak(streak);
+    final level = levelForStreak(streak, perfectStreak: perfectStreak);
     final tier = ArenaTierConfig.forPoints(totalPoints).name;
+    final forgedBadgesCount = countForgedBadges(
+      todayDone: todayDone,
+      streak: streak,
+      focusWeekMins: focusWeekMins,
+      focusTotalMins: focusTotalMins,
+      totalHabitsDone: totalHabitsDone,
+      perfectDays: perfectDays,
+      perfectStreak: perfectStreak,
+      blockedAttempts: blockedAttempts,
+    ).clamp(0, 100);
+    final bestStreak =
+        (loadedBestStreak < streak ? streak : loadedBestStreak).clamp(0, 100000);
 
     return (
       points: totalPoints,
@@ -255,6 +329,10 @@ class RivalsService extends ChangeNotifier {
       level: level,
       weekId: weekId,
       tier: tier,
+      totalHabitsDone: totalHabitsDone.clamp(0, 1000000),
+      forgedBadgesCount: forgedBadgesCount,
+      bestStreak: bestStreak,
+      perfectStreak: perfectStreak,
     );
   }
 
@@ -263,6 +341,7 @@ class RivalsService extends ChangeNotifier {
     _hasOptedIn = prefs.getBool(_optInKey) ?? false;
     _showOnLeaderboards = prefs.getBool(_showKey) ?? false;
     _username = prefs.getString(_usernameKey);
+    _countryCode = normalizeCountryCode(prefs.getString(_countryKey));
 
     final user = AuthService.instance.currentUser;
     if (user != null) {
@@ -279,13 +358,20 @@ class RivalsService extends ChangeNotifier {
         final data = profileSnap.data();
         final uname = data?['username']?.toString();
         if (uname != null && uname.isNotEmpty) {
+          final show = data?['showOnLeaderboards'] == true;
+          final remoteCountry =
+              normalizeCountryCode(data?['countryCode']?.toString());
           _username = uname;
           _hasOptedIn = true;
-          _showOnLeaderboards = true;
+          _showOnLeaderboards = show;
+          if (remoteCountry != null) _countryCode = remoteCountry;
           final prefs = await SharedPreferences.getInstance();
           await prefs.setBool(_optInKey, true);
-          await prefs.setBool(_showKey, true);
+          await prefs.setBool(_showKey, show);
           await prefs.setString(_usernameKey, uname);
+          if (remoteCountry != null) {
+            await prefs.setString(_countryKey, remoteCountry);
+          }
         }
       }
     } catch (_) {
@@ -302,13 +388,20 @@ class RivalsService extends ChangeNotifier {
     } else {
       await prefs.remove(_usernameKey);
     }
+    if (_countryCode != null && _countryCode!.isNotEmpty) {
+      await prefs.setString(_countryKey, _countryCode!);
+    } else {
+      await prefs.remove(_countryKey);
+    }
   }
 
   /// Claims [rawUsername] atomically in `usernames/{username}` and sets
-  /// leaderboard visibility.
+  /// leaderboard visibility and optional ISO country code.
   Future<void> claimUsernameAndSetVisibility({
     required String rawUsername,
     required bool showOnLeaderboards,
+    String? countryCode,
+    bool updateCountry = false,
   }) async {
     final user = AuthService.instance.currentUser;
     if (user == null) {
@@ -329,6 +422,15 @@ class RivalsService extends ChangeNotifier {
       await _db.runTransaction((tx) async {
         final newRef = _db.collection('usernames').doc(normalized);
         final newSnap = await tx.get(newRef);
+
+        final shouldCheckOld = oldUsername != null &&
+            oldUsername.isNotEmpty &&
+            oldUsername != normalized;
+        final oldRef = shouldCheckOld
+            ? _db.collection('usernames').doc(oldUsername)
+            : null;
+        final oldSnap = oldRef != null ? await tx.get(oldRef) : null;
+
         if (newSnap.exists) {
           final existingUid = newSnap.data()?['uid']?.toString();
           if (existingUid != uid) {
@@ -338,14 +440,11 @@ class RivalsService extends ChangeNotifier {
           tx.set(newRef, {'uid': uid});
         }
 
-        if (oldUsername != null &&
-            oldUsername.isNotEmpty &&
-            oldUsername != normalized) {
-          final oldRef = _db.collection('usernames').doc(oldUsername);
-          final oldSnap = await tx.get(oldRef);
-          if (oldSnap.exists && oldSnap.data()?['uid']?.toString() == uid) {
-            tx.delete(oldRef);
-          }
+        if (oldRef != null &&
+            oldSnap != null &&
+            oldSnap.exists &&
+            oldSnap.data()?['uid']?.toString() == uid) {
+          tx.delete(oldRef);
         }
       });
     } on RivalsException {
@@ -357,12 +456,24 @@ class RivalsService extends ChangeNotifier {
     _username = normalized;
     _hasOptedIn = true;
     _showOnLeaderboards = showOnLeaderboards;
+    if (updateCountry) {
+      _countryCode = normalizeCountryCode(countryCode);
+    }
     await _saveLocalPrefs();
 
     if (showOnLeaderboards) {
       await syncPublicProfileNow();
     } else {
       await _deletePublicProfileDoc(uid);
+    }
+    notifyListeners();
+  }
+
+  Future<void> setCountryCode(String? code) async {
+    _countryCode = normalizeCountryCode(code);
+    await _saveLocalPrefs();
+    if (_showOnLeaderboards && _username != null && _username!.isNotEmpty) {
+      await syncPublicProfileNow();
     }
     notifyListeners();
   }
@@ -431,15 +542,24 @@ class RivalsService extends ChangeNotifier {
     try {
       // NOTE: Client-side points can be cheated and should later be verified
       // by a Cloud Function.
-      await _db.collection('publicProfiles').doc(user.uid).set({
+      final payload = <String, dynamic>{
         'username': uname,
-        'level': stats.level,
+        'level': stats.level.clamp(1, 10),
         'streak': stats.streak,
         'weeklyPoints': stats.points,
         'weekId': stats.weekId,
         'tier': stats.tier,
+        'showOnLeaderboards': true,
+        'totalHabitsDone': stats.totalHabitsDone.clamp(0, 1000000),
+        'forgedBadgesCount': stats.forgedBadgesCount.clamp(0, 100),
+        'bestStreak': stats.bestStreak.clamp(0, 100000),
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      };
+      final normalizedCountry = normalizeCountryCode(_countryCode);
+      if (normalizedCountry != null) {
+        payload['countryCode'] = normalizedCountry;
+      }
+      await _db.collection('publicProfiles').doc(user.uid).set(payload);
     } catch (_) {
       // Ignore transient network errors during background sync
     }
@@ -550,6 +670,11 @@ class RivalsService extends ChangeNotifier {
       weeklyPoints: myStats.points,
       tier: myStats.tier,
       isMe: true,
+      totalHabitsDone: myStats.totalHabitsDone,
+      forgedBadgesCount: myStats.forgedBadgesCount,
+      bestStreak: myStats.bestStreak,
+      countryCode: _countryCode,
+      updatedAt: DateTime.now(),
     );
 
     if (user == null) {
@@ -594,13 +719,56 @@ class RivalsService extends ChangeNotifier {
           weeklyPoints: pts,
           tier: ArenaTierConfig.forPoints(pts).name,
           isMe: false,
+          totalHabitsDone: p.totalHabitsDone,
+          forgedBadgesCount: p.forgedBadgesCount,
+          bestStreak: p.bestStreak,
+          countryCode: p.countryCode,
+          updatedAt: p.updatedAt,
         ));
       }
     }
 
+    // Automatically include other opted-in users so Momentum Arena shows real
+    // players even without manual @username adding (uses existing index).
+    final seenUids = entries.map((e) => e.uid).toSet();
+    try {
+      final snap = await _db
+          .collection('publicProfiles')
+          .where('showOnLeaderboards', isEqualTo: true)
+          .orderBy('streak', descending: true)
+          .limit(20)
+          .get();
+      for (final doc in snap.docs) {
+        if (seenUids.contains(doc.id)) continue;
+        final p = PublicProfile.fromMap(doc.id, doc.data());
+        if (p.username.isEmpty) continue;
+        final isCurrentWeek = p.weekId == myStats.weekId;
+        final pts = isCurrentWeek ? p.weeklyPoints : 0;
+        entries.add(ArenaEntry(
+          uid: p.uid,
+          username: p.username,
+          level: p.level,
+          streak: p.streak,
+          weeklyPoints: pts,
+          tier: ArenaTierConfig.forPoints(pts).name,
+          isMe: false,
+          totalHabitsDone: p.totalHabitsDone,
+          forgedBadgesCount: p.forgedBadgesCount,
+          bestStreak: p.bestStreak,
+          countryCode: p.countryCode,
+          updatedAt: p.updatedAt,
+        ));
+        seenUids.add(p.uid);
+      }
+    } catch (_) {
+      // Keep friends + self if offline or query temporarily unavailable.
+    }
+
     entries.sort((a, b) {
-      final cmp = b.weeklyPoints.compareTo(a.weeklyPoints);
-      if (cmp != 0) return cmp;
+      final st = b.streak.compareTo(a.streak);
+      if (st != 0) return st;
+      final pts = b.weeklyPoints.compareTo(a.weeklyPoints);
+      if (pts != 0) return pts;
       if (a.isMe != b.isMe) return a.isMe ? -1 : 1;
       return a.username.compareTo(b.username);
     });
@@ -618,32 +786,150 @@ class RivalsService extends ChangeNotifier {
     );
   }
 
-  RivalMatchup? _computeRivalMatchup(
+  /// Generates 1-2 uppercase initials from a username or display name.
+  static String initialsForName(String raw) {
+    final cleaned = raw.trim().replaceAll(RegExp(r'^@+'), '');
+    if (cleaned.isEmpty) return '?';
+    final parts = cleaned
+        .split(RegExp(r'[\s_\-\.]+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.length >= 2) {
+      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    }
+    if (cleaned.length >= 2) {
+      return cleaned.substring(0, 2).toUpperCase();
+    }
+    return cleaned[0].toUpperCase();
+  }
+
+  /// Pure helper finding the rival matchup by streak days.
+  /// Picks the closest rival strictly ABOVE me in streak; if I am already #1
+  /// (no rival has a higher streak), returns the closest rival below/tied so
+  /// the UI can display my lead.
+  static RivalMatchup? computeRivalMatchupByStreak(
     ArenaEntry me,
     List<ArenaEntry> sortedLeaderboard,
   ) {
-    final others = sortedLeaderboard.where((e) => !e.isMe).toList();
+    final others =
+        sortedLeaderboard.where((e) => !e.isMe && !e.isHidden).toList();
     if (others.isEmpty) return null;
 
-    // Closest friend above me in weeklyPoints
-    final above = others
-        .where((e) => e.weeklyPoints > me.weeklyPoints)
-        .toList()
-      ..sort((a, b) => a.weeklyPoints.compareTo(b.weeklyPoints));
+    // Closest rival strictly above me in streak days.
+    final above = others.where((e) => e.streak > me.streak).toList()
+      ..sort((a, b) => a.streak.compareTo(b.streak));
     if (above.isNotEmpty) {
       final rival = above.first;
       return RivalMatchup(
         rival: rival,
-        delta: me.weeklyPoints - rival.weeklyPoints, // negative -> behind
+        delta: me.streak - rival.streak, // negative -> behind in streak days
       );
     }
 
-    // Closest friend below (or tied) if user is first
-    others.sort((a, b) => b.weeklyPoints.compareTo(a.weeklyPoints));
+    // Already #1 or tied at the top: compare against closest rival below/tied.
+    others.sort((a, b) => b.streak.compareTo(a.streak));
     final rival = others.first;
     return RivalMatchup(
       rival: rival,
-      delta: me.weeklyPoints - rival.weeklyPoints, // >= 0 -> ahead
+      delta: me.streak - rival.streak, // >= 0 -> ahead or tied
     );
   }
+
+  RivalMatchup? _computeRivalMatchup(
+    ArenaEntry me,
+    List<ArenaEntry> sortedLeaderboard,
+  ) =>
+      computeRivalMatchupByStreak(me, sortedLeaderboard);
+
+  /// Ranks Global Legends high-to-low by streak:
+  /// 1. Streak days (longest first)
+  /// 2. Level (highest first)
+  /// 3. Forged badges count (most first)
+  /// 4. Weekly points (highest first)
+  /// 5. Username (alphabetical tie-breaker)
+  static List<PublicProfile> sortGlobalLegends(List<PublicProfile> profiles) {
+    final sorted = List<PublicProfile>.from(profiles);
+    sorted.sort((a, b) {
+      final st = b.streak.compareTo(a.streak);
+      if (st != 0) return st;
+      final lvl = b.level.compareTo(a.level);
+      if (lvl != 0) return lvl;
+      final badges =
+          (b.forgedBadgesCount ?? -1).compareTo(a.forgedBadgesCount ?? -1);
+      if (badges != 0) return badges;
+      final pts = b.weeklyPoints.compareTo(a.weeklyPoints);
+      if (pts != 0) return pts;
+      return a.username.compareTo(b.username);
+    });
+    return sorted;
+  }
+
+  /// Queries top opted-in users worldwide from `publicProfiles` ordered by
+  /// `streak DESC` (uses existing READY composite index
+  /// `showOnLeaderboards ASC, streak DESC`, requires sign-in, respects the
+  /// Firestore `limit <= 20` rule). Never returns fake profiles.
+  Future<GlobalLegendsResult> loadGlobalLegends({
+    int limit = 10,
+    String? countryCode,
+  }) async {
+    final normalizedCountry = normalizeCountryCode(countryCode);
+    final user = AuthService.instance.currentUser;
+    if (user == null) {
+      return GlobalLegendsResult(
+        profiles: const [],
+        signedIn: false,
+        hasError: false,
+        countryCode: normalizedCountry,
+      );
+    }
+
+    final safeLimit = limit.clamp(1, 20);
+    try {
+      final snap = await _db
+          .collection('publicProfiles')
+          .where('showOnLeaderboards', isEqualTo: true)
+          .orderBy('streak', descending: true)
+          .limit(20)
+          .get();
+      final filtered = snap.docs
+          .map((d) => PublicProfile.fromMap(d.id, d.data()))
+          .where((p) =>
+              p.username.isNotEmpty &&
+              (normalizedCountry == null ||
+                  normalizeCountryCode(p.countryCode) == normalizedCountry))
+          .toList();
+      final ranked = sortGlobalLegends(filtered).take(safeLimit).toList();
+      return GlobalLegendsResult(
+        profiles: ranked,
+        signedIn: true,
+        hasError: false,
+        currentUid: user.uid,
+        countryCode: normalizedCountry,
+      );
+    } catch (_) {
+      return GlobalLegendsResult(
+        profiles: const [],
+        signedIn: true,
+        hasError: true,
+        currentUid: user.uid,
+        countryCode: normalizedCountry,
+      );
+    }
+  }
+}
+
+class GlobalLegendsResult {
+  final List<PublicProfile> profiles;
+  final bool signedIn;
+  final bool hasError;
+  final String? currentUid;
+  final String? countryCode;
+
+  const GlobalLegendsResult({
+    required this.profiles,
+    required this.signedIn,
+    required this.hasError,
+    this.currentUid,
+    this.countryCode,
+  });
 }

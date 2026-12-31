@@ -1,17 +1,19 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import '../l10n/app_localizations.dart';
 import '../services/theme_service.dart';
 import '../services/habit_storage_service.dart';
 import '../services/shield_service.dart';
 import '../widgets/app_states.dart';
 import '../widgets/brand_header.dart';
-import '../widgets/breathing_shield_modal.dart';
 import '../widgets/nav_visibility.dart';
-import '../widgets/quote_footer.dart';
+import '../widgets/usage_widgets.dart';
 import '../models/shield_app.dart';
 import 'settings_screen.dart';
 import 'breathing_screen.dart';
 import 'shield_permissions_screen.dart';
+import 'screen_time_screen.dart';
 
 class FocusScreen extends StatefulWidget {
   const FocusScreen({super.key});
@@ -20,7 +22,7 @@ class FocusScreen extends StatefulWidget {
   State<FocusScreen> createState() => _FocusScreenState();
 }
 
-class _FocusScreenState extends State<FocusScreen> {
+class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
   int _selectedMinutes = 25;
   late int _remainingSeconds;
   bool _isRunning = false;
@@ -30,14 +32,33 @@ class _FocusScreenState extends State<FocusScreen> {
   int _todayMinutes = 0;
   int _weekMinutes = 0;
   bool _isLoading = true;
+  DateTime? _timerEndAt;
+
+  bool _usageLoading = true;
+  bool _hasUsageAccess = false;
+  LocalUsageSummary? _todayUsageSummary;
+  Map<String, Uint8List?> _appIconsByPackage = {};
+  Map<String, dynamic> _shieldDiagnostics = const {};
 
   final List<int> _durations = [25, 45, 60, 90];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _remainingSeconds = _selectedMinutes * 60;
     _loadFocusStats();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _syncTimerWithClock();
+      if (ShieldService.instance.isSupported) {
+        ShieldService.instance.refreshUsageToday();
+      }
+      _loadScreenTime();
+    }
   }
 
   Future<void> _loadFocusStats() async {
@@ -53,10 +74,82 @@ class _FocusScreenState extends State<FocusScreen> {
       _weekMinutes = weekMins;
       _isLoading = false;
     });
+    await _loadScreenTime();
+  }
+
+  Future<void> _loadScreenTime() async {
+    final shield = ShieldService.instance;
+    if (!shield.isSupported) {
+      if (!mounted) return;
+      setState(() {
+        _usageLoading = false;
+        _hasUsageAccess = false;
+        _todayUsageSummary = null;
+        _shieldDiagnostics = const {};
+      });
+      return;
+    }
+
+    var diag = await shield.getShieldDiagnostics();
+    if (shield.isShieldActive && diag['nativeShieldActive'] == false) {
+      await shield.syncNativeConfig();
+      await shield.startShield();
+      diag = await shield.getShieldDiagnostics();
+    }
+
+    final granted = diag['hasUsageAccess'] == true || await shield.hasUsageAccess();
+    if (!mounted) return;
+    if (!granted) {
+      setState(() {
+        _hasUsageAccess = false;
+        _todayUsageSummary = null;
+        _shieldDiagnostics = diag;
+        _usageLoading = false;
+      });
+      return;
+    }
+
+    final now = DateTime.now();
+    final dateKey = formatUsageDateKey(now);
+    final summaryFuture = shield.getUsageSummary(now);
+    final appsFuture = shield.getInstalledApps();
+    final rawSummary = await summaryFuture;
+    final installedApps = await appsFuture;
+    if (!mounted) return;
+
+    final icons = <String, Uint8List?>{};
+    for (final info in installedApps) {
+      icons[info.package] = info.iconBytes ??
+          shield.decodeIcon(info.iconBase64, packageKey: info.package);
+    }
+
+    setState(() {
+      _hasUsageAccess = true;
+      _todayUsageSummary = LocalUsageSummary.fromMap(rawSummary, dateKey: dateKey);
+      _appIconsByPackage = icons;
+      _shieldDiagnostics = diag;
+      _usageLoading = false;
+    });
+  }
+
+  Future<void> _openShieldPermissions() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const ShieldPermissionsScreen()),
+    );
+    if (mounted) await _loadScreenTime();
+  }
+
+  void _openScreenTime() {
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const ScreenTimeScreen()))
+        .then((_) {
+      if (mounted) _loadScreenTime();
+    });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     super.dispose();
   }
@@ -69,48 +162,67 @@ class _FocusScreenState extends State<FocusScreen> {
     });
   }
 
-  void _toggleTimer() {
-    final theme = ThemeService.instance.current;
+  void _syncTimerWithClock() {
+    if (!_isRunning || _timerEndAt == null) return;
+    final secsLeft =
+        _timerEndAt!.difference(DateTime.now()).inSeconds;
+    if (secsLeft <= 0) {
+      _completeFocusSession();
+    } else if (mounted) {
+      setState(() => _remainingSeconds = secsLeft);
+    }
+  }
 
+  void _completeFocusSession() {
+    _timer?.cancel();
+    _timerEndAt = null;
+    final theme = ThemeService.instance.current;
+    final completedMins = _selectedMinutes;
+    setState(() {
+      _isRunning = false;
+      _todaySessions++;
+      _todayMinutes += completedMins;
+      _weekMinutes += completedMins;
+      _remainingSeconds = _selectedMinutes * 60;
+    });
+    FocusStorage.addSession(completedMins).then((stats) {
+      if (!mounted) return;
+      setState(() {
+        _todaySessions = stats.sessions;
+        _todayMinutes = stats.minutes;
+      });
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('🎉 Focus session complete (+${completedMins}m saved)!'),
+          backgroundColor: theme.primary,
+        ),
+      );
+    }
+  }
+
+  void _toggleTimer() {
     if (_isRunning) {
       _timer?.cancel();
+      if (_timerEndAt != null) {
+        final secsLeft = _timerEndAt!.difference(DateTime.now()).inSeconds;
+        _remainingSeconds = secsLeft > 0 ? secsLeft : 0;
+      }
+      _timerEndAt = null;
       setState(() => _isRunning = false);
     } else {
+      _timerEndAt = DateTime.now().add(Duration(seconds: _remainingSeconds));
       setState(() => _isRunning = true);
-      _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-        if (_remainingSeconds > 0) {
-          setState(() {
-            _remainingSeconds--;
-          });
-        } else {
-          _timer?.cancel();
-          final completedMins = _selectedMinutes;
-          setState(() {
-            _isRunning = false;
-            _todaySessions++;
-            _todayMinutes += completedMins;
-            _remainingSeconds = _selectedMinutes * 60;
-          });
-          FocusStorage.addSession(completedMins).then((stats) {
-            if (!mounted) return;
-            setState(() {
-              _todaySessions = stats.sessions;
-              _todayMinutes = stats.minutes;
-            });
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('🎉 Focus session completed! Great job.'),
-              backgroundColor: theme.primary,
-            ),
-          );
-        }
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        _syncTimerWithClock();
       });
     }
   }
 
   void _resetTimer() {
     _timer?.cancel();
+    _timerEndAt = null;
     setState(() {
       _isRunning = false;
       _remainingSeconds = _selectedMinutes * 60;
@@ -153,6 +265,8 @@ class _FocusScreenState extends State<FocusScreen> {
 
     await shield.toggleShield(val);
     if (!mounted) return;
+    await _loadScreenTime();
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(val ? 'Shield blocking active' : 'Shield paused'),
@@ -174,6 +288,8 @@ class _FocusScreenState extends State<FocusScreen> {
     final selectedPackages = shield.apps.map((a) => a.id).toSet();
     final appsFuture = shield.getInstalledApps();
     String query = '';
+    String selectedBlockMode = ShieldApp.modeThirtyMinutes;
+    final customMinutesCtrl = TextEditingController(text: '60');
 
     await showModalBottomSheet(
       context: context,
@@ -292,19 +408,136 @@ class _FocusScreenState extends State<FocusScreen> {
                                   },
                                 ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Center(
+                              child: Text('30 min'),
+                            ),
+                            selected:
+                                selectedBlockMode == ShieldApp.modeThirtyMinutes,
+                            selectedColor: theme.accent.withOpacity(0.22),
+                            side: BorderSide(
+                              color: selectedBlockMode ==
+                                      ShieldApp.modeThirtyMinutes
+                                  ? theme.accent
+                                  : theme.hairline,
+                            ),
+                            labelStyle: theme.bodyStrong.copyWith(
+                              fontSize: 12.5,
+                              color: selectedBlockMode ==
+                                      ShieldApp.modeThirtyMinutes
+                                  ? theme.accent
+                                  : theme.textSecondary,
+                            ),
+                            onSelected: (_) => setModalState(() {
+                              selectedBlockMode = ShieldApp.modeThirtyMinutes;
+                            }),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Center(
+                              child: Text('Whole day'),
+                            ),
+                            selected:
+                                selectedBlockMode == ShieldApp.modeWholeDay,
+                            selectedColor: theme.danger.withOpacity(0.20),
+                            side: BorderSide(
+                              color: selectedBlockMode == ShieldApp.modeWholeDay
+                                  ? theme.danger
+                                  : theme.hairline,
+                            ),
+                            labelStyle: theme.bodyStrong.copyWith(
+                              fontSize: 12.5,
+                              color: selectedBlockMode == ShieldApp.modeWholeDay
+                                  ? theme.danger
+                                  : theme.textSecondary,
+                            ),
+                            onSelected: (_) => setModalState(() {
+                              selectedBlockMode = ShieldApp.modeWholeDay;
+                            }),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Center(
+                              child: Text('Custom'),
+                            ),
+                            selected: selectedBlockMode == ShieldApp.modeCustom,
+                            selectedColor: theme.accent.withOpacity(0.22),
+                            side: BorderSide(
+                              color: selectedBlockMode == ShieldApp.modeCustom
+                                  ? theme.accent
+                                  : theme.hairline,
+                            ),
+                            labelStyle: theme.bodyStrong.copyWith(
+                              fontSize: 12.5,
+                              color: selectedBlockMode == ShieldApp.modeCustom
+                                  ? theme.accent
+                                  : theme.textSecondary,
+                            ),
+                            onSelected: (_) => setModalState(() {
+                              selectedBlockMode = ShieldApp.modeCustom;
+                            }),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (selectedBlockMode == ShieldApp.modeCustom) ...[
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: customMinutesCtrl,
+                        keyboardType: TextInputType.number,
+                        style: theme.body,
+                        decoration: const InputDecoration(
+                          labelText: 'Custom limit (minutes)',
+                          hintText: 'e.g. 20, 60, 120',
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
                         onPressed: () async {
+                          int? customMins;
+                          if (selectedBlockMode == ShieldApp.modeCustom) {
+                            final digits = customMinutesCtrl.text
+                                .replaceAll(RegExp(r'[^0-9]'), '');
+                            customMins = int.tryParse(digits);
+                            if (customMins == null || customMins <= 0) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                      'Enter a valid number of minutes (1 or more).'),
+                                ),
+                              );
+                              return;
+                            }
+                          }
                           final chosen = allApps
                               .where(
                                   (a) => selectedPackages.contains(a.package))
                               .toList();
-                          await shield.setProtectedApps(chosen);
+                          await shield.setProtectedApps(
+                            chosen,
+                            blockMode: selectedBlockMode,
+                            customMinutes: customMins,
+                          );
                           if (ctx.mounted) Navigator.pop(ctx);
                         },
-                        child: const Text('Save controlled apps'),
+                        child: Text(
+                          selectedBlockMode == ShieldApp.modeWholeDay
+                              ? 'Block for whole day'
+                              : selectedBlockMode == ShieldApp.modeCustom
+                                  ? 'Block for custom limit'
+                                  : 'Block for 30 min',
+                        ),
                       ),
                     ),
                   ],
@@ -344,8 +577,16 @@ class _FocusScreenState extends State<FocusScreen> {
   }
 
   void _showEditAppSheet(ShieldApp app) {
-    final limitCtrl = TextEditingController(text: '${app.dailyLimitMinutes}');
-    bool hardLock = app.isHardLocked;
+    final customMinutesCtrl = TextEditingController(
+      text: app.isHardLocked
+          ? ''
+          : app.remainingTimedBlockMinutes() > 0
+              ? '${app.remainingTimedBlockMinutes()}'
+              : '${app.dailyLimitMinutes}',
+    );
+    String blockMode = app.isHardLocked
+        ? ShieldApp.modeWholeDay
+        : app.blockMode;
     final theme = ThemeService.instance.current;
     final iconBytes = ShieldService.instance
         .decodeIcon(app.iconBase64, packageKey: app.id);
@@ -355,116 +596,195 @@ class _FocusScreenState extends State<FocusScreen> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 20,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: Container(
-            decoration: BoxDecoration(
-              color: theme.surface,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: theme.hairline),
+        builder: (ctx, setModalState) {
+          final timedMins = app.remainingTimedBlockMinutes();
+          return Padding(
+            padding: EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 20,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
             ),
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+            child: Container(
+              decoration: BoxDecoration(
+                color: theme.surface,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: theme.hairline),
+              ),
+              padding: const EdgeInsets.all(20),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _buildAppIconWidget(iconBytes, theme, size: 32),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        app.name,
-                        style: theme.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    Row(
+                      children: [
+                        _buildAppIconWidget(iconBytes, theme, size: 32),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            app.name,
+                            style: theme.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () async {
+                            await ShieldService.instance.removeApp(app.id);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                      'Removed ${app.name} from controlled apps.'),
+                                ),
+                              );
+                            }
+                          },
+                          icon: Icon(Icons.delete_outline, color: theme.danger),
+                          tooltip: 'Remove app',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      app.isHardLocked
+                          ? 'Blocked for the whole day'
+                          : timedMins > 0
+                              ? 'Strictly blocked · ${timedMins}m remaining'
+                              : 'Usage today: ${app.usageMinutes}m · Limit: ${app.dailyLimitMinutes}m',
+                      style: theme.caption.copyWith(
+                        fontSize: 13,
+                        color: app.isStrictBlocked
+                            ? theme.danger
+                            : theme.textSecondary,
                       ),
                     ),
-                    IconButton(
-                      onPressed: () async {
-                        await ShieldService.instance.removeApp(app.id);
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                  'Removed ${app.name} from controlled apps.'),
-                            ),
-                          );
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: customMinutesCtrl,
+                      keyboardType: TextInputType.number,
+                      style: theme.body,
+                      decoration: const InputDecoration(
+                        labelText: 'Custom limit (minutes)',
+                        hintText: 'e.g. 20, 45, 60, 120',
+                      ),
+                      onChanged: (val) {
+                        final digits = val.replaceAll(RegExp(r'[^0-9]'), '');
+                        final parsed = int.tryParse(digits);
+                        setModalState(() {
+                          if (parsed != null && parsed > 0) {
+                            blockMode = parsed == 30
+                                ? ShieldApp.modeThirtyMinutes
+                                : ShieldApp.modeCustom;
+                          }
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Or choose a preset',
+                      style: theme.bodyStrong,
+                    ),
+                    const SizedBox(height: 6),
+                    RadioListTile<String>(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      activeColor: theme.accent,
+                      value: ShieldApp.modeThirtyMinutes,
+                      groupValue: blockMode,
+                      title: Text('Block for 30 min', style: theme.bodyStrong),
+                      subtitle: Text(
+                        'Strict half-hour block (no bypass)',
+                        style: theme.caption,
+                      ),
+                      onChanged: (v) {
+                        if (v != null) {
+                          customMinutesCtrl.text = '30';
+                          setModalState(() => blockMode = v);
                         }
                       },
-                      icon: Icon(Icons.delete_outline, color: theme.danger),
-                      tooltip: 'Remove app',
+                    ),
+                    RadioListTile<String>(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      activeColor: theme.danger,
+                      value: ShieldApp.modeWholeDay,
+                      groupValue: blockMode,
+                      title: Text('Block for whole day', style: theme.bodyStrong),
+                      subtitle: Text(
+                        'Completely blocked all day · cannot unlock from block screen',
+                        style: theme.caption,
+                      ),
+                      onChanged: (v) {
+                        if (v != null) {
+                          customMinutesCtrl.clear();
+                          setModalState(() => blockMode = v);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () async {
+                          final digits = customMinutesCtrl.text
+                              .replaceAll(RegExp(r'[^0-9]'), '');
+                          final typedMins = int.tryParse(digits);
+                          final isWholeDay =
+                              blockMode == ShieldApp.modeWholeDay;
+                          if (!isWholeDay &&
+                              (typedMins == null || typedMins <= 0)) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                    'Enter minutes (1 or more) or choose a preset.'),
+                              ),
+                            );
+                            return;
+                          }
+                          final effectiveMode = isWholeDay
+                              ? ShieldApp.modeWholeDay
+                              : typedMins == 30
+                                  ? ShieldApp.modeThirtyMinutes
+                                  : ShieldApp.modeCustom;
+                          await ShieldService.instance.updateApp(
+                            app.copyWith(
+                              dailyLimitMinutes: isWholeDay
+                                  ? app.dailyLimitMinutes
+                                  : typedMins!,
+                              delaySeconds: 0,
+                              isHardLocked: isWholeDay,
+                              blockMode: effectiveMode,
+                              blockedUntilMs: ShieldApp.resolveBlockedUntilMs(
+                                effectiveMode,
+                                customMinutes: isWholeDay ? null : typedMins,
+                              ),
+                            ),
+                          );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                        child: Text(() {
+                          if (blockMode == ShieldApp.modeWholeDay) {
+                            return 'Block for whole day';
+                          }
+                          final digits = customMinutesCtrl.text
+                              .replaceAll(RegExp(r'[^0-9]'), '');
+                          final typedMins = int.tryParse(digits);
+                          if (typedMins != null && typedMins > 0) {
+                            return 'Block for $typedMins min';
+                          }
+                          return 'Block for 30 min';
+                        }()),
+                      ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  'Usage today: ${app.usageMinutes}m · Limit: ${app.dailyLimitMinutes}m',
-                  style: theme.caption.copyWith(fontSize: 13),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: limitCtrl,
-                  keyboardType: TextInputType.number,
-                  style: theme.body,
-                  decoration: const InputDecoration(
-                    labelText: 'Daily Limit (minutes)',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  activeColor: theme.accent,
-                  title: Text('Block immediately', style: theme.bodyStrong),
-                  subtitle: Text(
-                    'Always block this app regardless of daily limit',
-                    style: theme.caption,
-                  ),
-                  value: hardLock,
-                  onChanged: (v) => setModalState(() => hardLock = v),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      final parsed = int.tryParse(limitCtrl.text.trim());
-                      final newLimit = (parsed != null && parsed > 0)
-                          ? parsed
-                          : app.dailyLimitMinutes;
-                      await ShieldService.instance.updateApp(
-                        app.copyWith(
-                          dailyLimitMinutes: newLimit,
-                          isHardLocked: hardLock,
-                        ),
-                      );
-                      if (ctx.mounted) Navigator.pop(ctx);
-                    },
-                    child: const Text('Save settings'),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      BreathingShieldModal.show(context, app);
-                    },
-                    icon: const Icon(Icons.shield_outlined, size: 18),
-                    label: const Text('Test breath shield'),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -517,7 +837,8 @@ class _FocusScreenState extends State<FocusScreen> {
                       104,
                     ),
                     children: [
-                      Text('Deep work mode', style: theme.overline),
+                      Text(AppLocalizations.of(context).deepWorkMode,
+                          style: theme.overline),
                       const SizedBox(height: 6),
                       GradientHeading(
                         prefix: 'Focus ',
@@ -597,7 +918,9 @@ class _FocusScreenState extends State<FocusScreen> {
                               child: ElevatedButton(
                                 onPressed: _toggleTimer,
                                 child: Text(
-                                  _isRunning ? 'Pause session' : 'Start session',
+                                  _isRunning
+                                      ? AppLocalizations.of(context).pauseSession
+                                      : AppLocalizations.of(context).startSession,
                                 ),
                               ),
                             ),
@@ -624,7 +947,8 @@ class _FocusScreenState extends State<FocusScreen> {
                       const SizedBox(height: 16),
 
                       // Duration Presets
-                      Text('Session length', style: theme.bodyStrong),
+                      Text(AppLocalizations.of(context).sessionLength,
+                          style: theme.bodyStrong),
                       const SizedBox(height: 8),
                       Row(
                         children: _durations.map((d) {
@@ -659,18 +983,65 @@ class _FocusScreenState extends State<FocusScreen> {
                       // Stats Grid
                       Row(
                         children: [
-                          _buildStatTile('$_todaySessions', 'Sessions', theme,
-                              valueColor: AppStatsColors.sky),
+                          _buildStatTile(
+                              '$_todaySessions',
+                              AppLocalizations.of(context).sessions,
+                              theme,
+                              valueColor: theme.accent),
                           const SizedBox(width: AppSpacing.cardGap),
-                          _buildStatTile('${_todayMinutes}m', 'Today', theme,
-                              valueColor: AppStatsColors.focusTime),
+                          _buildStatTile(
+                              '${_todayMinutes}m',
+                              AppLocalizations.of(context).today,
+                              theme,
+                              valueColor: theme.accent),
                           const SizedBox(width: AppSpacing.cardGap),
-                          _buildStatTile('${_weekMinutes}m', 'This week', theme,
-                              valueColor: AppStatsColors.focusTime),
+                          _buildStatTile(
+                              '${_weekMinutes}m',
+                              AppLocalizations.of(context).thisWeek,
+                              theme,
+                              valueColor: theme.accent),
                         ],
                       ),
 
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 24),
+
+                      // Shield Protection heading (matching HTML reference)
+                      Row(
+                        children: [
+                          Icon(Icons.security_rounded,
+                              color: theme.accent, size: 18),
+                          const SizedBox(width: 6),
+                          Text(
+                            AppLocalizations.of(context).screenTimeControl,
+                            style: theme.overline,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      GradientHeading(
+                        prefix: 'Shield ',
+                        highlighted: 'Protection',
+                        style: theme.title.copyWith(fontSize: 22),
+                        baseColor: theme.text,
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Screen Time Summary Card (on-device)
+                      ScreenTimeSectionCard(
+                        theme: theme,
+                        isSupported: shield.isSupported,
+                        isLoading: _usageLoading,
+                        hasUsageAccess: _hasUsageAccess,
+                        todaySummary: _todayUsageSummary,
+                        appIconsByPackage: _appIconsByPackage,
+                        onShowAll: _openScreenTime,
+                        onGrantAccess: () => shield.openUsageSettings(),
+                        isShieldActive: shield.isShieldActive,
+                        blockedAttempts: shield.blockedAttempts,
+                        minutesSaved: shield.minutesSaved,
+                      ),
+
+                      const SizedBox(height: AppSpacing.cardGap),
 
                       // Controlled Apps Card
                       Container(
@@ -682,31 +1053,74 @@ class _FocusScreenState extends State<FocusScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                GradientHeading(
-                                  prefix: 'Controlled ',
-                                  highlighted: 'apps',
-                                  style: theme.title,
-                                  baseColor: theme.text,
+                                Expanded(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: GradientHeading(
+                                      prefix: 'Controlled ',
+                                      highlighted: 'apps',
+                                      style: theme.title,
+                                      baseColor: theme.text,
+                                    ),
+                                  ),
                                 ),
+                                const SizedBox(width: 8),
                                 Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     if (shield.isSupported) ...[
-                                      Switch.adaptive(
-                                        value: shield.isShieldActive,
-                                        activeColor: theme.accent,
-                                        onChanged: _toggleShieldProtection,
+                                      Transform.scale(
+                                        scale: 0.85,
+                                        child: Switch.adaptive(
+                                          value: shield.isShieldActive,
+                                          activeColor: theme.accent,
+                                          materialTapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          onChanged: _toggleShieldProtection,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 2),
+                                      IconButton(
+                                        onPressed: _openShieldPermissions,
+                                        tooltip: 'Shield permissions',
+                                        icon: Icon(
+                                          (_shieldDiagnostics['hasUsageAccess'] == true &&
+                                                  _shieldDiagnostics['hasOverlay'] == true &&
+                                                  _shieldDiagnostics['hasAccessibility'] == true)
+                                              ? Icons.verified_user_outlined
+                                              : Icons.gpp_maybe_outlined,
+                                          color: (_shieldDiagnostics['hasUsageAccess'] == true &&
+                                                  _shieldDiagnostics['hasOverlay'] == true &&
+                                                  _shieldDiagnostics['hasAccessibility'] == true)
+                                              ? theme.accent
+                                              : theme.danger,
+                                          size: 19,
+                                        ),
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: theme.surfaceHigh,
+                                          padding: const EdgeInsets.all(6),
+                                          minimumSize: const Size(34, 34),
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                          ),
+                                        ),
                                       ),
                                       const SizedBox(width: 4),
                                     ],
                                     IconButton(
                                       onPressed: _showInstalledAppsPicker,
                                       icon: Icon(Icons.add_outlined,
-                                          color: theme.accent, size: 20),
+                                          color: theme.accent, size: 19),
                                       style: IconButton.styleFrom(
                                         backgroundColor: theme.surfaceHigh,
-                                        padding: const EdgeInsets.all(8),
-                                        minimumSize: const Size(36, 36),
+                                        padding: const EdgeInsets.all(6),
+                                        minimumSize: const Size(34, 34),
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
                                         shape: RoundedRectangleBorder(
                                           borderRadius:
                                               BorderRadius.circular(10),
@@ -717,6 +1131,8 @@ class _FocusScreenState extends State<FocusScreen> {
                                 ),
                               ],
                             ),
+                            if (shield.isSupported && _shieldDiagnostics.isNotEmpty)
+                              _buildShieldStatusBanner(shield, theme),
                             const SizedBox(height: 12),
                             if (!shield.isSupported)
                               Padding(
@@ -754,11 +1170,17 @@ class _FocusScreenState extends State<FocusScreen> {
                         ),
                       ),
 
-                      QuoteFooter(
-                        dataLine: shield.blockedAttempts > 0
-                            ? 'You stopped ${shield.blockedAttempts} impulsive opens this week. That\'s time back.'
-                            : 'Every scroll you skip is a minute back.',
-                        bottomPadding: 16,
+                      const SizedBox(height: AppSpacing.cardGap),
+
+                      // Momentum Shield AI card (last on Focus page, based on real usage patterns)
+                      MomentumShieldAiCard(
+                        theme: theme,
+                        insight: buildMomentumShieldInsight(
+                          isSupported: shield.isSupported,
+                          hasUsageAccess: _hasUsageAccess,
+                          summary: _todayUsageSummary,
+                          blockedAttempts: shield.blockedAttempts,
+                        ),
                       ),
                     ],
                   ),
@@ -769,10 +1191,117 @@ class _FocusScreenState extends State<FocusScreen> {
     );
   }
 
+  Widget _buildShieldStatusBanner(ShieldService shield, AppTheme theme) {
+    final hasUsage = _shieldDiagnostics['hasUsageAccess'] == true;
+    final hasOverlay = _shieldDiagnostics['hasOverlay'] == true;
+    final hasAccessibility = _shieldDiagnostics['hasAccessibility'] == true;
+    final nativeActive = _shieldDiagnostics['nativeShieldActive'] == true;
+    final limitsCount = (_shieldDiagnostics['limitsCount'] as num?)?.toInt() ?? 0;
+
+    final missing = <String>[];
+    if (!hasUsage) missing.add('Usage Access');
+    if (!hasOverlay) missing.add('Overlay');
+    if (!hasAccessibility) missing.add('Accessibility');
+
+    if (missing.isNotEmpty) {
+      return GestureDetector(
+        onTap: _openShieldPermissions,
+        child: Container(
+          margin: const EdgeInsets.only(top: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: theme.danger.withOpacity(0.10),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: theme.danger.withOpacity(0.35)),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.gpp_maybe_outlined, color: theme.danger, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Turn on ${missing.join(', ')} so apps get blocked.',
+                  style: theme.caption.copyWith(
+                    color: theme.danger,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Fix',
+                style: theme.caption.copyWith(
+                  color: theme.danger,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (!shield.isShieldActive || !nativeActive) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          'Shield paused — turn the switch ON to block apps.',
+          style: theme.caption.copyWith(color: theme.textSecondary),
+        ),
+      );
+    }
+
+    final lastDebug = (_shieldDiagnostics['lastBlockDebug'] ?? '').toString().trim();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Shield active · Accessibility ON · $limitsCount rule${limitsCount == 1 ? '' : 's'} synced',
+            style: theme.caption.copyWith(
+              color: theme.accent,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (lastDebug.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                'Last event: $lastDebug',
+                style: theme.caption.copyWith(
+                  color: theme.textSecondary,
+                  fontSize: 11,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildAppRow(ShieldApp app, AppTheme theme) {
-    final double pct = app.usagePercent;
     final iconBytes = ShieldService.instance
         .decodeIcon(app.iconBase64, packageKey: app.id);
+    final usedMinutes =
+        _todayUsageSummary?.minutesByPackage[app.id] ?? app.usageMinutes;
+    final timedMins = app.remainingTimedBlockMinutes();
+    final bool isStrictLocked = app.isHardLocked || timedMins > 0;
+    final bool isOverLimit = app.isOverLimit ||
+        (app.dailyLimitMinutes > 0 && usedMinutes >= app.dailyLimitMinutes);
+    final bool isAlert = isStrictLocked || isOverLimit;
+    final double pct = isStrictLocked
+        ? 1.0
+        : app.dailyLimitMinutes > 0
+            ? (usedMinutes / app.dailyLimitMinutes).clamp(0.0, 1.0)
+            : 0.0;
+    final String statusText = app.isHardLocked
+        ? 'Blocked for whole day'
+        : timedMins > 0
+            ? 'Blocked · ${timedMins}m left'
+            : isOverLimit
+                ? 'Over limit · ${formatScreenTimeMinutes(usedMinutes)} / ${formatScreenTimeMinutes(app.dailyLimitMinutes)}'
+                : 'Today: ${formatScreenTimeMinutes(usedMinutes)} · Limit ${formatScreenTimeMinutes(app.dailyLimitMinutes)}';
 
     return GestureDetector(
       onTap: () => _showEditAppSheet(app),
@@ -796,11 +1325,9 @@ class _FocusScreenState extends State<FocusScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    app.isOverLimit
-                        ? 'Over limit · ${app.usageMinutes}m / ${app.dailyLimitMinutes}m'
-                        : 'Usage ${app.usageMinutes}m · Limit ${app.dailyLimitMinutes}m',
+                    statusText,
                     style: theme.caption.copyWith(
-                      color: app.isOverLimit ? theme.danger : theme.textSecondary,
+                      color: isAlert ? theme.danger : theme.textSecondary,
                     ),
                   ),
                 ],
@@ -821,7 +1348,7 @@ class _FocusScreenState extends State<FocusScreen> {
                       minHeight: 6,
                       backgroundColor: theme.surface,
                       valueColor: AlwaysStoppedAnimation<Color>(
-                        app.isOverLimit ? theme.danger : theme.accent,
+                        isAlert ? theme.danger : theme.accent,
                       ),
                     );
                   },

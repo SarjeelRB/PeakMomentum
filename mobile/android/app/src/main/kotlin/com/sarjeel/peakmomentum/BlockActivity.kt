@@ -21,6 +21,7 @@ class BlockActivity : Activity() {
     }
 
     private var timer: CountDownTimer? = null
+    private var currentPkg: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,6 +35,17 @@ class BlockActivity : Activity() {
         renderUi(intent?.getStringExtra(EXTRA_PACKAGE_NAME) ?: "")
     }
 
+    override fun onResume() {
+        super.onResume()
+        BlockOverlayManager.isOwnAppInForeground = true
+        BlockOverlayManager.dismiss()
+    }
+
+    override fun onPause() {
+        BlockOverlayManager.isOwnAppInForeground = false
+        super.onPause()
+    }
+
     override fun onDestroy() {
         timer?.cancel()
         super.onDestroy()
@@ -45,12 +57,16 @@ class BlockActivity : Activity() {
     }
 
     private fun renderUi(pkg: String) {
+        currentPkg = pkg
         val appName = resolveAppName(pkg)
-        val limit = Prefs.getLimit(this, pkg)
+        val isHardLocked = Prefs.getBlockedApps(this).contains(pkg)
+        val timedRemainingMs = Prefs.getTimedBlockRemainingMs(this, pkg)
+        val isTimedBlock = timedRemainingMs > 0L
         val parentSource = Prefs.getParentSource(this, pkg)
             ?: Prefs.getActiveStudyParentForPackage(this, pkg)
-        val breathingEnabled = limit?.breathingEnabled ?: true
-        val delaySeconds = (limit?.delaySeconds ?: 10).coerceAtLeast(1)
+        val canUseTaskUnlock = Prefs.canBypassWithTask(this, pkg)
+        val taskUnlocksUsed = Prefs.getTaskUnlocksUsedToday(this)
+        val taskUnlocksLeft = (Prefs.MAX_TASK_UNLOCKS_PER_DAY - taskUnlocksUsed).coerceAtLeast(0)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -77,16 +93,17 @@ class BlockActivity : Activity() {
             setPadding(0, 24, 0, 12)
         }
 
+        val focusGuardOn = Prefs.isFocusGuardActiveForPackage(this, pkg)
         val subtitle = TextView(this).apply {
             text = "$appName is currently restricted to protect your focus."
             setTextColor(Color.parseColor("#B0B0B0"))
             textSize = 15f
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, if (parentSource != null) 12 else 40)
+            setPadding(0, 0, 0, if (parentSource != null || isHardLocked || isTimedBlock || focusGuardOn) 12 else 40)
         }
 
-        val parentLine = if (parentSource != null) {
-            TextView(this).apply {
+        val restrictionLine = when {
+            parentSource != null -> TextView(this).apply {
                 text = "Set by $parentSource"
                 setTextColor(Color.parseColor("#5EE6A8"))
                 textSize = 13f
@@ -94,7 +111,32 @@ class BlockActivity : Activity() {
                 gravity = Gravity.CENTER
                 setPadding(0, 0, 0, 36)
             }
-        } else null
+            isHardLocked -> TextView(this).apply {
+                text = "Blocked for the whole day · cannot be unlocked here"
+                setTextColor(Color.parseColor("#F87171"))
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, 36)
+            }
+            isTimedBlock -> TextView(this).apply {
+                text = "Strict block · ${Prefs.formatRemainingTime(timedRemainingMs)} remaining"
+                setTextColor(Color.parseColor("#F87171"))
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, 36)
+            }
+            focusGuardOn -> TextView(this).apply {
+                text = "Blocked during your Focus Guard window"
+                setTextColor(Color.parseColor("#F87171"))
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, 36)
+            }
+            else -> null
+        }
 
         val homeBtn = Button(this).apply {
             text = "Go Home"
@@ -109,29 +151,28 @@ class BlockActivity : Activity() {
             setOnClickListener { goHome() }
         }
 
-        val unblockBtn = Button(this).apply {
-            text = if (breathingEnabled) "Breathe... (${delaySeconds}s)" else "Unblock for 5 min"
-            isEnabled = !breathingEnabled
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1F1F1F"))
-                setStroke(2, Color.parseColor("#333333"))
-                cornerRadius = 32f
-            }
-            setPadding(48, 28, 48, 28)
-            setOnClickListener {
-                if (pkg.isNotEmpty()) {
-                    Prefs.setTempAllow(this@BlockActivity, pkg, TEMP_ALLOW_MS)
-                    packageManager.getLaunchIntentForPackage(pkg)?.let { startActivity(it) }
+        val completeTaskBtn = if (canUseTaskUnlock) {
+            Button(this).apply {
+                val hasUnlocks = taskUnlocksLeft > 0
+                isEnabled = hasUnlocks
+                text = when {
+                    !hasUnlocks -> "Daily habit unlocks used (${Prefs.MAX_TASK_UNLOCKS_PER_DAY}/${Prefs.MAX_TASK_UNLOCKS_PER_DAY})"
+                    else -> "Complete a habit (+10 min · $taskUnlocksLeft left)"
                 }
-                finish()
+                setTextColor(if (isEnabled) Color.parseColor("#FF906A") else Color.parseColor("#7A7A82"))
+                textSize = 13.5f
+                typeface = Typeface.DEFAULT_BOLD
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#17171A"))
+                    setStroke(2, if (isEnabled) Color.parseColor("#FF906A") else Color.parseColor("#2A2A2F"))
+                    cornerRadius = 32f
+                }
+                setPadding(48, 28, 48, 28)
+                setOnClickListener {
+                    openHabitsPage(pkg)
+                }
             }
-        }
-
-        val spacer = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(1, 24)
-        }
+        } else null
 
         val btnParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -141,29 +182,47 @@ class BlockActivity : Activity() {
         root.addView(badge)
         root.addView(title)
         root.addView(subtitle)
-        if (parentLine != null) {
-            root.addView(parentLine)
+        if (restrictionLine != null) {
+            root.addView(restrictionLine)
         }
         root.addView(homeBtn, btnParams)
-        if (parentSource == null) {
-            root.addView(spacer)
-            root.addView(unblockBtn, btnParams)
+        if (completeTaskBtn != null) {
+            root.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 24) })
+            root.addView(completeTaskBtn, btnParams)
         }
 
         setContentView(root)
 
-        if (parentSource == null && breathingEnabled) {
-            timer = object : CountDownTimer(delaySeconds * 1000L, 1000L) {
+        if (isTimedBlock && !isHardLocked && parentSource == null && restrictionLine != null) {
+            timer = object : CountDownTimer(timedRemainingMs, 1000L) {
                 override fun onTick(millisUntilFinished: Long) {
-                    val secs = (millisUntilFinished / 1000L) + 1
-                    unblockBtn.text = "Take a breath... (${secs}s)"
+                    restrictionLine.text = "Strict block · ${Prefs.formatRemainingTime(millisUntilFinished)} remaining"
                 }
 
                 override fun onFinish() {
-                    unblockBtn.isEnabled = true
-                    unblockBtn.text = "Unblock for 5 min"
+                    restrictionLine.text = "Block time ended. You can reopen $appName."
                 }
             }.start()
+        }
+    }
+
+    private fun openHabitsPage(pkg: String) {
+        BlockOverlayManager.markExitedApp(pkg)
+        val intent = Intent(this, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_OPEN_TAB, "habits")
+            putExtra(MainActivity.EXTRA_UNLOCK_PACKAGE, pkg)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+            finishAndRemoveTask()
+        } else {
+            finish()
         }
     }
 
@@ -178,11 +237,19 @@ class BlockActivity : Activity() {
     }
 
     private fun goHome() {
+        BlockOverlayManager.markExitedApp(currentPkg)
         val homeIntent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
-        startActivity(homeIntent)
-        finish()
+        try {
+            startActivity(homeIntent)
+        } catch (_: Exception) {
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+            finishAndRemoveTask()
+        } else {
+            finish()
+        }
     }
 }

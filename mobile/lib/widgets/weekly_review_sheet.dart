@@ -89,17 +89,21 @@ class _WeeklyReviewSheetState extends State<WeeklyReviewSheet> {
         _analysis = reply;
         _loadingAnalysis = false;
       });
-    } on CoachException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _loadingAnalysis = false;
-        _analysisError = e.userMessage;
-      });
     } catch (_) {
+      final fallback = CoachService.buildLocalWeeklyReview(
+        dateRangeLabel: stats.dateRangeLabel,
+        streak: stats.streak,
+        avgCompletionPct: stats.avgCompletionPct,
+        completedTargets: stats.completedTargets,
+        totalTargets: stats.totalTargets,
+        focusMinutes: stats.focusMinutes,
+        blockedAttempts: stats.blockedAttempts,
+      );
       if (!mounted) return;
       setState(() {
+        _analysis = fallback;
         _loadingAnalysis = false;
-        _analysisError = "Couldn't load weekly analysis.";
+        _analysisError = null;
       });
     }
   }
@@ -194,15 +198,32 @@ class _WeeklyReviewSheetState extends State<WeeklyReviewSheet> {
                               children: [
                                 Row(
                                   children: [
-                                    Icon(Icons.psychology, color: theme.primary, size: 22),
+                                    Icon(Icons.psychology_rounded, color: theme.primary, size: 22),
                                     const SizedBox(width: 8),
-                                    Text(
-                                      'GEMINI COACH ANALYSIS',
-                                      style: GoogleFonts.manrope(
-                                        color: theme.primary,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 1.2,
+                                    Expanded(
+                                      child: Text(
+                                        'WEEKLY AI REPORT · PEAK AI',
+                                        style: GoogleFonts.manrope(
+                                          color: theme.primary,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: 1.2,
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Refresh report',
+                                      onPressed: _loadingAnalysis
+                                          ? null
+                                          : () => _loadOrFetchAnalysis(stats, forceRefresh: true),
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                      icon: Icon(
+                                        Icons.refresh_rounded,
+                                        size: 18,
+                                        color: _loadingAnalysis
+                                            ? theme.textSub.withOpacity(0.4)
+                                            : theme.textSub,
                                       ),
                                     ),
                                   ],

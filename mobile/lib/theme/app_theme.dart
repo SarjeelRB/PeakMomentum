@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../services/theme_service.dart';
 
 class AppSpacing {
   AppSpacing._();
@@ -39,7 +41,7 @@ class AppStatsColors {
 class GradientText extends StatelessWidget {
   final String text;
   final TextStyle style;
-  final Gradient gradient;
+  final Gradient? gradient;
   final TextAlign? textAlign;
   final int? maxLines;
   final TextOverflow? overflow;
@@ -48,7 +50,7 @@ class GradientText extends StatelessWidget {
     this.text, {
     super.key,
     required this.style,
-    this.gradient = AppStatsColors.headingGradient,
+    this.gradient,
     this.textAlign,
     this.maxLines,
     this.overflow,
@@ -56,9 +58,19 @@ class GradientText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final activeGradient = gradient;
+    if (activeGradient == null) {
+      return Text(
+        text,
+        style: style.copyWith(color: ThemeService.instance.current.accent),
+        textAlign: textAlign,
+        maxLines: maxLines,
+        overflow: overflow,
+      );
+    }
     return ShaderMask(
       blendMode: BlendMode.srcIn,
-      shaderCallback: (bounds) => gradient.createShader(
+      shaderCallback: (bounds) => activeGradient.createShader(
         Rect.fromLTWH(0, 0, bounds.width, bounds.height),
       ),
       child: Text(
@@ -152,9 +164,27 @@ class AppTheme {
   Color get secondary => danger;
   Color get tertiary => warning;
 
-  static const dark = AppTheme(
-    id: 'dark',
-    name: 'Dark',
+  LinearGradient get headingGradient => LinearGradient(
+        colors: [accent, accent],
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+      );
+
+  SystemUiOverlayStyle get systemOverlayStyle => isDark
+      ? SystemUiOverlayStyle.light.copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: surface,
+          systemNavigationBarIconBrightness: Brightness.light,
+        )
+      : SystemUiOverlayStyle.dark.copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: surface,
+          systemNavigationBarIconBrightness: Brightness.dark,
+        );
+
+  static const orange = AppTheme(
+    id: 'orange',
+    name: 'Orange',
     background: Color(0xFF0E0E10),
     surface: Color(0xFF17171A),
     surfaceHigh: Color(0xFF1F1F23),
@@ -169,9 +199,9 @@ class AppTheme {
     isDark: true,
   );
 
-  static const light = AppTheme(
-    id: 'light',
-    name: 'Light',
+  static const white = AppTheme(
+    id: 'white',
+    name: 'White',
     background: Color(0xFFF6F6F8),
     surface: Color(0xFFFFFFFF),
     surfaceHigh: Color(0xFFEFEFF2),
@@ -186,53 +216,43 @@ class AppTheme {
     isDark: false,
   );
 
-  static const midnight = AppTheme(
-    id: 'midnight',
-    name: 'Midnight',
-    background: Color(0xFF070709),
-    surface: Color(0xFF111115),
-    surfaceHigh: Color(0xFF1A1A20),
-    hairline: Color(0xFF26262E),
-    text: Color(0xFFF2F2F3),
-    textSecondary: Color(0xFFA8A8B0),
-    accent: Color(0xFFFF906A),
-    onAccent: Color(0xFF3A1205),
+  static const green = AppTheme(
+    id: 'green',
+    name: 'Green',
+    background: Color(0xFF060D08),
+    surface: Color(0xFF0C170F),
+    surfaceHigh: Color(0xFF122317),
+    hairline: Color(0xFF1F3A26),
+    text: Color(0xFFF2FBF4),
+    textSecondary: Color(0xFF8AA892),
+    accent: Color(0xFF3FE06D),
+    onAccent: Color(0xFF04210E),
     success: Color(0xFF4ADE80),
     warning: Color(0xFFFBBF24),
     danger: Color(0xFFF87171),
     isDark: true,
   );
 
-  static const aura = AppTheme(
-    id: 'aura',
-    name: 'Aura',
-    background: Color(0xFF0E0E10),
-    surface: Color(0xFF17171A),
-    surfaceHigh: Color(0xFF1F1F23),
-    hairline: Color(0xFF2A2A2F),
-    text: Color(0xFFF2F2F3),
-    textSecondary: Color(0xFFA8A8B0),
-    accent: Color(0xFFD946EF),
-    onAccent: Color(0xFF3B0048),
-    success: Color(0xFF4ADE80),
-    warning: Color(0xFFFBBF24),
-    danger: Color(0xFFF87171),
-    isDark: true,
-  );
+  // Backward-compatible aliases
+  static const dark = orange;
+  static const light = white;
 
-  static const List<AppTheme> all = [dark, light, midnight, aura];
+  static const List<AppTheme> all = [orange, white, green];
 
   static AppTheme fromId(String id) {
     switch (id) {
+      case 'white':
       case 'light':
-        return light;
-      case 'midnight':
-        return midnight;
-      case 'aura':
-        return aura;
+        return white;
+      case 'green':
+      case 'emerald':
+        return green;
+      case 'orange':
       case 'dark':
+      case 'black':
+      case 'midnight':
       default:
-        return dark;
+        return orange;
     }
   }
 
@@ -331,6 +351,7 @@ class AppTheme {
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: title,
+        systemOverlayStyle: systemOverlayStyle,
       ),
       cardTheme: CardThemeData(
         color: surface,

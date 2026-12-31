@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../l10n/app_localizations.dart';
 import '../models/habit.dart';
 import '../widgets/habit_card.dart';
 import '../widgets/nav_visibility.dart';
@@ -8,10 +8,12 @@ import '../widgets/add_habit_sheet.dart';
 import '../widgets/app_states.dart';
 import '../widgets/brand_header.dart';
 import '../widgets/confetti_celebration.dart';
-import '../services/coach_service.dart';
+import '../widgets/voice_command_handler.dart';
+import '../services/app_settings_service.dart';
 import '../services/family_service.dart';
 import '../services/habit_detector.dart';
 import '../services/habit_storage_service.dart';
+import '../services/shield_service.dart';
 import '../services/sync_service.dart';
 import '../services/theme_service.dart';
 import 'settings_screen.dart';
@@ -24,7 +26,8 @@ class HabitsScreen extends StatefulWidget {
   State<HabitsScreen> createState() => _HabitsScreenState();
 }
 
-class _HabitsScreenState extends State<HabitsScreen> {
+class _HabitsScreenState extends State<HabitsScreen>
+    with WidgetsBindingObserver {
   static const _dayNames = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
   static const _monthNames = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   static const _fullDayNames = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
@@ -34,9 +37,6 @@ class _HabitsScreenState extends State<HabitsScreen> {
   int _streakFreezes = 2;
   int _monthlyPct = 0;
   bool _isLoading = true;
-  String? _dailyBrief;
-  bool _briefLoading = false;
-  bool _briefError = false;
   late int _selectedDayIndex;
   late List<Map<String, String>> _weekDays;
   late String _dateLabel;
@@ -44,6 +44,7 @@ class _HabitsScreenState extends State<HabitsScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final now = DateTime.now();
     _selectedDayIndex = now.weekday - 1;
     _dateLabel = '${_fullDayNames[now.weekday - 1]}, ${_monthNames[now.month - 1]} ${now.day}';
@@ -60,15 +61,55 @@ class _HabitsScreenState extends State<HabitsScreen> {
     _loadData();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshOnResume();
+    }
+  }
+
+  Future<void> _refreshOnResume() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+    } catch (_) {}
+    if (!mounted) return;
+    await _loadData();
+  }
+
   Future<void> _loadData() async {
-    final loadedHabits = await SyncService.pullHabits() ?? await HabitStorageService.loadHabits();
+    bool nativeDirty = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      nativeDirty = prefs.getBool('pm_habits_dirty_from_native') == true;
+      if (nativeDirty) {
+        await prefs.remove('pm_habits_dirty_from_native');
+      }
+    } catch (_) {}
+
+    final List<Habit> loadedHabits;
+    if (nativeDirty) {
+      loadedHabits = await HabitStorageService.loadHabits();
+      await SyncService.pushHabits(loadedHabits);
+      FamilyService.instance.syncTodayForActiveLinks();
+    } else {
+      loadedHabits =
+          await SyncService.pullHabits() ?? await HabitStorageService.loadHabits();
+    }
     final resetHabits = await HabitStorageService.checkDailyReset(loadedHabits);
     final migration = await HabitStorageService.migrateUnitsIfNeeded(resetHabits);
     final refreshedHabits = migration.habits;
     if (migration.changed) {
       SyncService.pushHabits(refreshedHabits);
     }
-    final streak = await HabitStorageService.loadStreak();
+    final streak = await HabitStorageService.recalculateStreak();
     final freezes = await HabitStorageService.loadStreakFreezes();
     final history = await HabitStorageService.loadHistory();
 
@@ -96,87 +137,59 @@ class _HabitsScreenState extends State<HabitsScreen> {
         _monthlyPct = monthlyPct;
         _isLoading = false;
       });
-      _loadDailyBrief();
-    }
-  }
-
-  Future<void> _loadDailyBrief({bool forceRefresh = false}) async {
-    final today = DateTime.now().toIso8601String().substring(0, 10);
-    final prefs = await SharedPreferences.getInstance();
-    if (!forceRefresh && prefs.getString('pm_daily_brief_date') == today) {
-      final cached = prefs.getString('pm_daily_brief_text');
-      if (cached != null && cached.isNotEmpty) {
-        if (mounted) {
-          setState(() {
-            _dailyBrief = cached;
-            _briefError = false;
-          });
-        }
-        return;
-      }
-    }
-
-    if (mounted) {
-      setState(() {
-        _briefLoading = true;
-        _briefError = false;
-      });
-    }
-
-    try {
-      final ctx = await CoachContext.fromStorage();
-      final reply = await CoachService.sendMessage(
-        'Give me a punchy 1-2 sentence daily brief based on my habits, streak, and time of day.',
-        const [],
-        ctx,
-      );
-      await prefs.setString('pm_daily_brief_date', today);
-      await prefs.setString('pm_daily_brief_text', reply);
-      if (!mounted) return;
-      setState(() {
-        _dailyBrief = reply;
-        _briefLoading = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _briefLoading = false;
-        _briefError = true;
-      });
     }
   }
 
   void _checkAllDoneCelebration() {
     final doneCount = _habits.where((h) => h.done).length;
     if (_habits.isNotEmpty && doneCount == _habits.length) {
-      try {
-        HapticFeedback.heavyImpact();
-      } catch (_) {}
+      AppSettingsService.instance.heavyImpact();
       ConfettiCelebrationDialog.show(context, _streakDays);
     }
   }
 
+  Future<void> _maybeRewardTaskUnlock(Habit habit) async {
+    final pendingName = ShieldService.instance.pendingUnlockAppName;
+    if (pendingName == null || pendingName.isEmpty) return;
+    final granted =
+        await ShieldService.instance.grantTaskUnlockForHabit('${habit.id}');
+    if (granted && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '"${habit.name}" done! +10 min unlocked for $pendingName.',
+          ),
+        ),
+      );
+    }
+  }
+
   void _toggleHabit(int index) {
-    try {
-      HapticFeedback.lightImpact();
-    } catch (_) {}
+    AppSettingsService.instance.lightImpact();
+    late Habit updated;
+    bool becameDone = false;
     setState(() {
       final habit = _habits[index];
       final isNowDone = !habit.done;
-      _habits[index] = habit.copyWith(
+      becameDone = isNowDone;
+      updated = habit.copyWith(
         done: isNowDone,
         progress: isNowDone ? habit.target : 0.0,
       );
+      _habits[index] = updated;
     });
     SyncService.pushHabits(_habits);
     FamilyService.instance.syncTodayForActiveLinks();
     _checkAllDoneCelebration();
+    if (becameDone) {
+      _maybeRewardTaskUnlock(updated);
+    }
   }
 
   void _incrementHabit(int index) {
-    try {
-      HapticFeedback.lightImpact();
-    } catch (_) {}
+    AppSettingsService.instance.lightImpact();
+    Habit? updated;
+    bool becameDone = false;
     setState(() {
       final habit = _habits[index];
       if (habit.done) return;
@@ -184,14 +197,19 @@ class _HabitsScreenState extends State<HabitsScreen> {
       final step = HabitDetector.stepForUnit(habit.unit);
       final newProgress = ((habit.progress + step) * 100).round() / 100.0;
       final isDone = newProgress >= habit.target;
-      _habits[index] = habit.copyWith(
+      becameDone = isDone;
+      updated = habit.copyWith(
         progress: isDone ? habit.target : newProgress,
         done: isDone,
       );
+      _habits[index] = updated!;
     });
     SyncService.pushHabits(_habits);
     FamilyService.instance.syncTodayForActiveLinks();
     _checkAllDoneCelebration();
+    if (becameDone && updated != null) {
+      _maybeRewardTaskUnlock(updated!);
+    }
   }
 
   Future<void> _confirmDeleteHabit(int index) async {
@@ -366,7 +384,15 @@ class _HabitsScreenState extends State<HabitsScreen> {
             title: const BrandHeaderTitle(),
             actions: [
               IconButton(
-                tooltip: 'Habit Journal',
+                tooltip: AppLocalizations.of(context).voiceCommand,
+                icon: Icon(Icons.mic_none_rounded, color: theme.accent, size: 22),
+                onPressed: () => triggerVoiceCommandFlow(
+                  context,
+                  onHabitsUpdated: _loadData,
+                ),
+              ),
+              IconButton(
+                tooltip: AppLocalizations.of(context).habitJournal,
                 icon: Icon(Icons.menu_book_outlined, color: theme.text, size: 22),
                 onPressed: () {
                   Navigator.of(context).push(
@@ -479,13 +505,13 @@ class _HabitsScreenState extends State<HabitsScreen> {
                 Row(
                   children: [
                     _buildStatCard('$_monthlyPct%', 'Monthly', theme,
-                        valueColor: AppStatsColors.completion),
+                        valueColor: theme.accent),
                     const SizedBox(width: AppSpacing.cardGap),
                     _buildStatCard('$_streakDays', 'Streak', theme,
-                        valueColor: AppStatsColors.streak),
+                        valueColor: theme.accent),
                     const SizedBox(width: AppSpacing.cardGap),
                     _buildStatCard('$completedCount/$totalCount', 'Done', theme,
-                        valueColor: AppStatsColors.completion),
+                        valueColor: theme.accent),
                   ],
                 ),
 
@@ -541,84 +567,23 @@ class _HabitsScreenState extends State<HabitsScreen> {
                   const SizedBox(height: AppSpacing.cardGap),
                 ],
 
-                // AI Coach Card (Gemini)
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.cardPadding),
-                  decoration: theme.cardDecoration,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.auto_awesome_outlined,
-                              color: theme.textSecondary, size: 18),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Daily brief',
-                              style: theme.bodyStrong,
-                            ),
-                          ),
-                          IconButton(
-                            icon: Icon(Icons.refresh_outlined,
-                                size: 18, color: theme.textSecondary),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                            onPressed: _briefLoading
-                                ? null
-                                : () => _loadDailyBrief(forceRefresh: true),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      if (_briefLoading)
-                        Row(
-                          children: [
-                            SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: theme.accent),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Loading your daily brief...',
-                              style: theme.caption,
-                            ),
-                          ],
-                        )
-                      else if (_briefError)
-                        GestureDetector(
-                          onTap: () => _loadDailyBrief(forceRefresh: true),
-                          child: Text(
-                            "Couldn't load your brief · Tap to retry",
-                            style: theme.body.copyWith(
-                              color: theme.danger,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                        )
-                      else
-                        Text(
-                          _dailyBrief ?? '',
-                          style: theme.body.copyWith(fontSize: 14),
-                        ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 20),
-
                 // Habit Cards Section
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    GradientHeading(
-                      prefix: 'Your ',
-                      highlighted: 'habits',
-                      style: theme.title,
-                      baseColor: theme.text,
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: GradientHeading(
+                          prefix: 'Your ',
+                          highlighted: 'habits',
+                          style: theme.title,
+                          baseColor: theme.text,
+                        ),
+                      ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
                       '$totalCount total',
                       style: theme.caption,
@@ -753,17 +718,17 @@ class _HabitsScreenState extends State<HabitsScreen> {
             width: 52,
             height: 52,
             decoration: BoxDecoration(
-              color: AppStatsColors.coral.withOpacity(0.12),
+              color: theme.accent.withOpacity(0.12),
               shape: BoxShape.circle,
               border: Border.all(
-                color: AppStatsColors.coral.withOpacity(0.6),
+                color: theme.accent.withOpacity(0.6),
                 width: 1.5,
               ),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.check_circle_outline,
               size: 26,
-              color: AppStatsColors.coral,
+              color: theme.accent,
             ),
           ),
           const SizedBox(height: 14),
@@ -786,8 +751,8 @@ class _HabitsScreenState extends State<HabitsScreen> {
           ElevatedButton(
             onPressed: _openAddHabitModal,
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppStatsColors.coral,
-              foregroundColor: const Color(0xFF3A1205),
+              backgroundColor: theme.accent,
+              foregroundColor: theme.onAccent,
             ),
             child: const Text('Add your first habit'),
           ),
@@ -834,10 +799,10 @@ class _HabitsScreenState extends State<HabitsScreen> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.add_circle_outline,
                       size: 20,
-                      color: AppStatsColors.coral,
+                      color: theme.accent,
                     ),
                     const SizedBox(width: 8),
                     Text(

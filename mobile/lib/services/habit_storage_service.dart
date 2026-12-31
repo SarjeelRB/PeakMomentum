@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/habit.dart';
 import 'habit_detector.dart';
@@ -12,6 +13,10 @@ class HabitStorageService {
   static const String _lastResetKey = 'pm_last_reset';
   static const String _historyKey = 'pm_history';
   static const String _unitMigrationKey = 'pm_habit_unit_migrated_v1';
+
+  /// Incremented whenever habits are saved so live tabs like ProgressScreen
+  /// recalculate streak ("Days active") immediately inside IndexedStack.
+  static final ValueNotifier<int> habitsDataVersion = ValueNotifier<int>(0);
 
   /// One-time migration: if unit == 'STEP' and goal contains a recognised
   /// number + unit, update unit & target from it.
@@ -68,6 +73,7 @@ class HabitStorageService {
       final prefs = await SharedPreferences.getInstance();
       final encoded = json.encode(habits.map((h) => h.toMap()).toList());
       await prefs.setString(_habitsKey, encoded);
+      habitsDataVersion.value++;
       await NotificationService.instance.refreshStreakReminder(
         habitsOverride: habits,
       );
@@ -94,6 +100,27 @@ class HabitStorageService {
     } catch (_) {}
   }
 
+  static const String _frozenDatesKey = 'pm_frozen_dates';
+
+  /// Load dates (yyyy-MM-dd) already protected by a streak freeze.
+  static Future<Set<String>> loadFrozenDates() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getStringList(_frozenDatesKey);
+      return raw == null ? <String>{} : raw.toSet();
+    } catch (_) {
+      return <String>{};
+    }
+  }
+
+  /// Save dates (yyyy-MM-dd) already protected by a streak freeze.
+  static Future<void> saveFrozenDates(Set<String> dates) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_frozenDatesKey, dates.toList()..sort());
+    } catch (_) {}
+  }
+
   /// Load available streak freezes
   static Future<int> loadStreakFreezes() async {
     try {
@@ -112,40 +139,120 @@ class HabitStorageService {
     } catch (_) {}
   }
 
-  /// Recalculate current streak from completion history and today's habits,
-  /// persist it, and update best streak if exceeded.
+  /// Pure helper computing the regular streak (`>= 1` habit/day) with
+  /// idempotent streak freeze consumption.
+  ///
+  /// - Today is never frozen (the day is still in progress).
+  /// - Each missed past day bridged to an earlier active day consumes 1 freeze
+  ///   and is recorded in `frozenDates` so future recalculations never charge
+  ///   twice for the same date.
+  /// - Frozen days bridge the gap without adding +1 to the streak count and
+  ///   never count toward `calculatePerfectStreak` (Levels 7-10 / Flawless Year).
+  /// - Freezes are never wasted on gaps with no earlier active day within reach.
+  static ({int streak, int freezesLeft, Set<String> frozenDates})
+      calculateRegularStreakWithFreezes({
+    required bool todayDone,
+    required Map<String, Map<String, dynamic>> history,
+    required int availableFreezes,
+    required Set<String> alreadyFrozenDates,
+    DateTime? now,
+  }) {
+    final ref = now ?? DateTime.now();
+    var cursor = DateTime(ref.year, ref.month, ref.day);
+    int streak = 0;
+    int freezesLeft = availableFreezes < 0 ? 0 : availableFreezes;
+    final frozenDates = Set<String>.from(alreadyFrozenDates);
+    final pendingMissed = <String>[];
+
+    if (todayDone) {
+      streak = 1;
+    }
+    cursor = cursor.subtract(const Duration(days: 1));
+
+    for (int i = 0; i < 3650; i++) {
+      final key = cursor.toIso8601String().substring(0, 10);
+      final entry = history[key];
+      final done = (entry?['done'] as num?)?.toInt() ?? 0;
+      final pct = (entry?['pct'] as num?)?.toInt() ?? 0;
+      final isActive = done > 0 || pct > 0;
+      final isAlreadyFrozen =
+          frozenDates.contains(key) || entry?['frozen'] == true;
+
+      if (isActive) {
+        if (pendingMissed.isNotEmpty) {
+          frozenDates.addAll(pendingMissed);
+          freezesLeft -= pendingMissed.length;
+          pendingMissed.clear();
+        }
+        streak++;
+      } else if (isAlreadyFrozen) {
+        frozenDates.add(key);
+      } else {
+        if (pendingMissed.length < freezesLeft) {
+          pendingMissed.add(key);
+        } else {
+          break;
+        }
+      }
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+
+    return (
+      streak: streak,
+      freezesLeft: freezesLeft < 0 ? 0 : freezesLeft,
+      frozenDates: frozenDates,
+    );
+  }
+
+  /// Recalculate current streak from completion history, today's habits,
+  /// and available streak freezes. Persists updated streak, remaining freezes,
+  /// frozen dates, and best streak.
   static Future<int> recalculateStreak() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final habits = await loadHabits();
       final history = await loadHistory();
       final storedStreak = prefs.getInt(_streakKey) ?? 0;
+      final lastReset = prefs.getString(_lastResetKey);
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      if (lastReset != null && lastReset != today) {
+        return storedStreak; // wait for the daily reset
+      }
+      final availableFreezes = await loadStreakFreezes();
+      final alreadyFrozen = await loadFrozenDates();
 
-      final now = DateTime.now();
       final todayDone = habits.any((h) => h.done);
-      int streak = 0;
+      int streak;
 
       if (history.isNotEmpty) {
-        // Count consecutive days backwards starting from today (if any habit done)
-        // or yesterday (if today hasn't been completed yet).
-        var cursor = DateTime(now.year, now.month, now.day);
-        if (todayDone) {
-          streak = 1;
-          cursor = cursor.subtract(const Duration(days: 1));
-        } else {
-          cursor = cursor.subtract(const Duration(days: 1));
+        final result = calculateRegularStreakWithFreezes(
+          todayDone: todayDone,
+          history: history,
+          availableFreezes: availableFreezes,
+          alreadyFrozenDates: alreadyFrozen,
+        );
+        streak = result.streak;
+        if (result.freezesLeft != availableFreezes) {
+          await prefs.setInt(_freezesKey, result.freezesLeft);
         }
-        for (int i = 0; i < 365; i++) {
-          final key = cursor.toIso8601String().substring(0, 10);
-          final entry = history[key];
-          if (entry == null) break;
-          final done = (entry['done'] as num?)?.toInt() ?? 0;
-          final pct = (entry['pct'] as num?)?.toInt() ?? 0;
-          if (done > 0 || pct > 0) {
-            streak++;
-            cursor = cursor.subtract(const Duration(days: 1));
-          } else {
-            break;
+        if (result.frozenDates.length != alreadyFrozen.length) {
+          await prefs.setStringList(
+            _frozenDatesKey,
+            result.frozenDates.toList()..sort(),
+          );
+          var historyChanged = false;
+          for (final dateKey in result.frozenDates) {
+            if (!alreadyFrozen.contains(dateKey)) {
+              final existing = Map<String, dynamic>.from(
+                history[dateKey] ?? {'done': 0, 'total': habits.length, 'pct': 0},
+              );
+              existing['frozen'] = true;
+              history[dateKey] = existing;
+              historyChanged = true;
+            }
+          }
+          if (historyChanged) {
+            await prefs.setString(_historyKey, json.encode(history));
           }
         }
         if (streak == 0 && storedStreak > 0 && todayDone) {
@@ -163,6 +270,55 @@ class HabitStorageService {
       return streak;
     } catch (_) {
       return await loadStreak();
+    }
+  }
+
+  /// Pure helper computing consecutive ZERO-MISS (100% perfect) days backwards
+  /// from [today]: every single habit added on that day must be completed
+  /// (`total > 0 && done >= total`). Missing even 1 habit or 1 day breaks the chain.
+  static int calculatePerfectStreak({
+    required bool todayHasHabits,
+    required bool todayAllDone,
+    required Map<String, Map<String, dynamic>> history,
+    DateTime? now,
+  }) {
+    final ref = now ?? DateTime.now();
+    var cursor = DateTime(ref.year, ref.month, ref.day);
+    int perfectStreak = 0;
+
+    if (todayHasHabits && todayAllDone) {
+      perfectStreak = 1;
+    }
+    cursor = cursor.subtract(const Duration(days: 1));
+
+    for (int i = 0; i < 3650; i++) {
+      final key = cursor.toIso8601String().substring(0, 10);
+      final entry = history[key];
+      if (entry == null) break;
+      final done = (entry['done'] as num?)?.toInt() ?? 0;
+      final total = (entry['total'] as num?)?.toInt() ?? 0;
+      if (total > 0 && done >= total) {
+        perfectStreak++;
+        cursor = cursor.subtract(const Duration(days: 1));
+      } else {
+        break;
+      }
+    }
+    return perfectStreak;
+  }
+
+  /// Loads current consecutive ZERO-MISS (100% all-habits-done) streak days.
+  static Future<int> loadPerfectStreak() async {
+    try {
+      final habits = await loadHabits();
+      final history = await loadHistory();
+      return calculatePerfectStreak(
+        todayHasHabits: habits.isNotEmpty,
+        todayAllDone: habits.isNotEmpty && habits.every((h) => h.done),
+        history: history,
+      );
+    } catch (_) {
+      return 0;
     }
   }
 
@@ -283,6 +439,10 @@ class FocusStorage {
   static const String _dateKey = 'pm_focus_date';
   static const String _focusHistoryKey = 'pm_focus_history';
 
+  /// Incremented whenever a focus session is saved so live tabs like
+  /// Progress Snapshot refresh automatically inside IndexedStack.
+  static final ValueNotifier<int> focusDataVersion = ValueNotifier<int>(0);
+
   static String _todayString() => DateTime.now().toIso8601String().substring(0, 10);
 
   static Future<FocusStats> loadToday() async {
@@ -326,6 +486,7 @@ class FocusStorage {
           rawHist != null && rawHist.isNotEmpty ? Map<String, dynamic>.from(json.decode(rawHist)) : {};
       hist[today] = nextMins;
       await prefs.setString(_focusHistoryKey, json.encode(hist));
+      focusDataVersion.value++;
       RivalsService.instance.scheduleProfileSync();
 
       return FocusStats(minutes: nextMins, sessions: nextSessions);
@@ -404,6 +565,44 @@ class FocusStorage {
       return total;
     } catch (_) {
       return 0;
+    }
+  }
+
+  /// Returns the last 7 days of focus minutes chronologically (oldest first).
+  static Future<List<({DateTime date, String singleLabel, int minutes})>>
+      loadLast7DaysMinutes() async {
+    const daySingle = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    final now = DateTime.now();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final todayStats = await loadToday();
+      final rawHist = prefs.getString(_focusHistoryKey);
+      final Map<String, dynamic> hist = rawHist != null && rawHist.isNotEmpty
+          ? Map<String, dynamic>.from(json.decode(rawHist))
+          : {};
+      final todayStr = _todayString();
+
+      return List.generate(7, (idx) {
+        final d = now.subtract(Duration(days: 6 - idx));
+        final key = d.toIso8601String().substring(0, 10);
+        final mins = key == todayStr
+            ? todayStats.minutes
+            : (hist[key] as num?)?.toInt() ?? 0;
+        return (
+          date: DateTime(d.year, d.month, d.day),
+          singleLabel: daySingle[d.weekday - 1],
+          minutes: mins < 0 ? 0 : mins,
+        );
+      });
+    } catch (_) {
+      return List.generate(7, (idx) {
+        final d = now.subtract(Duration(days: 6 - idx));
+        return (
+          date: DateTime(d.year, d.month, d.day),
+          singleLabel: daySingle[d.weekday - 1],
+          minutes: 0,
+        );
+      });
     }
   }
 }

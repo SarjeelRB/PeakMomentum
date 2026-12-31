@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -7,11 +8,13 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../firebase_options.dart';
 import 'habit_storage_service.dart';
 import 'notification_service.dart';
+import 'rivals_service.dart';
 import 'shield_service.dart';
 
 const String _familySyncTaskName = 'pm_family_link_periodic_sync';
@@ -31,17 +34,29 @@ void familyLinkWorkmanagerDispatcher() {
       if (uid == null) return true;
 
       final db = FirebaseFirestore.instance;
+
+      // Check for new incoming Family Link invites even while the app is closed.
+      await FamilyService.checkAndNotifyIncomingInvites(db: db, uid: uid);
+
       final snap = await db
           .collection('links')
           .where('childUid', isEqualTo: uid)
           .where('status', isEqualTo: 'active')
           .get();
 
-      if (snap.docs.isEmpty) return true;
+      final activeLinks = snap.docs.map(FamilyLink.fromDoc).toList();
+      // Always sync parent rules even when empty so removed/ended links clear
+      // previously enforced parent blocks on the child phone.
+      await FamilyService.syncAndApplyParentRulesForLinks(
+        db: db,
+        links: activeLinks,
+      );
+
+      if (activeLinks.isEmpty) return true;
 
       await FamilyService.uploadTodaySnapshotForLinks(
         db: db,
-        linkIds: snap.docs.map((d) => d.id).toList(),
+        linkIds: activeLinks.map((l) => l.id).toList(),
       );
       return true;
     } catch (_) {
@@ -80,8 +95,11 @@ class FamilyLink {
   final String id;
   final String parentUid;
   final String parentName;
+  final String? parentUsername;
   final String? childUid;
   final String childName;
+  final String? invitedChildUid;
+  final String? invitedUsername;
   final FamilyLinkStatus status;
   final String inviteCode;
   final DateTime? expiresAt;
@@ -92,14 +110,20 @@ class FamilyLink {
     required this.id,
     required this.parentUid,
     required this.parentName,
+    this.parentUsername,
     this.childUid,
     required this.childName,
+    this.invitedChildUid,
+    this.invitedUsername,
     required this.status,
     required this.inviteCode,
     this.expiresAt,
     this.acceptedAt,
     this.createdAt,
   });
+
+  bool get isDirectInvite =>
+      invitedChildUid != null && invitedChildUid!.isNotEmpty;
 
   bool get isExpired =>
       status == FamilyLinkStatus.pending &&
@@ -114,13 +138,40 @@ class FamilyLink {
       id: doc.id,
       parentUid: data['parentUid'] as String? ?? '',
       parentName: data['parentName'] as String? ?? 'Parent',
+      parentUsername: data['parentUsername'] as String?,
       childUid: data['childUid'] as String?,
       childName: data['childName'] as String? ?? 'Child',
+      invitedChildUid: data['invitedChildUid'] as String?,
+      invitedUsername: data['invitedUsername'] as String?,
       status: FamilyLinkStatus.fromString(data['status'] as String?),
       inviteCode: data['inviteCode'] as String? ?? '',
       expiresAt: (data['expiresAt'] as Timestamp?)?.toDate(),
       acceptedAt: (data['acceptedAt'] as Timestamp?)?.toDate(),
       createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
+    );
+  }
+}
+
+class ChildLinkPermissions {
+  final bool shareUsage;
+  final bool shareHabits;
+  final bool allowLimits;
+
+  const ChildLinkPermissions({
+    this.shareUsage = true,
+    this.shareHabits = true,
+    this.allowLimits = true,
+  });
+
+  ChildLinkPermissions copyWith({
+    bool? shareUsage,
+    bool? shareHabits,
+    bool? allowLimits,
+  }) {
+    return ChildLinkPermissions(
+      shareUsage: shareUsage ?? this.shareUsage,
+      shareHabits: shareHabits ?? this.shareHabits,
+      allowLimits: allowLimits ?? this.allowLimits,
     );
   }
 }
@@ -303,6 +354,40 @@ class ParentAppLimit {
   }
 }
 
+class LimitsAck {
+  final DateTime? appliedAt;
+  final int limitCount;
+  final bool studyEnabled;
+  final Map<String, DateTime> packages;
+
+  const LimitsAck({
+    this.appliedAt,
+    this.limitCount = 0,
+    this.studyEnabled = false,
+    this.packages = const {},
+  });
+
+  factory LimitsAck.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    if (!doc.exists) return const LimitsAck();
+    final data = doc.data() ?? const <String, dynamic>{};
+    final rawPkgs = data['packages'] as Map<String, dynamic>? ?? const {};
+    final parsed = <String, DateTime>{};
+    rawPkgs.forEach((key, val) {
+      if (val is Timestamp) {
+        parsed[key] = val.toDate();
+      } else if (val is num) {
+        parsed[key] = DateTime.fromMillisecondsSinceEpoch(val.toInt());
+      }
+    });
+    return LimitsAck(
+      appliedAt: (data['appliedAt'] as Timestamp?)?.toDate(),
+      limitCount: (data['limitCount'] as num?)?.toInt() ?? 0,
+      studyEnabled: data['studyEnabled'] == true,
+      packages: parsed,
+    );
+  }
+}
+
 class StudySettings {
   final bool enabled;
   final String start; // HH:mm
@@ -366,6 +451,7 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
 
   static const String _codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   static const int _retentionDays = 30;
+  static const String _seenInvitesPrefKey = 'pm_seen_family_invite_ids';
 
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -374,6 +460,7 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
   StreamSubscription<User?>? _authSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _parentLinksSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _childLinksSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _incomingInvitesSub;
   final Map<String, StreamSubscription<QuerySnapshot<Map<String, dynamic>>>>
       _childLimitSubs = {};
   final Map<String, StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>>
@@ -384,12 +471,17 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
 
   List<FamilyLink> _parentLinks = [];
   List<FamilyLink> _childLinks = [];
+  List<FamilyLink> _incomingInvites = [];
+  final Set<String> _seenInviteIds = {};
   bool _isLoading = false;
   bool _needsUsageAccess = false;
   bool _workmanagerInitialized = false;
   String? _error;
 
   List<FamilyLink> get parentLinks => List.unmodifiable(_parentLinks);
+  List<FamilyLink> get incomingInvites => List.unmodifiable(
+        _incomingInvites.where((l) => !l.isExpired).toList(),
+      );
   List<FamilyLink> get childLinks => List.unmodifiable(
         _childLinks
             .where((l) =>
@@ -537,6 +629,125 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
       _syncChildWatchers();
       notifyListeners();
     }, onError: (_) {});
+
+    _incomingInvitesSub = _db
+        .collection('links')
+        .where('invitedChildUid', isEqualTo: uid)
+        .where('status', isEqualTo: 'pending')
+        .snapshots()
+        .listen((snap) {
+      _handleIncomingInvites(snap.docs.map(FamilyLink.fromDoc).toList());
+    }, onError: (_) {});
+
+    // Keep the 15-min background check active for every signed-in Android user
+    // so closed-app Family Link invites still fire local notifications.
+    _ensurePeriodicSyncScheduled(true);
+  }
+
+  /// Headless-safe check for newly arrived pending Family Link invites.
+  /// Shares `pm_seen_family_invite_ids` with the foreground listener so the
+  /// same invite never notifies twice.
+  static Future<int> checkAndNotifyIncomingInvites({
+    required FirebaseFirestore db,
+    required String uid,
+  }) async {
+    int notified = 0;
+    try {
+      final snap = await db
+          .collection('links')
+          .where('invitedChildUid', isEqualTo: uid)
+          .where('status', isEqualTo: 'pending')
+          .get();
+      if (snap.docs.isEmpty) return 0;
+
+      final activeIncoming = snap.docs
+          .map(FamilyLink.fromDoc)
+          .where((l) => !l.isExpired)
+          .toList();
+      if (activeIncoming.isEmpty) return 0;
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final seen =
+          (prefs.getStringList(_seenInvitesPrefKey) ?? const []).toSet();
+
+      bool sawNew = false;
+      for (final invite in activeIncoming) {
+        if (!seen.contains(invite.id)) {
+          seen.add(invite.id);
+          sawNew = true;
+          notified++;
+          await NotificationService.instance.showFamilyInviteNotification(
+            linkId: invite.id,
+            parentName: invite.parentName,
+            parentUsername: invite.parentUsername,
+            backgroundSafe: true,
+          );
+        }
+      }
+
+      if (sawNew) {
+        final list = seen.toList();
+        final trimmed =
+            list.length > 100 ? list.sublist(list.length - 100) : list;
+        await prefs.setStringList(_seenInvitesPrefKey, trimmed);
+      }
+    } catch (_) {}
+    return notified;
+  }
+
+  Future<void> _ensureSeenInvitesLoaded() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final saved = prefs.getStringList(_seenInvitesPrefKey) ?? const [];
+      _seenInviteIds.addAll(saved);
+    } catch (_) {}
+  }
+
+  Future<void> _saveSeenInviteIds() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      // Keep the most recent 100 IDs bounded
+      final list = _seenInviteIds.toList();
+      final trimmed =
+          list.length > 100 ? list.sublist(list.length - 100) : list;
+      await prefs.setStringList(_seenInvitesPrefKey, trimmed);
+    } catch (_) {}
+  }
+
+  Future<void> _handleIncomingInvites(List<FamilyLink> incoming) async {
+    await _ensureSeenInvitesLoaded();
+
+    final prevIds = _incomingInvites.map((l) => l.id).toSet();
+    final activeIncoming = incoming.where((l) => !l.isExpired).toList()
+      ..sort((a, b) => (b.createdAt ?? DateTime(2000))
+          .compareTo(a.createdAt ?? DateTime(2000)));
+    final nextIds = activeIncoming.map((l) => l.id).toSet();
+
+    // Cancel notifications for invites that are no longer pending
+    for (final goneId in prevIds.difference(nextIds)) {
+      await NotificationService.instance.cancelFamilyInviteNotification(goneId);
+    }
+
+    bool sawNew = false;
+    for (final invite in activeIncoming) {
+      if (!_seenInviteIds.contains(invite.id)) {
+        _seenInviteIds.add(invite.id);
+        sawNew = true;
+        await NotificationService.instance.showFamilyInviteNotification(
+          linkId: invite.id,
+          parentName: invite.parentName,
+          parentUsername: invite.parentUsername,
+        );
+      }
+    }
+    if (sawNew) {
+      await _saveSeenInviteIds();
+    }
+
+    _incomingInvites = activeIncoming;
+    notifyListeners();
   }
 
   void _syncChildWatchers() {
@@ -583,7 +794,6 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
 
     _pushActiveLimitsToShield();
     _updatePersistentNotification();
-    _ensurePeriodicSyncScheduled(activeIds.isNotEmpty);
 
     if (activeIds.isNotEmpty) {
       syncTodayForActiveLinks();
@@ -601,48 +811,241 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _pushActiveLimitsToShield() async {
-    final shield = ShieldService.instance;
-    if (!shield.isSupported) return;
+  static const String _parentHasRulesKey = 'pm_parent_has_rules';
+  static const String _parentBlockedAppsKey = 'pm_parent_blocked_apps';
+  static const String _parentLimitsKey = 'pm_parent_limits';
+  static const String _parentSourcesKey = 'pm_parent_sources';
+  static const String _parentStudyKey = 'pm_parent_study_schedules';
+  static const String _linkPermPrefix = 'pm_link_perm_';
 
-    final active = activeChildLinks;
-    if (active.isEmpty) {
-      await shield.setParentLimitSources({});
-      await shield.setStudySchedules([]);
-      await shield.syncNativeConfig();
-      return;
+  final Map<String, ChildLinkPermissions> _childPermissions = {};
+
+  ChildLinkPermissions getChildPermissions(String linkId) =>
+      _childPermissions[linkId] ?? const ChildLinkPermissions();
+
+  static Future<ChildLinkPermissions> loadChildLinkPermissions(
+      String linkId) async {
+    final prefs = await SharedPreferences.getInstance();
+    return ChildLinkPermissions(
+      shareUsage: prefs.getBool('$_linkPermPrefix${linkId}_usage') ?? true,
+      shareHabits: prefs.getBool('$_linkPermPrefix${linkId}_habits') ?? true,
+      allowLimits: prefs.getBool('$_linkPermPrefix${linkId}_limits') ?? true,
+    );
+  }
+
+  static Future<void> saveChildLinkPermissions(
+    String linkId,
+    ChildLinkPermissions perms,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('$_linkPermPrefix${linkId}_usage', perms.shareUsage);
+    await prefs.setBool('$_linkPermPrefix${linkId}_habits', perms.shareHabits);
+    await prefs.setBool('$_linkPermPrefix${linkId}_limits', perms.allowLimits);
+  }
+
+  Future<void> ensureChildPermissionsLoaded(List<FamilyLink> links) async {
+    var changed = false;
+    for (final link in links) {
+      if (!_childPermissions.containsKey(link.id)) {
+        _childPermissions[link.id] = await loadChildLinkPermissions(link.id);
+        changed = true;
+      }
     }
+    if (changed) notifyListeners();
+  }
 
+  Future<void> updateChildPermissions(
+    FamilyLink link, {
+    bool? shareUsage,
+    bool? shareHabits,
+    bool? allowLimits,
+  }) async {
+    final current = await loadChildLinkPermissions(link.id);
+    final next = current.copyWith(
+      shareUsage: shareUsage,
+      shareHabits: shareHabits,
+      allowLimits: allowLimits,
+    );
+    _childPermissions[link.id] = next;
+    await saveChildLinkPermissions(link.id, next);
+    notifyListeners();
+
+    if (allowLimits != null && allowLimits != current.allowLimits) {
+      await _pushActiveLimitsToShield();
+    }
+    if ((shareUsage == true && !current.shareUsage) ||
+        (shareHabits == true && !current.shareHabits)) {
+      await syncTodayForActiveLinks(forceLinkIds: [link.id]);
+    }
+  }
+
+  /// Pure helper deciding whether a parent-configured limit has been
+  /// acknowledged by the child's device.
+  static bool isLimitAppliedByAck(ParentAppLimit limit, LimitsAck? ack) {
+    if (ack == null || ack.appliedAt == null) return false;
+    final pkgAck = ack.packages[limit.packageName];
+    if (limit.updatedAt == null) {
+      return pkgAck != null || ack.limitCount > 0;
+    }
+    if (pkgAck != null && !pkgAck.isBefore(limit.updatedAt!)) {
+      return true;
+    }
+    // If ack contains an explicit entry older than the edit, wait for device.
+    if (pkgAck != null) return false;
+    return false;
+  }
+
+  /// Writes authoritative parent rules into FlutterSharedPreferences so Android
+  /// Prefs.kt enforces them immediately in foreground, background Workmanager,
+  /// after local syncNativeConfig(), and across process restarts.
+  static Future<void> persistParentRulesToPrefs({
+    required List<String> hardBlocked,
+    required Map<String, Map<String, dynamic>> limits,
+    required Map<String, String> parentSources,
+    required List<Map<String, dynamic>> studySchedules,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final hasRules = parentSources.isNotEmpty || studySchedules.isNotEmpty;
+    await prefs.setBool(_parentHasRulesKey, hasRules);
+    await prefs.setString(_parentBlockedAppsKey, jsonEncode(hardBlocked));
+    await prefs.setString(_parentLimitsKey, jsonEncode(limits));
+    await prefs.setString(_parentSourcesKey, jsonEncode(parentSources));
+    await prefs.setString(_parentStudyKey, jsonEncode(studySchedules));
+  }
+
+  /// Fetches limits & study settings from Firestore for all active child links,
+  /// persists them for native enforcement (even when app is closed inside
+  /// Workmanager), and acknowledges application back to Firestore.
+  static Future<void> syncAndApplyParentRulesForLinks({
+    required FirebaseFirestore db,
+    required List<FamilyLink> links,
+  }) async {
     final hardBlocked = <String>{};
     final limits = <String, Map<String, dynamic>>{};
     final parentSources = <String, String>{};
-
-    // Start with local Shield apps
-    for (final app in shield.apps.where((a) => a.isProtected)) {
-      if (app.isHardLocked) hardBlocked.add(app.id);
-      limits[app.id] = {
-        'dailyMinutes': app.dailyLimitMinutes,
-        'maxOpens': app.maxOpens,
-        'delaySeconds': app.delaySeconds,
-        'breathingEnabled': app.delaySeconds > 0,
-      };
-    }
-
-    // Merge active parent limits (parent rules override for those packages)
     final studySchedules = <Map<String, dynamic>>[];
-    for (final link in active) {
-      final list = _limitsByLink[link.id] ?? const <ParentAppLimit>[];
-      for (final lim in list) {
+
+    final ackPayloads = <String, Map<String, dynamic>>{};
+
+    for (final link in links) {
+      final perms = await loadChildLinkPermissions(link.id);
+      if (!perms.allowLimits) {
+        continue;
+      }
+      final linkRef = db.collection('links').doc(link.id);
+      List<ParentAppLimit> limitDocs = const [];
+      StudySettings study = const StudySettings();
+
+      try {
+        final limSnap = await linkRef.collection('limits').get();
+        limitDocs = limSnap.docs.map(ParentAppLimit.fromDoc).toList();
+      } catch (_) {}
+
+      try {
+        final studyDoc =
+            await linkRef.collection('settings').doc('study').get();
+        study = StudySettings.fromDoc(studyDoc);
+      } catch (_) {}
+
+      final pkgAckMs = <String, int>{};
+      for (final lim in limitDocs) {
         if (lim.blocked) {
           hardBlocked.add(lim.packageName);
         }
         limits[lim.packageName] = {
           'dailyMinutes': lim.dailyMinutes,
           'maxOpens': lim.maxOpens,
-          'delaySeconds': 10,
+          'delaySeconds': 0,
           'breathingEnabled': false,
         };
         parentSources[lim.packageName] = link.parentName;
+        pkgAckMs[lim.packageName] =
+            (lim.updatedAt ?? DateTime.now()).millisecondsSinceEpoch;
+      }
+
+      if (study.enabled && study.blockedPackages.isNotEmpty) {
+        studySchedules.add({
+          'parentName': link.parentName,
+          'enabled': true,
+          'start': study.start,
+          'end': study.end,
+          'blockedPackages': study.blockedPackages,
+        });
+      }
+
+      ackPayloads[link.id] = {
+        'appliedAt': FieldValue.serverTimestamp(),
+        'limitCount': limitDocs.length,
+        'studyEnabled': study.enabled && study.blockedPackages.isNotEmpty,
+        'packages': pkgAckMs,
+      };
+    }
+
+    await persistParentRulesToPrefs(
+      hardBlocked: hardBlocked.toList(),
+      limits: limits,
+      parentSources: parentSources,
+      studySchedules: studySchedules,
+    );
+
+    // Best-effort ack write (safe before new Firestore rules are deployed).
+    for (final entry in ackPayloads.entries) {
+      try {
+        await db
+            .collection('links')
+            .doc(entry.key)
+            .collection('acks')
+            .doc('limits')
+            .set(entry.value);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _pushActiveLimitsToShield() async {
+    final shield = ShieldService.instance;
+    final active = activeChildLinks;
+
+    if (active.isEmpty) {
+      await persistParentRulesToPrefs(
+        hardBlocked: const [],
+        limits: const {},
+        parentSources: const {},
+        studySchedules: const [],
+      );
+      if (shield.isSupported) {
+        await shield.setParentLimitSources({});
+        await shield.setStudySchedules([]);
+        await shield.syncNativeConfig();
+      }
+      return;
+    }
+
+    final parentHardBlocked = <String>{};
+    final parentLimits = <String, Map<String, dynamic>>{};
+    final parentSources = <String, String>{};
+    final studySchedules = <Map<String, dynamic>>[];
+
+    for (final link in active) {
+      final perms = await loadChildLinkPermissions(link.id);
+      _childPermissions[link.id] = perms;
+      if (!perms.allowLimits) {
+        continue;
+      }
+      final list = _limitsByLink[link.id] ?? const <ParentAppLimit>[];
+      final pkgAckMs = <String, int>{};
+      for (final lim in list) {
+        if (lim.blocked) {
+          parentHardBlocked.add(lim.packageName);
+        }
+        parentLimits[lim.packageName] = {
+          'dailyMinutes': lim.dailyMinutes,
+          'maxOpens': lim.maxOpens,
+          'delaySeconds': 0,
+          'breathingEnabled': false,
+        };
+        parentSources[lim.packageName] = link.parentName;
+        pkgAckMs[lim.packageName] =
+            (lim.updatedAt ?? DateTime.now()).millisecondsSinceEpoch;
       }
 
       final study = _studyByLink[link.id];
@@ -655,16 +1058,46 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
           'blockedPackages': study.blockedPackages,
         });
       }
+
+      // Best-effort ack write so parent sees "Applied" immediately.
+      try {
+        await _db
+            .collection('links')
+            .doc(link.id)
+            .collection('acks')
+            .doc('limits')
+            .set({
+          'appliedAt': FieldValue.serverTimestamp(),
+          'limitCount': list.length,
+          'studyEnabled': study != null &&
+              study.enabled &&
+              study.blockedPackages.isNotEmpty,
+          'packages': pkgAckMs,
+        });
+      } catch (_) {}
     }
 
-    await shield.setBlockedApps(hardBlocked.toList());
-    await shield.setLimits(limits);
+    // Persist parent rules directly to SharedPreferences so Prefs.kt enforces
+    // them reliably even after syncNativeConfig() or process restart.
+    await persistParentRulesToPrefs(
+      hardBlocked: parentHardBlocked.toList(),
+      limits: parentLimits,
+      parentSources: parentSources,
+      studySchedules: studySchedules,
+    );
+
+    if (!shield.isSupported) return;
+
+    // Also push merged config via MethodChannel for instant foreground refresh.
     await shield.setParentLimitSources(parentSources);
     await shield.setStudySchedules(studySchedules);
+    await shield.syncNativeConfig();
 
     final hasRemoteRules =
         parentSources.isNotEmpty || studySchedules.isNotEmpty;
-    if (hasRemoteRules && await shield.hasAllRequiredPermissions()) {
+    if (hasRemoteRules &&
+        (await shield.hasAllRequiredPermissions() ||
+            await shield.hasAccessibilityPermission())) {
       await shield.startShield();
     }
   }
@@ -688,6 +1121,134 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
     return 'Parent';
   }
 
+  static String normalizeUsernameInput(String raw) {
+    final trimmed = raw.trim().toLowerCase();
+    return trimmed.startsWith('@') ? trimmed.substring(1).trim() : trimmed;
+  }
+
+  Future<String?> _verifiedParentUsername(String uid) async {
+    final candidate = RivalsService.instance.username?.trim().toLowerCase();
+    if (candidate == null ||
+        candidate.isEmpty ||
+        !RivalsService.isValidUsername(candidate)) {
+      return null;
+    }
+    try {
+      final snap = await _db.collection('usernames').doc(candidate).get();
+      if (snap.exists && snap.data()?['uid']?.toString() == uid) {
+        return candidate;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<FamilyLink?> sendInviteByUsername(String rawUsername) async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) {
+      _setError('Sign in to send a Family Link invite.');
+      return null;
+    }
+
+    final targetUsername = normalizeUsernameInput(rawUsername);
+    if (!RivalsService.isValidUsername(targetUsername)) {
+      _setError(
+        'Enter an exact PeakMomentum ID (3–20 letters, numbers, or _).',
+      );
+      return null;
+    }
+
+    _setLoading(true);
+    _error = null;
+    try {
+      final unameDoc =
+          await _db.collection('usernames').doc(targetUsername).get();
+      if (!unameDoc.exists) {
+        _setError(
+          'No PeakMomentum account found with ID @$targetUsername. Ask them to set their ID in Family Link first.',
+        );
+        _setLoading(false);
+        return null;
+      }
+
+      final targetUid = unameDoc.data()?['uid']?.toString() ?? '';
+      if (targetUid.isEmpty) {
+        _setError('Could not resolve @$targetUsername.');
+        _setLoading(false);
+        return null;
+      }
+      if (targetUid == uid) {
+        _setError("You can't send a Family Link invite to yourself.");
+        _setLoading(false);
+        return null;
+      }
+
+      // Prevent duplicate active or pending invite to the same account
+      final alreadyExists = _parentLinks.any((l) {
+        final sameTarget =
+            l.childUid == targetUid || l.invitedChildUid == targetUid;
+        final isActiveOrLivePending = l.status == FamilyLinkStatus.active ||
+            l.status == FamilyLinkStatus.paused ||
+            (l.status == FamilyLinkStatus.pending && !l.isExpired);
+        return sameTarget && isActiveOrLivePending;
+      });
+      if (alreadyExists) {
+        _setError('You already have a pending or active link with @$targetUsername.');
+        _setLoading(false);
+        return null;
+      }
+
+      final parentName = _currentDisplayName();
+      final parentUsername = await _verifiedParentUsername(uid);
+      final code = _generateCode();
+      final linkRef = _db.collection('links').doc();
+      final expiresAt = DateTime.now().add(const Duration(days: 7));
+      final expiresTs = Timestamp.fromDate(expiresAt);
+
+      await linkRef.set({
+        'parentUid': uid,
+        'parentName': parentName,
+        'parentUsername': parentUsername,
+        'childUid': null,
+        'childName': '@$targetUsername',
+        'invitedChildUid': targetUid,
+        'invitedUsername': targetUsername,
+        'status': 'pending',
+        'inviteCode': code,
+        'expiresAt': expiresTs,
+        'acceptedAt': null,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      final created = FamilyLink(
+        id: linkRef.id,
+        parentUid: uid,
+        parentName: parentName,
+        parentUsername: parentUsername,
+        childUid: null,
+        childName: '@$targetUsername',
+        invitedChildUid: targetUid,
+        invitedUsername: targetUsername,
+        status: FamilyLinkStatus.pending,
+        inviteCode: code,
+        expiresAt: expiresAt,
+      );
+      _setLoading(false);
+      return created;
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        _setError('Permission denied by Firestore rules. Please deploy firestore.rules.');
+      } else {
+        _setError('Could not send invite (${e.code}).');
+      }
+      _setLoading(false);
+      return null;
+    } catch (_) {
+      _setError('Could not send invite. Check your connection and try again.');
+      _setLoading(false);
+      return null;
+    }
+  }
+
   Future<FamilyLink?> createInvite(String childName) async {
     final uid = _auth.currentUser?.uid;
     final trimmed = childName.trim();
@@ -709,7 +1270,8 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
       final expiresTs = Timestamp.fromDate(expiresAt);
       final parentName = _currentDisplayName();
 
-      await linkRef.set({
+      final batch = _db.batch();
+      batch.set(linkRef, {
         'parentUid': uid,
         'parentName': parentName,
         'childUid': null,
@@ -720,11 +1282,11 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
         'acceptedAt': null,
         'createdAt': FieldValue.serverTimestamp(),
       });
-
-      await _db.collection('inviteCodes').doc(code).set({
+      batch.set(_db.collection('inviteCodes').doc(code), {
         'linkId': linkRef.id,
         'expiresAt': expiresTs,
       });
+      await batch.commit();
 
       final created = FamilyLink(
         id: linkRef.id,
@@ -738,6 +1300,14 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
       );
       _setLoading(false);
       return created;
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        _setError('Permission denied by Firestore rules. Please deploy firestore.rules.');
+      } else {
+        _setError('Could not create invite (${e.code}).');
+      }
+      _setLoading(false);
+      return null;
     } catch (e) {
       _setError('Could not create invite. Check your connection and try again.');
       _setLoading(false);
@@ -748,8 +1318,8 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
   String buildInviteMessage(FamilyLink link) {
     return 'Hi ${link.childName}, ${link.parentName} wants to see your phone '
         'usage and study progress in PeakMomentum Family Link. You decide: '
-        'open PeakMomentum > Settings > Family Link > Join and enter code '
-        '${link.formattedCode}. Nothing is shared until you tap Allow.';
+        'open PeakMomentum > Settings > Parent Dashboard & Child Pairing > '
+        'Join with code and enter ${link.formattedCode}. Nothing is shared until you tap Allow.';
   }
 
   Future<bool> cancelInvite(FamilyLink link) async {
@@ -773,6 +1343,11 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<FamilyLink?> recreateInvite(FamilyLink oldLink) async {
     await cancelInvite(oldLink);
+    if (oldLink.isDirectInvite &&
+        oldLink.invitedUsername != null &&
+        oldLink.invitedUsername!.isNotEmpty) {
+      return sendInviteByUsername(oldLink.invitedUsername!);
+    }
     return createInvite(oldLink.childName);
   }
 
@@ -841,6 +1416,14 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
 
       _setLoading(false);
       return link;
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        _setError('Invite code not found or expired.');
+      } else {
+        _setError('Could not verify invite code (${e.code}).');
+      }
+      _setLoading(false);
+      return null;
     } catch (_) {
       _setError('Could not verify invite code. Check your connection.');
       _setLoading(false);
@@ -867,6 +1450,8 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
         'status': allow ? 'active' : 'declined',
         'acceptedAt': allow ? FieldValue.serverTimestamp() : null,
       });
+
+      await NotificationService.instance.cancelFamilyInviteNotification(link.id);
 
       if (link.inviteCode.isNotEmpty) {
         try {
@@ -993,9 +1578,10 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
         todayDateKey(now.subtract(const Duration(days: _retentionDays)));
 
     for (final linkId in linkIds) {
+      final perms = await loadChildLinkPermissions(linkId);
       final linkRef = db.collection('links').doc(linkId);
 
-      if (usageSummary.isNotEmpty) {
+      if (perms.shareUsage && usageSummary.isNotEmpty) {
         await linkRef.collection('usage').doc(dateKey).set({
           'totalScreenMinutes':
               (usageSummary['totalScreenMinutes'] as num?)?.toInt() ?? 0,
@@ -1017,16 +1603,18 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
         });
       }
 
-      await linkRef.collection('progress').doc(dateKey).set({
-        'streak': streak,
-        'bestStreak': bestStreak,
-        'habitsDone': habitsDone,
-        'habitsTotal': habitsTotal,
-        'pct': pct,
-        'focusMins': focus.minutes,
-        'habits': habitChecks,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+      if (perms.shareHabits) {
+        await linkRef.collection('progress').doc(dateKey).set({
+          'streak': streak,
+          'bestStreak': bestStreak,
+          'habitsDone': habitsDone,
+          'habitsTotal': habitsTotal,
+          'pct': pct,
+          'focusMins': focus.minutes,
+          'habits': habitChecks,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
 
       // Prune usage and progress docs older than 30 days
       await _pruneOldDocs(linkRef.collection('usage'), cutoffKey);
@@ -1123,6 +1711,17 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
         .map(StudySettings.fromDoc);
   }
 
+  Stream<LimitsAck?> watchLimitsAck(String linkId) {
+    return _db
+        .collection('links')
+        .doc(linkId)
+        .collection('acks')
+        .doc('limits')
+        .snapshots()
+        .map<LimitsAck?>((doc) => doc.exists ? LimitsAck.fromDoc(doc) : null)
+        .handleError((_) {});
+  }
+
   Future<bool> setChildAppLimit(
     String linkId,
     String packageName, {
@@ -1187,6 +1786,8 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
     _parentLinksSub = null;
     _childLinksSub?.cancel();
     _childLinksSub = null;
+    _incomingInvitesSub?.cancel();
+    _incomingInvitesSub = null;
     for (final s in _childLimitSubs.values) {
       s.cancel();
     }
@@ -1201,8 +1802,12 @@ class FamilyService extends ChangeNotifier with WidgetsBindingObserver {
 
   void _resetState() {
     _clearLinkSubscriptions();
+    for (final inv in _incomingInvites) {
+      NotificationService.instance.cancelFamilyInviteNotification(inv.id);
+    }
     _parentLinks = [];
     _childLinks = [];
+    _incomingInvites = [];
     _needsUsageAccess = false;
     _isLoading = false;
     _error = null;

@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../services/theme_service.dart';
 
 class ConfettiParticle {
   double x;
@@ -97,6 +98,7 @@ class _ConfettiCelebrationDialogState extends State<ConfettiCelebrationDialog>
 
   @override
   Widget build(BuildContext context) {
+    final theme = ThemeService.instance.current;
     return Dialog(
       backgroundColor: Colors.transparent,
       elevation: 0,
@@ -115,12 +117,12 @@ class _ConfettiCelebrationDialogState extends State<ConfettiCelebrationDialog>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
             decoration: BoxDecoration(
-              color: const Color(0xFF161616),
+              color: theme.surface,
               borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: const Color(0xFFFF906A).withOpacity(0.4), width: 1.5),
+              border: Border.all(color: theme.accent.withOpacity(0.45), width: 1.5),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFFFF906A).withOpacity(0.2),
+                  color: theme.accent.withOpacity(0.2),
                   blurRadius: 30,
                   spreadRadius: 2,
                 ),
@@ -138,7 +140,7 @@ class _ConfettiCelebrationDialogState extends State<ConfettiCelebrationDialog>
                     fontSize: 22,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 1.2,
-                    color: Colors.white,
+                    color: theme.text,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -147,7 +149,7 @@ class _ConfettiCelebrationDialogState extends State<ConfettiCelebrationDialog>
                   textAlign: TextAlign.center,
                   style: GoogleFonts.manrope(
                     fontSize: 13,
-                    color: Colors.white70,
+                    color: theme.textSecondary,
                     height: 1.4,
                   ),
                 ),
@@ -157,7 +159,7 @@ class _ConfettiCelebrationDialogState extends State<ConfettiCelebrationDialog>
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFF906A).withOpacity(0.15),
+                    color: theme.accent.withOpacity(0.15),
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Row(
@@ -170,7 +172,7 @@ class _ConfettiCelebrationDialogState extends State<ConfettiCelebrationDialog>
                         style: GoogleFonts.epilogue(
                           fontWeight: FontWeight.w900,
                           fontSize: 13,
-                          color: const Color(0xFFFF906A),
+                          color: theme.accent,
                         ),
                       ),
                     ],
@@ -183,8 +185,8 @@ class _ConfettiCelebrationDialogState extends State<ConfettiCelebrationDialog>
                   height: 48,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF906A),
-                      foregroundColor: const Color(0xFF591700),
+                      backgroundColor: theme.accent,
+                      foregroundColor: theme.onAccent,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       elevation: 0,
                     ),

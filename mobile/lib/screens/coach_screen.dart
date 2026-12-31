@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../l10n/app_localizations.dart';
 import '../services/coach_service.dart';
 import '../services/theme_service.dart';
 import '../widgets/app_states.dart';
 import '../widgets/brand_header.dart';
 import '../widgets/nav_visibility.dart';
+import '../widgets/voice_command_handler.dart';
 import 'settings_screen.dart';
 
 class CoachScreen extends StatefulWidget {
@@ -25,12 +27,19 @@ class _CoachScreenState extends State<CoachScreen> {
   bool? _coachConfigured;
   bool _checkingStatus = true;
 
-  final List<String> _quickPrompts = [
-    'Motivate me',
-    'Analyze progress',
-    'I feel lazy today',
-    'Focus strategy',
-    'What habit to prioritize?',
+  final List<({String label, String prompt})> _quickPrompts = const [
+    (label: 'Motivate me 🔥', prompt: 'Motivate me right now'),
+    (
+      label: 'Analyze progress 📊',
+      prompt: 'Analyze my habit progress and give advice',
+    ),
+    (label: 'I feel lazy 😴', prompt: 'I feel lazy today, what should I do?'),
+    (label: 'Study plan 📚', prompt: 'Give me a study plan for today'),
+    (label: 'Focus strategy', prompt: 'Focus strategy'),
+    (
+      label: 'What habit to prioritize?',
+      prompt: 'What habit to prioritize?',
+    ),
   ];
 
   static ChatMessage _welcomeMessage() => ChatMessage(
@@ -424,16 +433,17 @@ class _CoachScreenState extends State<CoachScreen> {
                   itemCount: _quickPrompts.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 8),
                   itemBuilder: (context, i) {
-                    final prompt = _quickPrompts[i];
+                    final item = _quickPrompts[i];
                     return ActionChip(
-                      label: Text(prompt),
+                      label: Text(item.label),
                       backgroundColor: theme.surface,
                       side: BorderSide.none,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                       labelStyle: theme.caption.copyWith(color: theme.text),
-                      onPressed: _isTyping ? null : () => _sendMessage(prompt),
+                      onPressed:
+                          _isTyping ? null : () => _sendMessage(item.prompt),
                     );
                   },
                 ),
@@ -458,12 +468,35 @@ class _CoachScreenState extends State<CoachScreen> {
                       top: false,
                       child: Row(
                         children: [
+                          IconButton(
+                            tooltip: AppLocalizations.of(context).voiceCommand,
+                            onPressed: _isTyping
+                                ? null
+                                : () => triggerVoiceCommandFlow(
+                                      context,
+                                      onFallbackText: (text) =>
+                                          _sendMessage(text),
+                                    ),
+                            icon: Icon(
+                              Icons.mic_none_rounded,
+                              color: theme.accent,
+                              size: 22,
+                            ),
+                            style: IconButton.styleFrom(
+                              backgroundColor: theme.surfaceHigh,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: TextField(
                               controller: _textController,
                               style: theme.body,
-                              decoration: const InputDecoration(
-                                hintText: 'Ask your coach anything...',
+                              decoration: InputDecoration(
+                                hintText:
+                                    AppLocalizations.of(context).askCoachHint,
                               ),
                               onSubmitted:
                                   _isTyping ? null : (v) => _sendMessage(v),

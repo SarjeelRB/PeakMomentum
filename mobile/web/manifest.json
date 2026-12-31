@@ -3,9 +3,9 @@
     "short_name": "PeakMomentum",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0e0e0e",
+    "theme_color": "#ff906a",
+    "description": "The Kinetic Monolith — Your habit & focus momentum app",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

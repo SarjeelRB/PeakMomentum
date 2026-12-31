@@ -19,35 +19,25 @@ class QuoteFooter extends StatefulWidget {
 class _QuoteFooterState extends State<QuoteFooter> {
   static const List<String> _quotes = [
     'The journey is the reward.',
-    'Small steps daily. Giant leaps yearly.',
-    "Your future self is watching. Don't let him down.",
-    'Discipline is choosing what you want most over what you want now.',
-    'One focused hour beats five distracted ones.',
-    'Consistency turns ordinary days into extraordinary results.',
-    'Protect your attention like your life depends on it.',
-    'Win the morning, win the day.',
-    'Show up especially on the days you do not feel like it.',
-    'Momentum is built one kept promise at a time.',
+    'Small steps daily.',
     'Less noise, more action.',
-    'You do not rise to your goals; you fall to your habits.',
     'Start before you feel ready.',
+    'Win the morning, win the day.',
     'Quiet progress is still progress.',
-    'Every distraction skipped is a vote for your focus.',
-    'Hard choices, easy life. Easy choices, hard life.',
-    'Stay patient. Stay relentless.',
-    'Make today count so tomorrow gets easier.',
-    'Focus is a superpower in a noisy world.',
-    'Action cures doubt faster than overthinking.',
-    'Build systems that make winning automatic.',
     'Never miss twice.',
-    'Clarity comes from doing, not waiting.',
-    'Your habits are the blueprint of your future.',
-    'Keep the streak alive, even if today is just the minimum.',
-    'Energy flows where attention goes.',
-    'Be stronger than your strongest excuse.',
-    'Master the mundane and the milestones follow.',
-    'Five minutes of focus can change the trajectory of your day.',
+    'Stay patient. Stay relentless.',
+    'Protect your attention.',
+    'One focused hour beats five.',
     'Finish what you started.',
+    'Action cures doubt.',
+    'Keep the streak alive.',
+    'Consistency builds momentum.',
+    'Focus is your superpower.',
+    'Show up every single day.',
+    'Clarity comes from doing.',
+    'Be stronger than your excuse.',
+    'Energy flows to focus.',
+    'Make today count.',
   ];
 
   late int _quoteIndex;
@@ -72,18 +62,21 @@ class _QuoteFooterState extends State<QuoteFooter> {
     final theme = ThemeService.instance.current;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(8, 20, 8, widget.bottomPadding),
+      padding: EdgeInsets.fromLTRB(8, 16, 8, widget.bottomPadding),
       child: Column(
         children: [
           Text(
             widget.dataLine,
             textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: theme.caption.copyWith(
               color: theme.textSecondary,
               fontWeight: FontWeight.w600,
+              fontSize: 11.5,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -91,11 +84,14 @@ class _QuoteFooterState extends State<QuoteFooter> {
                 child: Text(
                   '"${_quotes[_quoteIndex]}"',
                   textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.body.copyWith(
-                    color: AppStatsColors.coral,
+                    color: theme.accent,
                     fontStyle: FontStyle.italic,
-                    fontSize: 13,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w600,
+                    height: 1.25,
                   ),
                 ),
               ),
@@ -104,23 +100,14 @@ class _QuoteFooterState extends State<QuoteFooter> {
                 onPressed: _nextQuote,
                 tooltip: 'Another quote',
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
                 icon: Icon(
                   Icons.refresh_rounded,
-                  size: 16,
+                  size: 15,
                   color: theme.textSecondary,
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'Daily PeakMomentum reminder',
-            textAlign: TextAlign.center,
-            style: theme.caption.copyWith(
-              color: theme.textSecondary.withOpacity(0.75),
-              fontSize: 11,
-            ),
           ),
         ],
       ),

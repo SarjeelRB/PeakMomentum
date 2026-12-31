@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/shield_app.dart';
+import 'app_settings_service.dart';
 
 class InstalledAppInfo {
   final String name;
@@ -45,6 +46,110 @@ class ShieldService extends ChangeNotifier {
   bool _isShieldActive = false;
   int _blockedAttempts = 0;
   int _minutesSaved = 0;
+  bool _syncingNativeBlocks = false;
+  bool _channelHandlerBound = false;
+  String? _pendingUnlockPackage;
+  String? _pendingUnlockAppName;
+  void Function(int tab)? _onOpenTabRequested;
+
+  String? get pendingUnlockPackage => _pendingUnlockPackage;
+  String? get pendingUnlockAppName => _pendingUnlockAppName;
+
+  void bindNavigationHandler(void Function(int tab) onOpenTab) {
+    _onOpenTabRequested = onOpenTab;
+    if (isSupported && !_channelHandlerBound) {
+      _channelHandlerBound = true;
+      _channel.setMethodCallHandler((call) async {
+        if (call.method == 'openTab') {
+          final args = call.arguments;
+          if (args is Map) {
+            final tab = (args['tab'] as num?)?.toInt();
+            final pkg = args['package']?.toString() ?? '';
+            final name = args['appName']?.toString() ?? '';
+            if (pkg.isNotEmpty) {
+              _pendingUnlockPackage = pkg;
+              _pendingUnlockAppName = name.isNotEmpty ? name : pkg;
+              notifyListeners();
+            }
+            if (tab != null) {
+              _onOpenTabRequested?.call(tab);
+            }
+          }
+        }
+      });
+    }
+  }
+
+  Future<int?> consumePendingNavigation() async {
+    if (!isSupported) return null;
+    try {
+      final raw = await _channel.invokeMethod<dynamic>('consumePendingNavigation');
+      if (raw is Map) {
+        final tab = (raw['tab'] as num?)?.toInt();
+        final pkg = raw['package']?.toString() ?? '';
+        final name = raw['appName']?.toString() ?? '';
+        if (pkg.isNotEmpty) {
+          _pendingUnlockPackage = pkg;
+          _pendingUnlockAppName = name.isNotEmpty ? name : pkg;
+          notifyListeners();
+        }
+        return tab;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> grantTaskUnlockForHabit(String habitId) async {
+    final pkg = _pendingUnlockPackage;
+    if (!isSupported || pkg == null || pkg.isEmpty || habitId.isEmpty) {
+      return false;
+    }
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+            'grantTaskUnlockForHabit',
+            {'package': pkg, 'habitId': habitId},
+          ) ??
+          false;
+      if (ok) {
+        _pendingUnlockPackage = null;
+        _pendingUnlockAppName = null;
+        notifyListeners();
+      }
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static const String _nativeSyncDateKey = 'pm_shield_native_sync_date';
+  static const String _nativeSyncCountKey = 'pm_shield_native_sync_count';
+
+  /// Computes the incremental number of newly recorded native blocks to add
+  /// to Flutter's cumulative counter without double-counting across restarts,
+  /// repeated refreshes, or midnight resets.
+  @visibleForTesting
+  static ({int delta, int nextBaseline}) computeNativeBlockDelta({
+    required String? lastSyncedDate,
+    required int lastSyncedCount,
+    required String nativeDate,
+    required int nativeCount,
+  }) {
+    if (nativeCount < 0) {
+      return (delta: 0, nextBaseline: lastSyncedCount);
+    }
+    if (lastSyncedDate == nativeDate) {
+      if (nativeCount > lastSyncedCount) {
+        return (delta: nativeCount - lastSyncedCount, nextBaseline: nativeCount);
+      }
+      // If equal, nothing new. If native reset unexpectedly, re-baseline without
+      // subtracting or double-counting.
+      return (delta: 0, nextBaseline: nativeCount);
+    }
+    // New day (or first sync ever): every block recorded for nativeDate is new.
+    return (delta: nativeCount, nextBaseline: nativeCount);
+  }
 
   Uint8List? decodeIcon(String iconBase64, {String? packageKey}) {
     if (iconBase64.isEmpty) return null;
@@ -150,6 +255,15 @@ class ShieldService extends ChangeNotifier {
     }
   }
 
+  Future<bool> hasAccessibilityPermission() async {
+    if (!isSupported) return false;
+    try {
+      return await _channel.invokeMethod<bool>('hasAccessibilityPermission') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<bool> isBatteryOptimizationIgnored() async {
     if (!isSupported) return false;
     try {
@@ -164,6 +278,19 @@ class ShieldService extends ChangeNotifier {
     final usage = await hasUsageAccess();
     final overlay = await hasOverlayPermission();
     return usage && overlay;
+  }
+
+  Future<Map<String, dynamic>> getShieldDiagnostics() async {
+    if (!isSupported) return const {};
+    try {
+      final raw = await _channel.invokeMethod<dynamic>('getShieldDiagnostics');
+      if (raw is Map) {
+        return _deepConvertMap(raw);
+      }
+      return const {};
+    } catch (_) {
+      return const {};
+    }
   }
 
   Future<void> openUsageSettings() async {
@@ -184,6 +311,13 @@ class ShieldService extends ChangeNotifier {
     if (!isSupported) return;
     try {
       await _channel.invokeMethod('openNotificationSettings');
+    } catch (_) {}
+  }
+
+  Future<void> openAccessibilitySettings() async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('openAccessibilitySettings');
     } catch (_) {}
   }
 
@@ -222,6 +356,13 @@ class ShieldService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<void> setTimedBlocks(Map<String, int> blocks) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('setTimedBlocks', blocks);
+    } catch (_) {}
+  }
+
   Future<void> setLimits(Map<String, Map<String, dynamic>> limits) async {
     if (!isSupported) return;
     try {
@@ -240,6 +381,30 @@ class ShieldService extends ChangeNotifier {
     if (!isSupported) return;
     try {
       await _channel.invokeMethod('setStudySchedules', schedules);
+    } catch (_) {}
+  }
+
+  Future<void> setShieldDefaults({
+    required int delaySeconds,
+    required int sessionMinutes,
+  }) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('setShieldDefaults', {
+        'delaySeconds': delaySeconds,
+        'sessionMinutes': sessionMinutes,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> setFocusGuardWindow(FocusGuardConfig config) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod('setFocusGuardWindow', {
+        'enabled': config.enabled,
+        'start': config.start,
+        'end': config.end,
+      });
     } catch (_) {}
   }
 
@@ -309,6 +474,49 @@ class ShieldService extends ChangeNotifier {
     }
   }
 
+  Future<void> syncNativeBlockedAttempts() async {
+    if (!isSupported || _syncingNativeBlocks) return;
+    _syncingNativeBlocks = true;
+    try {
+      final diag = await getShieldDiagnostics();
+      final nativeCountRaw = diag['nativeBlockedAttempts'];
+      if (nativeCountRaw is! num) return;
+      final nativeCount = nativeCountRaw.toInt();
+
+      final now = DateTime.now();
+      final fallbackDate =
+          '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final rawDate = diag['nativeBlockedDate']?.toString() ?? '';
+      final nativeDate = rawDate.isNotEmpty ? rawDate : fallbackDate;
+
+      final prefs = await SharedPreferences.getInstance();
+      final lastDate = prefs.getString(_nativeSyncDateKey);
+      final lastCount = prefs.getInt(_nativeSyncCountKey) ?? 0;
+
+      final result = computeNativeBlockDelta(
+        lastSyncedDate: lastDate,
+        lastSyncedCount: lastCount,
+        nativeDate: nativeDate,
+        nativeCount: nativeCount,
+      );
+
+      await prefs.setString(_nativeSyncDateKey, nativeDate);
+      await prefs.setInt(_nativeSyncCountKey, result.nextBaseline);
+
+      if (result.delta > 0) {
+        _blockedAttempts += result.delta;
+        _minutesSaved += result.delta * 5;
+        await prefs.setInt('pm_shield_blocked', _blockedAttempts);
+        await prefs.setInt('pm_shield_saved', _minutesSaved);
+        notifyListeners();
+      }
+    } catch (_) {
+      // Keep previous counters untouched if platform call fails.
+    } finally {
+      _syncingNativeBlocks = false;
+    }
+  }
+
   Future<void> refreshUsageToday() async {
     if (!isSupported) return;
     final usage = await getUsageToday();
@@ -327,25 +535,51 @@ class ShieldService extends ChangeNotifier {
       await _save();
       notifyListeners();
     }
+    await syncNativeBlockedAttempts();
   }
 
   Future<void> syncNativeConfig() async {
     if (!isSupported) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    var expiredAny = false;
+    for (final app in _apps) {
+      if (app.isHardLocked && app.blockedUntilMs > 0 && nowMs >= app.blockedUntilMs) {
+        app.isHardLocked = false;
+        app.blockMode = ShieldApp.modeThirtyMinutes;
+        app.blockedUntilMs = 0;
+        expiredAny = true;
+      }
+    }
+    if (expiredAny) {
+      await _save();
+      notifyListeners();
+    }
     final hardBlocked = _apps
         .where((a) => a.isProtected && a.isHardLocked)
         .map((a) => a.id)
         .toList();
+    final timedBlocks = <String, int>{};
     final limits = <String, Map<String, dynamic>>{};
     for (final app in _apps.where((a) => a.isProtected)) {
+      if (!app.isHardLocked && app.isTimedBlockActiveAt(nowMs)) {
+        timedBlocks[app.id] = app.blockedUntilMs;
+      }
       limits[app.id] = {
         'dailyMinutes': app.dailyLimitMinutes,
         'maxOpens': app.maxOpens,
-        'delaySeconds': app.delaySeconds,
-        'breathingEnabled': app.delaySeconds > 0,
+        'delaySeconds': 0,
+        'breathingEnabled': false,
       };
     }
     await setBlockedApps(hardBlocked);
+    await setTimedBlocks(timedBlocks);
     await setLimits(limits);
+    final settings = AppSettingsService.instance;
+    await setShieldDefaults(
+      delaySeconds: settings.defaultDelaySecs,
+      sessionMinutes: settings.defaultSessionMins,
+    );
+    await setFocusGuardWindow(settings.focusGuardConfig);
   }
 
   Future<void> toggleShield(bool active) async {
@@ -363,14 +597,34 @@ class ShieldService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setProtectedApps(List<InstalledAppInfo> selected) async {
+  Future<void> setProtectedApps(
+    List<InstalledAppInfo> selected, {
+    String blockMode = ShieldApp.modeThirtyMinutes,
+    int? customMinutes,
+  }) async {
     final existingById = {for (final a in _apps) a.id: a};
+    final settings = AppSettingsService.instance;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final isWholeDay = blockMode == ShieldApp.modeWholeDay;
+    final isCustom = blockMode == ShieldApp.modeCustom &&
+        customMinutes != null &&
+        customMinutes > 0;
+    final blockedUntil = ShieldApp.resolveBlockedUntilMs(
+      blockMode,
+      customMinutes: customMinutes,
+      nowMs: nowMs,
+    );
     _apps = selected.map((info) {
       final prev = existingById[info.package];
       if (prev != null) {
         return prev.copyWith(
           name: info.name,
           iconBase64: info.iconBase64,
+          dailyLimitMinutes: isCustom ? customMinutes : prev.dailyLimitMinutes,
+          delaySeconds: 0,
+          isHardLocked: isWholeDay,
+          blockMode: blockMode,
+          blockedUntilMs: blockedUntil,
         );
       }
       return ShieldApp(
@@ -379,6 +633,12 @@ class ShieldService extends ChangeNotifier {
         icon: '📱',
         iconBase64: info.iconBase64,
         category: 'Android App',
+        dailyLimitMinutes: isCustom ? customMinutes : 30,
+        delaySeconds: 0,
+        sessionLimitMinutes: settings.defaultSessionMins,
+        isHardLocked: isWholeDay,
+        blockMode: blockMode,
+        blockedUntilMs: blockedUntil,
       );
     }).toList();
 

@@ -124,7 +124,7 @@ class Habit {
         unit: 'MIN',
         target: 60.0,
         done: false,
-        progress: 45.0,
+        progress: 0.0,
         color: 'text-primary',
       ),
       const Habit(
@@ -136,7 +136,7 @@ class Habit {
         unit: 'L',
         target: 2.5,
         done: false,
-        progress: 1.0,
+        progress: 0.0,
         color: 'text-tertiary',
       ),
       const Habit(
@@ -159,8 +159,8 @@ class Habit {
         goal: '5 km',
         unit: 'KM',
         target: 5.0,
-        done: true,
-        progress: 5.0,
+        done: false,
+        progress: 0.0,
         color: 'text-primary',
       ),
       const Habit(

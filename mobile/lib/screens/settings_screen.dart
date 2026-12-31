@@ -1,19 +1,24 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../config/countries.dart';
 import '../models/habit.dart';
+import '../l10n/app_localizations.dart';
+import '../services/app_settings_service.dart';
 import '../services/auth_service.dart';
+import '../services/family_service.dart';
+import '../services/locale_service.dart';
+import '../services/shield_service.dart';
 import '../services/theme_service.dart';
 import '../services/habit_storage_service.dart';
 import '../services/notification_service.dart';
 import '../services/rivals_service.dart';
 import '../services/sync_service.dart';
-import '../services/coach_service.dart';
+import '../services/export_service.dart';
 import '../widgets/rivals_sheets.dart';
 import '../widgets/theme_sheet.dart';
 import 'shield_screen.dart';
 import 'family_screen.dart';
-import 'landing_screen.dart';
 import 'breathing_screen.dart';
 import 'journal_screen.dart';
 
@@ -27,7 +32,6 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen>
     with WidgetsBindingObserver {
   String _profileName = 'PeakMomentum User';
-  String _language = 'English';
   bool _startSunday = false;
   bool _use24HrClock = true;
   bool _remindersEnabled = true;
@@ -44,28 +48,24 @@ class _SettingsScreenState extends State<SettingsScreen>
   int _defaultDelaySecs = 10;
   int _defaultSessionMins = 5;
 
-  final TextEditingController _trackingUserCtrl = TextEditingController();
-  bool _addingFriend = false;
-  String? _friendError;
-
-  bool? _coachConfigured;
-  bool _checkingCoach = true;
-
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _profileName = AuthService.instance.displayName;
     _animations = ThemeService.instance.animationsEnabled;
-    _checkCoachStatus();
+    final appSettings = AppSettingsService.instance;
+    _haptics = appSettings.hapticsEnabled;
+    _biometricLock = appSettings.biometricLockEnabled;
+    _focusGuardWindow = appSettings.focusGuardWindow;
+    _defaultDelaySecs = appSettings.defaultDelaySecs;
+    _defaultSessionMins = appSettings.defaultSessionMins;
     _loadReminderState();
-    RivalsService.instance.refreshFriends();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _trackingUserCtrl.dispose();
     super.dispose();
   }
 
@@ -77,12 +77,15 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<void> _loadReminderState() async {
+    final prefs = await SharedPreferences.getInstance();
     final settings = await NotificationService.instance.loadSettings();
     final hasPerm = NotificationService.instance.isSupported
         ? await NotificationService.instance.hasNotificationPermission()
         : true;
     if (!mounted) return;
     setState(() {
+      _startSunday = prefs.getBool('pm_start_sunday') ?? false;
+      _use24HrClock = prefs.getBool('pm_use_24hr_clock') ?? true;
       _remindersEnabled = settings.enabled;
       _reminderTime = settings.time;
       _streakReminderEnabled = settings.streakReminderEnabled;
@@ -158,16 +161,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     return '$h12:$m $period';
   }
 
-  Future<void> _checkCoachStatus() async {
-    if (mounted) setState(() => _checkingCoach = true);
-    final configured = await CoachService.checkStatus();
-    if (!mounted) return;
-    setState(() {
-      _coachConfigured = configured;
-      _checkingCoach = false;
-    });
-  }
-
   void _editProfileName() {
     final ctrl = TextEditingController(text: _profileName);
     final theme = ThemeService.instance.current;
@@ -211,7 +204,14 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   void _showLanguagePicker() {
     final theme = ThemeService.instance.current;
-    final languages = ['English', 'Spanish', 'French', 'German', 'Hindi', 'Japanese'];
+    final l10n = AppLocalizations.of(context);
+    final currentCode = LocaleService.instance.locale.languageCode;
+    final languages = AppLocalizations.supportedLocales
+        .map((loc) => (
+              code: loc.languageCode,
+              label: AppLocalizations.languageNames[loc.languageCode] ?? loc.languageCode,
+            ))
+        .toList();
 
     showModalBottomSheet(
       context: context,
@@ -241,27 +241,33 @@ class _SettingsScreenState extends State<SettingsScreen>
               ),
               const SizedBox(height: 16),
               Text(
-                'Select Language',
+                l10n.selectLanguage,
                 style: GoogleFonts.epilogue(fontSize: 20, fontWeight: FontWeight.w900, color: theme.text),
               ),
               const SizedBox(height: 16),
               ...languages.map((lang) {
-                final isSelected = lang == _language;
+                final isSelected = lang.code == currentCode;
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(
-                    lang,
+                    lang.label,
                     style: GoogleFonts.manrope(
                       fontWeight: isSelected ? FontWeight.w900 : FontWeight.bold,
                       color: isSelected ? theme.primary : theme.text,
                     ),
                   ),
                   trailing: isSelected ? Icon(Icons.check, color: theme.primary) : null,
-                  onTap: () {
-                    setState(() => _language = lang);
-                    Navigator.pop(ctx);
+                  onTap: () async {
+                    await LocaleService.instance.setLocale(Locale(lang.code));
+                    if (!mounted) return;
+                    if (ctx.mounted) Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Language set to $lang'), backgroundColor: theme.primary),
+                      SnackBar(
+                        content: Text(
+                          AppLocalizations(Locale(lang.code)).languageUpdated(lang.label),
+                        ),
+                        backgroundColor: theme.primary,
+                      ),
                     );
                   },
                 );
@@ -383,15 +389,23 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   void _exportData() async {
     final theme = ThemeService.instance.current;
-    final habits = await HabitStorageService.loadHabits();
-    final jsonStr = habits.map((h) => h.toMap()).toList().toString();
-    await Clipboard.setData(ClipboardData(text: jsonStr));
-
-    if (mounted) {
+    try {
+      final result = await ExportService.exportHabitsAndHistory();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('📋 Habit data copied to clipboard! You can paste into Web backup.'),
-          backgroundColor: theme.primary,
+          content: Text(
+            'Exported ${result.fileName} (${result.habitsCount} habits, ${result.historyDays} history days)',
+          ),
+          backgroundColor: theme.accent,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Could not export JSON backup.'),
+          backgroundColor: theme.danger,
         ),
       );
     }
@@ -540,14 +554,27 @@ class _SettingsScreenState extends State<SettingsScreen>
 
                 // ── GENERAL SETTINGS ──
                 _buildSectionCard(
-                  title: 'GENERAL',
+                  title: AppLocalizations.of(context).general,
                   theme: theme,
                   children: [
-                    _buildToggleRow('Start week from Sunday', _startSunday, (v) => setState(() => _startSunday = v), theme),
+                    _buildToggleRow('Start week from Sunday', _startSunday, (v) async {
+                      setState(() => _startSunday = v);
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.setBool('pm_start_sunday', v);
+                    }, theme),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
-                    _buildToggleRow('Use 24hr clock', _use24HrClock, (v) => setState(() => _use24HrClock = v), theme),
+                    _buildToggleRow('Use 24hr clock', _use24HrClock, (v) async {
+                      setState(() => _use24HrClock = v);
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.setBool('pm_use_24hr_clock', v);
+                    }, theme),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
-                    _buildNavigationRow('Language', _language, _showLanguagePicker, theme),
+                    _buildNavigationRow(
+                      AppLocalizations.of(context).language,
+                      LocaleService.instance.currentLanguageName,
+                      _showLanguagePicker,
+                      theme,
+                    ),
                   ],
                 ),
 
@@ -676,21 +703,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                       theme,
                     ),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
-                    _buildToggleRow('Haptic Feedback', _haptics, (v) => setState(() => _haptics = v), theme),
+                    _buildToggleRow('Haptic Feedback', _haptics, (v) async {
+                      setState(() => _haptics = v);
+                      await AppSettingsService.instance.setHapticsEnabled(v);
+                    }, theme),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
                     _buildToggleRow('Animations', _animations, (v) {
                       setState(() => _animations = v);
                       ThemeService.instance.setAnimationsEnabled(v);
                     }, theme),
-                    Divider(color: theme.border.withOpacity(0.3), height: 1),
-                    _buildNavigationRow(
-                      'Landing Page',
-                      'Preview',
-                      () => Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const LandingScreen()),
-                      ),
-                      theme,
-                    ),
                   ],
                 ),
 
@@ -714,18 +735,22 @@ class _SettingsScreenState extends State<SettingsScreen>
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              children: [
-                                const Text('🌬️', style: TextStyle(fontSize: 18)),
-                                const SizedBox(width: 10),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Breathwork Exercise', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
-                                    Text('4-4-4 guided breathing for focus', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
-                                  ],
-                                ),
-                              ],
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  const Text('🌬️', style: TextStyle(fontSize: 18)),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('Breathwork Exercise', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
+                                        Text('4-4-4 guided breathing for focus', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                             Icon(Icons.chevron_right, size: 20, color: theme.textSub),
                           ],
@@ -746,18 +771,22 @@ class _SettingsScreenState extends State<SettingsScreen>
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              children: [
-                                const Text('📓', style: TextStyle(fontSize: 18)),
-                                const SizedBox(width: 10),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Habit Journal', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
-                                    Text('Daily reflections & mood tracking', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
-                                  ],
-                                ),
-                              ],
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  const Text('📓', style: TextStyle(fontSize: 18)),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('Habit Journal', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
+                                        Text('Daily reflections & mood tracking', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                             Icon(Icons.chevron_right, size: 20, color: theme.textSub),
                           ],
@@ -787,18 +816,22 @@ class _SettingsScreenState extends State<SettingsScreen>
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Row(
-                              children: [
-                                const Text('🛡️', style: TextStyle(fontSize: 18)),
-                                const SizedBox(width: 10),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('App Limits & Breathing Shield', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
-                                    Text('One Sec pause, quotas & locks', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
-                                  ],
-                                ),
-                              ],
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  const Text('🛡️', style: TextStyle(fontSize: 18)),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('App Limits & Breathing Shield', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
+                                        Text('One Sec pause, quotas & locks', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                             Icon(Icons.chevron_right, size: 20, color: theme.textSub),
                           ],
@@ -824,9 +857,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                         Row(
                           children: [
                             IconButton(
-                              onPressed: () {
+                              onPressed: () async {
                                 if (_defaultDelaySecs > 5) {
-                                  setState(() => _defaultDelaySecs -= 5);
+                                  final next = _defaultDelaySecs - 5;
+                                  setState(() => _defaultDelaySecs = next);
+                                  await AppSettingsService.instance.setDefaultDelaySecs(next);
+                                  await ShieldService.instance.setShieldDefaults(
+                                    delaySeconds: next,
+                                    sessionMinutes: _defaultSessionMins,
+                                  );
                                 }
                               },
                               icon: Icon(Icons.remove, size: 16, color: theme.text),
@@ -837,7 +876,17 @@ class _SettingsScreenState extends State<SettingsScreen>
                               child: Text('$_defaultDelaySecs s', style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 13, color: theme.text)),
                             ),
                             IconButton(
-                              onPressed: () => setState(() => _defaultDelaySecs += 5),
+                              onPressed: () async {
+                                if (_defaultDelaySecs < 120) {
+                                  final next = _defaultDelaySecs + 5;
+                                  setState(() => _defaultDelaySecs = next);
+                                  await AppSettingsService.instance.setDefaultDelaySecs(next);
+                                  await ShieldService.instance.setShieldDefaults(
+                                    delaySeconds: next,
+                                    sessionMinutes: _defaultSessionMins,
+                                  );
+                                }
+                              },
                               icon: Icon(Icons.add, size: 16, color: theme.primaryDark),
                               style: IconButton.styleFrom(backgroundColor: theme.primary, padding: EdgeInsets.zero, minimumSize: const Size(28, 28)),
                             ),
@@ -864,9 +913,15 @@ class _SettingsScreenState extends State<SettingsScreen>
                         Row(
                           children: [
                             IconButton(
-                              onPressed: () {
+                              onPressed: () async {
                                 if (_defaultSessionMins > 1) {
-                                  setState(() => _defaultSessionMins -= 1);
+                                  final next = _defaultSessionMins - 1;
+                                  setState(() => _defaultSessionMins = next);
+                                  await AppSettingsService.instance.setDefaultSessionMins(next);
+                                  await ShieldService.instance.setShieldDefaults(
+                                    delaySeconds: _defaultDelaySecs,
+                                    sessionMinutes: next,
+                                  );
                                 }
                               },
                               icon: Icon(Icons.remove, size: 16, color: theme.text),
@@ -877,7 +932,17 @@ class _SettingsScreenState extends State<SettingsScreen>
                               child: Text('$_defaultSessionMins m', style: GoogleFonts.manrope(fontWeight: FontWeight.w900, fontSize: 13, color: theme.text)),
                             ),
                             IconButton(
-                              onPressed: () => setState(() => _defaultSessionMins += 1),
+                              onPressed: () async {
+                                if (_defaultSessionMins < 60) {
+                                  final next = _defaultSessionMins + 1;
+                                  setState(() => _defaultSessionMins = next);
+                                  await AppSettingsService.instance.setDefaultSessionMins(next);
+                                  await ShieldService.instance.setShieldDefaults(
+                                    delaySeconds: _defaultDelaySecs,
+                                    sessionMinutes: next,
+                                  );
+                                }
+                              },
                               icon: Icon(Icons.add, size: 16, color: theme.primaryDark),
                               style: IconButton.styleFrom(backgroundColor: theme.primary, padding: EdgeInsets.zero, minimumSize: const Size(28, 28)),
                             ),
@@ -887,65 +952,62 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ),
                     const SizedBox(height: 12),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
-                    _buildToggleRow('Biometric Lock', _biometricLock, (v) => setState(() => _biometricLock = v), theme),
+                    _buildToggleRow('Biometric Lock', _biometricLock, (v) async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final appSettings = AppSettingsService.instance;
+                      if (v) {
+                        final available = await appSettings.canAuthenticate();
+                        if (!available) {
+                          if (!mounted) return;
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text('Set up fingerprint, face, or screen lock on your device first.'),
+                            ),
+                          );
+                          return;
+                        }
+                        final ok = await appSettings.authenticate(
+                          reason: 'Confirm to enable Biometric Lock',
+                        );
+                        if (!ok) {
+                          if (!mounted) return;
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text('Authentication cancelled. Biometric Lock stays off.'),
+                            ),
+                          );
+                          return;
+                        }
+                      }
+                      await appSettings.setBiometricLockEnabled(v);
+                      if (!mounted) return;
+                      setState(() => _biometricLock = v);
+                    }, theme),
                     Divider(color: theme.border.withOpacity(0.3), height: 1),
                     _buildNavigationRow(
                       'Focus Guard Schedule',
                       _focusGuardWindow,
-                      () {
-                        const windows = ['5:00 PM – 8:00 PM', '9:00 AM – 12:00 PM', '8:00 PM – 11:00 PM'];
-                        final next = windows[(windows.indexOf(_focusGuardWindow) + 1) % windows.length];
-                        setState(() => _focusGuardWindow = next);
-                      },
-                      theme,
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 16),
-
-                // ── DATA & ARCHIVE ──
-                _buildSectionCard(
-                  title: 'DATA & ARCHIVE',
-                  theme: theme,
-                  children: [
-                    _buildNavigationRow(
-                      'Export Momentum Archive',
-                      'JSON',
                       () async {
-                        final habits = await HabitStorageService.loadHabits();
-                        final archive = habits.map((h) => h.toMap()).toList().toString();
-                        bool copied = false;
-                        try {
-                          await Clipboard.setData(ClipboardData(text: archive));
-                          copied = true;
-                        } catch (_) {}
-                        if (!context.mounted) return;
-                        if (copied) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Momentum archive copied (${habits.length} habits)'),
-                              backgroundColor: theme.primary,
+                        final messenger = ScaffoldMessenger.of(context);
+                        const windows = AppSettingsService.focusGuardWindows;
+                        final idx = windows.indexOf(_focusGuardWindow);
+                        final next = windows[(idx < 0 ? 0 : idx + 1) % windows.length];
+                        setState(() => _focusGuardWindow = next);
+                        await AppSettingsService.instance.setFocusGuardWindow(next);
+                        await ShieldService.instance.setFocusGuardWindow(
+                          AppSettingsService.instance.focusGuardConfig,
+                        );
+                        if (!mounted) return;
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              next == 'Off'
+                                  ? 'Focus Guard schedule turned off.'
+                                  : 'Focus Guard set to $next for controlled apps.',
                             ),
-                          );
-                        } else {
-                          showDialog(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              backgroundColor: theme.cardBg,
-                              title: Text('Momentum Archive', style: GoogleFonts.epilogue(color: theme.text, fontWeight: FontWeight.w900)),
-                              content: SingleChildScrollView(
-                                child: SelectableText(archive, style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(ctx),
-                                  child: Text('CLOSE', style: TextStyle(color: theme.primary, fontWeight: FontWeight.bold)),
-                                ),
-                              ],
-                            ),
-                          );
-                        }
+                            duration: const Duration(seconds: 2),
+                          ),
+                        );
                       },
                       theme,
                     ),
@@ -955,54 +1017,104 @@ class _SettingsScreenState extends State<SettingsScreen>
                 const SizedBox(height: 16),
 
                 // ── FAMILY LINK & PARENT OVERSIGHT ──
-                _buildSectionCard(
-                  title: 'FAMILY LINK & PARENT OVERSIGHT',
-                  theme: theme,
-                  children: [
-                    InkWell(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const FamilyScreen()),
-                        );
-                      },
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
+                AnimatedBuilder(
+                  animation: FamilyService.instance,
+                  builder: (context, _) {
+                    final pendingCount =
+                        FamilyService.instance.incomingInvites.length;
+                    return _buildSectionCard(
+                      title: 'FAMILY LINK & PARENT OVERSIGHT',
+                      theme: theme,
+                      children: [
+                        InkWell(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const FamilyScreen()),
+                            );
+                          },
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 8, horizontal: 4),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text('👨‍👩‍👧', style: TextStyle(fontSize: 20)),
-                                const SizedBox(width: 12),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Parent Dashboard & Child Pairing', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 13, color: theme.text)),
-                                    Text('Track focus hours, habits & send high-fives', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
-                                  ],
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      const Text('👨‍👩‍👧',
+                                          style: TextStyle(fontSize: 20)),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                                'Parent Dashboard & Child Pairing',
+                                                style: GoogleFonts.manrope(
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 13,
+                                                    color: theme.text)),
+                                            Text(
+                                                pendingCount > 0
+                                                    ? '$pendingCount new request${pendingCount == 1 ? '' : 's'} waiting'
+                                                    : 'Track focus hours, habits & send high-fives',
+                                                style: GoogleFonts.manrope(
+                                                    fontSize: 11,
+                                                    color: pendingCount > 0
+                                                        ? theme.accent
+                                                        : theme.textSub,
+                                                    fontWeight: pendingCount > 0
+                                                        ? FontWeight.w700
+                                                        : FontWeight.normal)),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
+                                if (pendingCount > 0) ...[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 2),
+                                    margin: const EdgeInsets.only(right: 6),
+                                    decoration: BoxDecoration(
+                                      color: theme.accent,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Text(
+                                      '$pendingCount',
+                                      style: GoogleFonts.manrope(
+                                        color: theme.onAccent,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                Icon(Icons.chevron_right,
+                                    size: 20, color: theme.textSub),
                               ],
                             ),
-                            Icon(Icons.chevron_right, size: 20, color: theme.textSub),
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
-                  ],
+                      ],
+                    );
+                  },
                 ),
 
                 const SizedBox(height: 16),
 
-                // ── TRACKING ──
+                // ── CHALLENGE & COMPETE ──
                 AnimatedBuilder(
                   animation: RivalsService.instance,
                   builder: (context, _) {
                     final rivals = RivalsService.instance;
-                    final friends = rivals.friends;
                     return _buildSectionCard(
-                      title: 'PEER TRACKING',
+                      title: 'LEADERBOARD PRIVACY',
                       theme: theme,
                       children: [
                         Container(
@@ -1099,196 +1211,60 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   ),
                                 ),
                               ],
+                              const SizedBox(height: 6),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () async {
+                                  final picked = await showCountryPickerSheet(
+                                    context,
+                                    currentCode: rivals.countryCode,
+                                  );
+                                  if (picked == null) return;
+                                  await rivals.setCountryCode(
+                                      picked.isEmpty ? null : picked);
+                                },
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 6),
+                                  child: Row(
+                                    children: [
+                                      Text(
+                                        countryFlag(rivals.countryCode),
+                                        style: const TextStyle(fontSize: 17),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          findCountry(rivals.countryCode)
+                                                  ?.name ??
+                                              'Country not set (optional)',
+                                          style: GoogleFonts.manrope(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: theme.text,
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        rivals.countryCode != null
+                                            ? 'Change'
+                                            : 'Set',
+                                        style: GoogleFonts.manrope(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: theme.primary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _trackingUserCtrl,
-                                autocorrect: false,
-                                enableSuggestions: false,
-                                style:
-                                    TextStyle(color: theme.text, fontSize: 13),
-                                onChanged: (_) {
-                                  if (_friendError != null) {
-                                    setState(() => _friendError = null);
-                                  }
-                                },
-                                decoration: InputDecoration(
-                                  hintText: 'Add friend by username',
-                                  hintStyle: TextStyle(
-                                      color: theme.textSub.withOpacity(0.5),
-                                      fontSize: 13),
-                                  prefixText: '@',
-                                  filled: true,
-                                  fillColor: theme.surfaceVariant,
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 12, vertical: 10),
-                                  border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                      borderSide: BorderSide.none),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: theme.primary,
-                                foregroundColor: theme.primaryDark,
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10)),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 16, vertical: 10),
-                              ),
-                              onPressed: _addingFriend
-                                  ? null
-                                  : () async {
-                                      setState(() {
-                                        _addingFriend = true;
-                                        _friendError = null;
-                                      });
-                                      try {
-                                        await rivals.addFriendByUsername(
-                                            _trackingUserCtrl.text);
-                                        _trackingUserCtrl.clear();
-                                        if (mounted) {
-                                          setState(
-                                              () => _addingFriend = false);
-                                        }
-                                      } on RivalsException catch (e) {
-                                        if (mounted) {
-                                          setState(() {
-                                            _addingFriend = false;
-                                            _friendError = e.message;
-                                          });
-                                        }
-                                      } catch (_) {
-                                        if (mounted) {
-                                          setState(() {
-                                            _addingFriend = false;
-                                            _friendError =
-                                                'Could not add friend.';
-                                          });
-                                        }
-                                      }
-                                    },
-                              child: Text(
-                                _addingFriend ? '...' : 'ADD',
-                                style: GoogleFonts.manrope(
-                                    fontWeight: FontWeight.w900, fontSize: 12),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (_friendError != null) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            _friendError!,
-                            style: TextStyle(color: theme.danger, fontSize: 12),
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                        if (friends.isEmpty)
-                          Text(
-                            'No friends added yet.',
-                            style: TextStyle(color: theme.textSub, fontSize: 12),
-                          )
-                        else
-                          Column(
-                            children: friends.map((f) {
-                              final pts = f.profile?.weeklyPoints;
-                              return Container(
-                                margin: const EdgeInsets.only(bottom: 6),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: theme.surfaceVariant,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.person_outline,
-                                        size: 16, color: theme.primary),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        '@${f.username}',
-                                        style: GoogleFonts.manrope(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: theme.text,
-                                        ),
-                                      ),
-                                    ),
-                                    Text(
-                                      pts != null ? '$pts pts' : 'Private',
-                                      style: TextStyle(
-                                        color: pts != null
-                                            ? AppStatsColors.yellow
-                                            : theme.textSub,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    GestureDetector(
-                                      onTap: () => rivals.removeFriend(f.uid),
-                                      child: Icon(Icons.close,
-                                          size: 16, color: theme.textSub),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }).toList(),
-                          ),
                       ],
                     );
                   },
-                ),
-
-                const SizedBox(height: 16),
-
-                // ── AI SETTINGS ──
-                _buildSectionCard(
-                  title: 'AI SETTINGS',
-                  theme: theme,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.psychology,
-                              color: _coachConfigured == true ? const Color(0xFF22C55E) : theme.textSub,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              _checkingCoach
-                                  ? 'AI Coach: Checking...'
-                                  : (_coachConfigured == true
-                                      ? 'AI Coach: Connected'
-                                      : 'AI Coach: Not configured'),
-                              style: GoogleFonts.manrope(
-                                color: theme.text,
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                        IconButton(
-                          icon: Icon(Icons.refresh, size: 18, color: theme.textSub),
-                          onPressed: _checkingCoach ? null : _checkCoachStatus,
-                        ),
-                      ],
-                    ),
-                  ],
                 ),
 
                 const SizedBox(height: 16),
@@ -1300,49 +1276,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                   children: [
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: Icon(Icons.dns_outlined, color: theme.text),
-                      title: Text('Sync Server URL', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 14, color: theme.text)),
-                      subtitle: Text(SyncService.baseUrl, style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
-                      trailing: Icon(Icons.edit, color: theme.textSub, size: 16),
-                      onTap: () {
-                        final ctrl = TextEditingController(text: SyncService.baseUrl);
-                        showDialog(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            backgroundColor: theme.cardBg,
-                            title: Text('Sync Server URL', style: GoogleFonts.epilogue(fontWeight: FontWeight.w900, color: theme.text)),
-                            content: TextField(
-                              controller: ctrl,
-                              style: TextStyle(color: theme.text, fontSize: 13),
-                              decoration: InputDecoration(
-                                hintText: 'http://192.168.1.10:8080',
-                                hintStyle: TextStyle(color: theme.textSub),
-                                filled: true,
-                                fillColor: theme.surfaceVariant,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                              ),
-                            ),
-                            actions: [
-                              TextButton(onPressed: () => Navigator.pop(ctx), child: Text('Cancel', style: TextStyle(color: theme.textSub))),
-                              ElevatedButton(
-                                style: ElevatedButton.styleFrom(backgroundColor: theme.primary, foregroundColor: theme.primaryDark),
-                                onPressed: () async {
-                                  await SyncService.setBaseUrl(ctrl.text);
-                                  if (ctx.mounted) Navigator.pop(ctx);
-                                  if (mounted) setState(() {});
-                                },
-                                child: const Text('Save'),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                    Divider(color: theme.border.withOpacity(0.3), height: 1),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
                       leading: Icon(Icons.cloud_sync, color: theme.primary),
-                      title: Text('☁️ Sync with Web App', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 14, color: theme.primary)),
+                      title: Text('Sync now', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 14, color: theme.primary)),
+                      subtitle: Text('Back up your habits to cloud', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
                       trailing: Icon(Icons.chevron_right, color: theme.textSub, size: 18),
                       onTap: _syncWithServer,
                     ),
@@ -1350,7 +1286,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(Icons.download, color: theme.text),
-                      title: Text('Export my data', style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 14, color: theme.text)),
+                      title: Text(
+                        AppLocalizations.of(context).exportArchive,
+                        style: GoogleFonts.manrope(fontWeight: FontWeight.bold, fontSize: 14, color: theme.text),
+                      ),
+                      subtitle: Text('JSON backup', style: GoogleFonts.manrope(fontSize: 11, color: theme.textSub)),
                       trailing: Icon(Icons.chevron_right, color: theme.textSub, size: 18),
                       onTap: _exportData,
                     ),
@@ -1396,7 +1336,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 // Footer
                 Center(
                   child: Text(
-                    'PeakMomentum · v2.5 · Built by Sameer\nObsidian OS Edition',
+                    'PeakMomentum · v1.0.9',
                     textAlign: TextAlign.center,
                     style: GoogleFonts.manrope(color: theme.textSub, fontSize: 11, fontWeight: FontWeight.bold, height: 1.5),
                   ),

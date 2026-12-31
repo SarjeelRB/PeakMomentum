@@ -1,4 +1,4 @@
-const CACHE = 'peakmomentum-v29';
+const CACHE = 'peakmomentum-v31';
 const ASSETS = [
   '/',
   '/app.html',
@@ -41,6 +41,13 @@ self.addEventListener('activate', e => {
   self.clients.claim();
 });
 
+function isCodeAsset(url) {
+  return (
+    url.origin === self.location.origin &&
+    /\.(js|css|html|json)$/i.test(url.pathname)
+  );
+}
+
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
 
@@ -48,11 +55,29 @@ self.addEventListener('fetch', e => {
     e.respondWith(
       fetch(e.request)
         .then(response => {
-          const copy = response.clone();
-          caches.open(CACHE).then(cache => cache.put('/app.html', copy));
+          if (response && response.status === 200) {
+            const copy = response.clone();
+            caches.open(CACHE).then(cache => cache.put('/app.html', copy));
+          }
           return response;
         })
         .catch(() => caches.match(e.request).then(cached => cached || caches.match('/app.html')))
+    );
+    return;
+  }
+
+  const reqUrl = new URL(e.request.url);
+  if (isCodeAsset(reqUrl)) {
+    e.respondWith(
+      fetch(e.request)
+        .then(response => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const copy = response.clone();
+            caches.open(CACHE).then(cache => cache.put(e.request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(e.request))
     );
     return;
   }

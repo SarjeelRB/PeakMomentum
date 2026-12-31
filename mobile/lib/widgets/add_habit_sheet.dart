@@ -142,7 +142,7 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
       if (!_targetEdited && res.target != null && res.target! > 0) {
         _target = res.target!;
         if (_selectedUnit == 'STEP') {
-          final intVal = _target.round().clamp(1, 100);
+          final intVal = _target.round().clamp(1, 1000000);
           _target = intVal.toDouble();
           if (!_stepChips.contains(intVal)) {
             _stepChips.add(intVal);
@@ -163,53 +163,14 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
   }
 
   Future<void> _promptCustomTarget({required bool isStep}) async {
-    final theme = ThemeService.instance.current;
-    final ctrl = TextEditingController(
-      text: HabitDetector.formatNumber(_target),
-    );
     final raw = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: theme.cardBg,
-        title: Text(
-          isStep ? 'Custom Checkpoints (1–100)' : 'Custom Target ($_selectedUnit)',
-          style: GoogleFonts.epilogue(
-            color: theme.text,
-            fontWeight: FontWeight.w800,
-            fontSize: 18,
-          ),
-        ),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: TextInputType.numberWithOptions(decimal: !isStep),
-          style: GoogleFonts.manrope(color: theme.text, fontWeight: FontWeight.w700),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: theme.surfaceVariant,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text('Cancel', style: GoogleFonts.manrope(color: theme.textSub)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: theme.primary,
-              foregroundColor: theme.primaryDark,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
-            child: Text('Set', style: GoogleFonts.manrope(fontWeight: FontWeight.w800)),
-          ),
-        ],
+      builder: (_) => _CustomTargetDialog(
+        title: isStep ? 'Custom Checkpoints (1–100)' : 'Custom Target ($_selectedUnit)',
+        initialText: HabitDetector.formatNumber(_target),
+        isStep: isStep,
       ),
     );
-    ctrl.dispose();
 
     if (raw == null || raw.isEmpty || !mounted) return;
     final parsed = double.tryParse(raw);
@@ -955,6 +916,76 @@ class _AddHabitSheetState extends State<AddHabitSheet> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CustomTargetDialog extends StatefulWidget {
+  final String title;
+  final String initialText;
+  final bool isStep;
+
+  const _CustomTargetDialog({
+    required this.title,
+    required this.initialText,
+    required this.isStep,
+  });
+
+  @override
+  State<_CustomTargetDialog> createState() => _CustomTargetDialogState();
+}
+
+class _CustomTargetDialogState extends State<_CustomTargetDialog> {
+  late final TextEditingController _ctrl =
+      TextEditingController(text: widget.initialText);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ThemeService.instance.current;
+    return AlertDialog(
+      backgroundColor: theme.cardBg,
+      title: Text(
+        widget.title,
+        style: GoogleFonts.epilogue(
+          color: theme.text,
+          fontWeight: FontWeight.w800,
+          fontSize: 18,
+        ),
+      ),
+      content: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        keyboardType: TextInputType.numberWithOptions(decimal: !widget.isStep),
+        style: GoogleFonts.manrope(color: theme.text, fontWeight: FontWeight.w700),
+        decoration: InputDecoration(
+          filled: true,
+          fillColor: theme.surfaceVariant,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide.none,
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('Cancel', style: GoogleFonts.manrope(color: theme.textSub)),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: theme.primary,
+            foregroundColor: theme.primaryDark,
+          ),
+          onPressed: () => Navigator.of(context).pop(_ctrl.text.trim()),
+          child: Text('Set', style: GoogleFonts.manrope(fontWeight: FontWeight.w800)),
+        ),
+      ],
     );
   }
 }
