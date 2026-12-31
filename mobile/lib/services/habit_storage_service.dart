@@ -213,6 +213,11 @@ class HabitStorageService {
       final habits = await loadHabits();
       final history = await loadHistory();
       final storedStreak = prefs.getInt(_streakKey) ?? 0;
+      final lastReset = prefs.getString(_lastResetKey);
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      if (lastReset != null && lastReset != today) {
+        return storedStreak; // wait for the daily reset
+      }
       final availableFreezes = await loadStreakFreezes();
       final alreadyFrozen = await loadFrozenDates();
 

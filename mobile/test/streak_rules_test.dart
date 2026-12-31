@@ -128,6 +128,91 @@ void main() {
       expect(await HabitStorageService.loadStreakFreezes(), 1);
     });
 
+    test('miss 3 consecutive days breaks streak and uses no freeze', () async {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final history = {
+        _dateKey(today.subtract(const Duration(days: 1))): {
+          'done': 0,
+          'total': 3,
+          'pct': 0,
+        },
+        _dateKey(today.subtract(const Duration(days: 2))): {
+          'done': 0,
+          'total': 3,
+          'pct': 0,
+        },
+        _dateKey(today.subtract(const Duration(days: 3))): {
+          'done': 0,
+          'total': 3,
+          'pct': 0,
+        },
+        _dateKey(today.subtract(const Duration(days: 4))): {
+          'done': 3,
+          'total': 3,
+          'pct': 100,
+        },
+      };
+
+      SharedPreferences.setMockInitialValues({
+        'pm_habits': jsonEncode([
+          {'id': '1', 'name': 'Read', 'done': false},
+          {'id': '2', 'name': 'Walk', 'done': false},
+          {'id': '3', 'name': 'Meditate', 'done': false},
+        ]),
+        'pm_history': jsonEncode(history),
+        'pm_streak': 5,
+        'pm_streak_freezes': 2,
+      });
+
+      final streak = await HabitStorageService.recalculateStreak();
+      expect(streak, 0);
+      expect(await HabitStorageService.loadStreakFreezes(), 2);
+      expect(await HabitStorageService.loadFrozenDates(), isEmpty);
+    });
+
+    test(
+        'opening Progress first on a new day before daily reset does not consume a freeze',
+        () async {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final yesterdayKey = _dateKey(today.subtract(const Duration(days: 1)));
+      final twoDaysAgoKey = _dateKey(today.subtract(const Duration(days: 2)));
+
+      // Yesterday's completed habit is still in pm_habits (not archived yet)
+      // because checkDailyReset has not run yet.
+      SharedPreferences.setMockInitialValues({
+        'pm_last_reset': yesterdayKey,
+        'pm_habits': jsonEncode([
+          {'id': '1', 'name': 'Read', 'done': true},
+          {'id': '2', 'name': 'Walk', 'done': false},
+          {'id': '3', 'name': 'Meditate', 'done': false},
+        ]),
+        'pm_history': jsonEncode({
+          twoDaysAgoKey: {'done': 2, 'total': 3, 'pct': 67},
+        }),
+        'pm_streak': 2,
+        'pm_streak_freezes': 2,
+      });
+
+      // Step 1: Progress calls recalculateStreak() before checkDailyReset.
+      final beforeReset = await HabitStorageService.recalculateStreak();
+      expect(beforeReset, 2);
+      expect(await HabitStorageService.loadStreakFreezes(), 2);
+      expect(await HabitStorageService.loadFrozenDates(), isEmpty);
+
+      // Step 2: Habits runs checkDailyReset (archives yesterday's 1/3 done),
+      // then calls recalculateStreak().
+      final loaded = await HabitStorageService.loadHabits();
+      final afterResetHabits = await HabitStorageService.checkDailyReset(loaded);
+      await HabitStorageService.saveHabits(afterResetHabits);
+      final afterReset = await HabitStorageService.recalculateStreak();
+
+      expect(afterReset, 2);
+      expect(await HabitStorageService.loadStreakFreezes(), 2);
+      expect(await HabitStorageService.loadFrozenDates(), isEmpty);
+    });
+
     test('does not waste freezes when there is no earlier active day', () {
       final res = HabitStorageService.calculateRegularStreakWithFreezes(
         todayDone: false,
