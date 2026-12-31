@@ -51,6 +51,7 @@ void main() {
         ]),
         'pm_history': jsonEncode(history),
         'pm_streak': 0,
+        'pm_streak_freezes': 0,
       });
 
       final beforeToday = await HabitStorageService.recalculateStreak();
@@ -65,10 +66,107 @@ void main() {
         ]),
         'pm_history': jsonEncode(history),
         'pm_streak': beforeToday,
+        'pm_streak_freezes': 0,
       });
 
       final afterOneToday = await HabitStorageService.recalculateStreak();
       expect(afterOneToday, 4);
+    });
+  });
+
+  group('Streak freezes', () {
+    test('bridges a missed day, consumes 1 freeze, and does not charge twice',
+        () async {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final missedKey = _dateKey(today.subtract(const Duration(days: 2)));
+      final history = {
+        _dateKey(today.subtract(const Duration(days: 1))): {
+          'done': 1,
+          'total': 3,
+          'pct': 33,
+        },
+        // day -2 is missed (done: 0)
+        missedKey: {
+          'done': 0,
+          'total': 3,
+          'pct': 0,
+        },
+        _dateKey(today.subtract(const Duration(days: 3))): {
+          'done': 3,
+          'total': 3,
+          'pct': 100,
+        },
+        _dateKey(today.subtract(const Duration(days: 4))): {
+          'done': 2,
+          'total': 3,
+          'pct': 67,
+        },
+      };
+
+      SharedPreferences.setMockInitialValues({
+        'pm_habits': jsonEncode([
+          {'id': '1', 'name': 'Read', 'done': false},
+          {'id': '2', 'name': 'Walk', 'done': false},
+          {'id': '3', 'name': 'Meditate', 'done': false},
+        ]),
+        'pm_history': jsonEncode(history),
+        'pm_streak': 0,
+        'pm_streak_freezes': 2,
+      });
+
+      final firstRun = await HabitStorageService.recalculateStreak();
+      // Counts active days (-1, -3, -4 = 3); missed day -2 bridges without +1.
+      expect(firstRun, 3);
+      expect(await HabitStorageService.loadStreakFreezes(), 1);
+      final frozen = await HabitStorageService.loadFrozenDates();
+      expect(frozen, contains(missedKey));
+
+      // Calling recalculateStreak again must be idempotent (still 1 freeze left).
+      final secondRun = await HabitStorageService.recalculateStreak();
+      expect(secondRun, 3);
+      expect(await HabitStorageService.loadStreakFreezes(), 1);
+    });
+
+    test('does not waste freezes when there is no earlier active day', () {
+      final res = HabitStorageService.calculateRegularStreakWithFreezes(
+        todayDone: false,
+        history: {
+          '2026-12-30': {'done': 0, 'total': 3, 'pct': 0},
+        },
+        availableFreezes: 2,
+        alreadyFrozenDates: const {},
+        now: DateTime(2026, 12, 31),
+      );
+      expect(res.streak, 0);
+      expect(res.freezesLeft, 2);
+      expect(res.frozenDates, isEmpty);
+    });
+
+    test('frozen days never count toward zero-miss perfectStreak', () {
+      final now = DateTime(2026, 12, 31);
+      final history = {
+        _dateKey(now.subtract(const Duration(days: 1))): {
+          'done': 0,
+          'total': 3,
+          'pct': 0,
+          'frozen': true,
+        },
+        _dateKey(now.subtract(const Duration(days: 2))): {
+          'done': 3,
+          'total': 3,
+          'pct': 100,
+        },
+      };
+      expect(
+        HabitStorageService.calculatePerfectStreak(
+          todayHasHabits: true,
+          todayAllDone: true,
+          history: history,
+          now: now,
+        ),
+        1,
+      );
     });
   });
 
