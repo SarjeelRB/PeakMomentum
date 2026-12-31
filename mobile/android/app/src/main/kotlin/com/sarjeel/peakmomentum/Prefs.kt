@@ -63,6 +63,10 @@ object Prefs {
                 .putString(KEY_USAGE_MS, "{}")
                 .putString(KEY_OPEN_COUNTS, "{}")
                 .putString(KEY_TEMP_ALLOW, "{}")
+                // Whole-day local blocks expire at midnight (next day start).
+                // KEY_TIMED_BLOCKS are intentionally kept so 30m/custom blocks
+                // started before midnight finish their full duration.
+                .putString(KEY_BLOCKED_APPS, "[]")
                 .putInt(KEY_BLOCKED_ATTEMPTS, 0)
                 .putInt(KEY_TASK_UNLOCKS_COUNT, 0)
                 .putString(KEY_REWARDED_HABIT_IDS, "[]")
@@ -113,6 +117,7 @@ object Prefs {
     }
 
     fun getLocalBlockedApps(context: Context): Set<String> {
+        ensureToday(context)
         val raw = prefs(context).getString(KEY_BLOCKED_APPS, "[]") ?: "[]"
         return try {
             val arr = JSONArray(raw)

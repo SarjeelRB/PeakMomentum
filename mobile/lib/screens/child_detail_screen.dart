@@ -1488,160 +1488,452 @@ class _LimitsTab extends StatefulWidget {
 }
 
 class _LimitsTabState extends State<_LimitsTab> {
+  ({Color color, IconData icon}) _appVisualFor(UsageAppEntry app) {
+    final lower = '${app.category} ${app.label} ${app.package}'.toLowerCase();
+    if (lower.contains('video') ||
+        lower.contains('youtube') ||
+        lower.contains('netflix') ||
+        lower.contains('reels')) {
+      return (color: const Color(0xFFFF5E5B), icon: Icons.play_circle_fill_rounded);
+    }
+    if (lower.contains('social') ||
+        lower.contains('instagram') ||
+        lower.contains('whatsapp') ||
+        lower.contains('snapchat') ||
+        lower.contains('facebook')) {
+      return (color: const Color(0xFFB388FF), icon: Icons.forum_rounded);
+    }
+    if (lower.contains('game') || lower.contains('pubg') || lower.contains('play')) {
+      return (color: const Color(0xFF4ADE80), icon: Icons.sports_esports_rounded);
+    }
+    if (lower.contains('audio') || lower.contains('music') || lower.contains('spotify')) {
+      return (color: const Color(0xFF38BDF8), icon: Icons.music_note_rounded);
+    }
+    if (lower.contains('prod') || lower.contains('docs') || lower.contains('study')) {
+      return (color: const Color(0xFFFFB43C), icon: Icons.work_rounded);
+    }
+    return (color: const Color(0xFFFF906A), icon: Icons.apps_rounded);
+  }
+
   Future<void> _showAddOrEditLimitDialog({ParentAppLimit? existing}) async {
     final theme = ThemeService.instance.current;
     final pkgCtrl = TextEditingController(text: existing?.packageName ?? '');
+    final searchCtrl = TextEditingController();
     int dailyMinutes = existing?.dailyMinutes ?? 30;
     int maxOpens = existing?.maxOpens ?? 6;
     bool blocked = existing?.blocked ?? false;
     String? selectedPkg = existing?.packageName;
+    String query = '';
 
-    await showDialog<void>(
+    await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: theme.cardBg,
-          title: Text(
-            existing != null ? 'Edit App Limit' : 'Set App Limit',
-            style: GoogleFonts.epilogue(
-              color: theme.text,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (existing == null && widget.knownApps.isNotEmpty) ...[
-                  Text(
-                    'Pick from ${widget.link.childName}\'s apps',
-                    style: GoogleFonts.manrope(
-                      color: theme.textSub,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  DropdownButtonFormField<String>(
-                    value: selectedPkg,
-                    dropdownColor: theme.cardBg,
-                    decoration: InputDecoration(
-                      filled: true,
-                      fillColor: theme.surfaceVariant,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide.none,
+        builder: (ctx, setSheetState) {
+          final filteredApps = widget.knownApps.where((a) {
+            if (query.isEmpty) return true;
+            final q = query.toLowerCase();
+            return a.label.toLowerCase().contains(q) ||
+                a.package.toLowerCase().contains(q);
+          }).toList();
+
+          return DraggableScrollableSheet(
+            initialChildSize: existing == null ? 0.86 : 0.62,
+            minChildSize: 0.48,
+            maxChildSize: 0.94,
+            expand: false,
+            builder: (_, scrollCtrl) => Container(
+              decoration: BoxDecoration(
+                color: theme.surface,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(28)),
+                border: Border(top: BorderSide(color: theme.hairline)),
+              ),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                12,
+                20,
+                MediaQuery.of(ctx).viewInsets.bottom + 20,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.textSub.withOpacity(0.35),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                     ),
-                    hint: Text('Select an app',
-                        style: GoogleFonts.manrope(color: theme.textSub)),
-                    items: widget.knownApps
-                        .map((a) => DropdownMenuItem(
-                              value: a.package,
-                              child: Text(a.label,
-                                  style:
-                                      GoogleFonts.manrope(color: theme.text)),
-                            ))
-                        .toList(),
-                    onChanged: (v) {
-                      setDialogState(() {
-                        selectedPkg = v;
-                        if (v != null) pkgCtrl.text = v;
-                      });
-                    },
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: theme.accent.withOpacity(0.14),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.shield_rounded,
+                          color: theme.accent,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              existing != null
+                                  ? 'Edit App Limit'
+                                  : 'Control ${widget.link.childName}\'s Apps',
+                              style: GoogleFonts.epilogue(
+                                color: theme.text,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            Text(
+                              'Synced automatically when their phone is online',
+                              style: GoogleFonts.manrope(
+                                color: theme.textSub,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        icon: Icon(Icons.close_rounded, color: theme.textSub),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Expanded(
+                    child: ListView(
+                      controller: scrollCtrl,
+                      children: [
+                        if (existing == null && widget.knownApps.isNotEmpty) ...[
+                          TextField(
+                            controller: searchCtrl,
+                            style: GoogleFonts.manrope(
+                              color: theme.text,
+                              fontSize: 13.5,
+                            ),
+                            onChanged: (v) =>
+                                setSheetState(() => query = v.trim()),
+                            decoration: InputDecoration(
+                              hintText:
+                                  'Search ${widget.link.childName}\'s apps...',
+                              hintStyle: GoogleFonts.manrope(
+                                color: theme.textSub,
+                                fontSize: 13,
+                              ),
+                              prefixIcon: Icon(
+                                Icons.search_rounded,
+                                color: theme.accent,
+                                size: 20,
+                              ),
+                              filled: true,
+                              fillColor: theme.cardBg,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(color: theme.hairline),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(color: theme.hairline),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          ...filteredApps.map((a) {
+                            final visual = _appVisualFor(a);
+                            final isSelected = selectedPkg == a.package;
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? visual.color.withOpacity(0.12)
+                                    : theme.cardBg,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? visual.color
+                                      : theme.hairline,
+                                  width: isSelected ? 1.4 : 1.0,
+                                ),
+                              ),
+                              child: Material(
+                                color: Colors.transparent,
+                                borderRadius: BorderRadius.circular(16),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(16),
+                                  onTap: () {
+                                    setSheetState(() {
+                                      selectedPkg = a.package;
+                                      pkgCtrl.text = a.package;
+                                    });
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 11,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 42,
+                                          height: 42,
+                                          decoration: BoxDecoration(
+                                            color: visual.color.withOpacity(0.18),
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color:
+                                                  visual.color.withOpacity(0.4),
+                                            ),
+                                          ),
+                                          child: Icon(
+                                            visual.icon,
+                                            color: visual.color,
+                                            size: 22,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                a.label,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: GoogleFonts.manrope(
+                                                  color: theme.text,
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                              Text(
+                                                '${a.minutes}m used · ${a.opens} opens · ${a.category}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: GoogleFonts.manrope(
+                                                  color: theme.textSub,
+                                                  fontSize: 11.5,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Icon(
+                                          isSelected
+                                              ? Icons.check_circle_rounded
+                                              : Icons.radio_button_unchecked_rounded,
+                                          color: isSelected
+                                              ? visual.color
+                                              : theme.textSub.withOpacity(0.5),
+                                          size: 22,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }),
+                          const SizedBox(height: 10),
+                        ],
+                        TextField(
+                          controller: pkgCtrl,
+                          readOnly: existing != null,
+                          style: GoogleFonts.manrope(
+                            color: theme.text,
+                            fontSize: 13,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: 'App package name',
+                            hintText: 'com.instagram.android',
+                            labelStyle:
+                                GoogleFonts.manrope(color: theme.textSub),
+                            filled: true,
+                            fillColor: theme.cardBg,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide(color: theme.hairline),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide(color: theme.hairline),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: theme.cardBg,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: theme.hairline),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    'Daily time limit',
+                                    style: GoogleFonts.manrope(
+                                      color: theme.text,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                  Text(
+                                    '$dailyMinutes min',
+                                    style: GoogleFonts.epilogue(
+                                      color: theme.accent,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Slider(
+                                value: dailyMinutes.toDouble().clamp(5, 240),
+                                min: 5,
+                                max: 240,
+                                divisions: 47,
+                                activeColor: theme.accent,
+                                onChanged: (v) => setSheetState(
+                                    () => dailyMinutes = v.round()),
+                              ),
+                              const SizedBox(height: 6),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    'Max opens per day',
+                                    style: GoogleFonts.manrope(
+                                      color: theme.text,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                  Text(
+                                    '$maxOpens opens',
+                                    style: GoogleFonts.epilogue(
+                                      color: theme.accent,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Slider(
+                                value: maxOpens.toDouble().clamp(1, 30),
+                                min: 1,
+                                max: 30,
+                                divisions: 29,
+                                activeColor: theme.accent,
+                                onChanged: (v) =>
+                                    setSheetState(() => maxOpens = v.round()),
+                              ),
+                              const Divider(),
+                              SwitchListTile.adaptive(
+                                contentPadding: EdgeInsets.zero,
+                                activeColor: AppStatsColors.rose,
+                                title: Text(
+                                  'Always block this app',
+                                  style: GoogleFonts.manrope(
+                                    color: theme.text,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  'Blocks immediately regardless of time used',
+                                  style: GoogleFonts.manrope(
+                                    color: theme.textSub,
+                                    fontSize: 11.5,
+                                  ),
+                                ),
+                                value: blocked,
+                                onChanged: (v) =>
+                                    setSheetState(() => blocked = v),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: theme.accent,
+                        foregroundColor: theme.onAccent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      onPressed: () async {
+                        final pkg = pkgCtrl.text.trim();
+                        if (pkg.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content:
+                                  Text('Select an app or enter a package name.'),
+                            ),
+                          );
+                          return;
+                        }
+                        Navigator.of(ctx).pop();
+                        await FamilyService.instance.setChildAppLimit(
+                          widget.link.id,
+                          pkg,
+                          dailyMinutes: dailyMinutes,
+                          maxOpens: maxOpens,
+                          blocked: blocked,
+                        );
+                      },
+                      child: Text(
+                        blocked
+                            ? 'Block This App'
+                            : 'Save Limit ($dailyMinutes min/day)',
+                        style: GoogleFonts.manrope(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
-                TextField(
-                  controller: pkgCtrl,
-                  readOnly: existing != null,
-                  style: GoogleFonts.manrope(color: theme.text, fontSize: 13),
-                  decoration: InputDecoration(
-                    labelText: 'Package name',
-                    hintText: 'com.instagram.android',
-                    labelStyle: GoogleFonts.manrope(color: theme.textSub),
-                    filled: true,
-                    fillColor: theme.surfaceVariant,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'Daily limit: $dailyMinutes min',
-                  style: GoogleFonts.manrope(
-                      color: theme.text, fontWeight: FontWeight.w700),
-                ),
-                Slider(
-                  value: dailyMinutes.toDouble().clamp(5, 240),
-                  min: 5,
-                  max: 240,
-                  divisions: 47,
-                  activeColor: theme.accent,
-                  onChanged: (v) =>
-                      setDialogState(() => dailyMinutes = v.round()),
-                ),
-                Text(
-                  'Max opens per day: $maxOpens',
-                  style: GoogleFonts.manrope(
-                      color: theme.text, fontWeight: FontWeight.w700),
-                ),
-                Slider(
-                  value: maxOpens.toDouble().clamp(1, 30),
-                  min: 1,
-                  max: 30,
-                  divisions: 29,
-                  activeColor: theme.accent,
-                  onChanged: (v) => setDialogState(() => maxOpens = v.round()),
-                ),
-                SwitchListTile.adaptive(
-                  contentPadding: EdgeInsets.zero,
-                  activeColor: AppStatsColors.rose,
-                  title: Text(
-                    'Always block this app',
-                    style: GoogleFonts.manrope(
-                      color: theme.text,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  value: blocked,
-                  onChanged: (v) => setDialogState(() => blocked = v),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: Text('Cancel',
-                  style: GoogleFonts.manrope(color: theme.textSub)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: theme.accent,
-                foregroundColor: theme.onAccent,
               ),
-              onPressed: () async {
-                final pkg = pkgCtrl.text.trim();
-                if (pkg.isEmpty) return;
-                Navigator.of(ctx).pop();
-                await FamilyService.instance.setChildAppLimit(
-                  widget.link.id,
-                  pkg,
-                  dailyMinutes: dailyMinutes,
-                  maxOpens: maxOpens,
-                  blocked: blocked,
-                );
-              },
-              child: Text('Save',
-                  style: GoogleFonts.manrope(fontWeight: FontWeight.w800)),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

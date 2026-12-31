@@ -9,8 +9,13 @@ class ShieldApp {
     int? customMinutes,
     int? nowMs,
   }) {
-    if (blockMode == modeWholeDay) return 0;
     final base = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+    if (blockMode == modeWholeDay) {
+      final now = DateTime.fromMillisecondsSinceEpoch(base);
+      // Expires at 12:01 AM the next day (local time).
+      return DateTime(now.year, now.month, now.day + 1, 0, 1)
+          .millisecondsSinceEpoch;
+    }
     if (blockMode == modeCustom && customMinutes != null && customMinutes > 0) {
       return base + customMinutes * 60 * 1000;
     }

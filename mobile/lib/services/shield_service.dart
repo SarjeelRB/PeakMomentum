@@ -541,6 +541,19 @@ class ShieldService extends ChangeNotifier {
   Future<void> syncNativeConfig() async {
     if (!isSupported) return;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
+    var expiredAny = false;
+    for (final app in _apps) {
+      if (app.isHardLocked && app.blockedUntilMs > 0 && nowMs >= app.blockedUntilMs) {
+        app.isHardLocked = false;
+        app.blockMode = ShieldApp.modeThirtyMinutes;
+        app.blockedUntilMs = 0;
+        expiredAny = true;
+      }
+    }
+    if (expiredAny) {
+      await _save();
+      notifyListeners();
+    }
     final hardBlocked = _apps
         .where((a) => a.isProtected && a.isHardLocked)
         .map((a) => a.id)

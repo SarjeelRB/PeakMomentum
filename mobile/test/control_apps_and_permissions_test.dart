@@ -1,22 +1,48 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:peakmomentum/models/habit.dart';
 import 'package:peakmomentum/models/shield_app.dart';
 import 'package:peakmomentum/services/family_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  group('Habit.defaultHabits clean first launch', () {
+    test('no starter habit is pre-completed or has fake progress', () {
+      final defaults = Habit.defaultHabits();
+      expect(defaults, isNotEmpty);
+      for (final h in defaults) {
+        expect(h.done, isFalse, reason: '${h.name} should start incomplete');
+        expect(h.progress, 0.0, reason: '${h.name} should start at 0 progress');
+      }
+    });
+  });
+
   group('ShieldApp.resolveBlockedUntilMs', () {
     const baseMs = 1700000000000;
 
-    test('whole day returns 0 (hard lock)', () {
+    test('whole day expires at 12:01 AM next day (local time)', () {
+      final start = DateTime(2026, 12, 30, 14, 30);
+      final expected = DateTime(2026, 12, 31, 0, 1).millisecondsSinceEpoch;
       expect(
         ShieldApp.resolveBlockedUntilMs(
           ShieldApp.modeWholeDay,
           customMinutes: 60,
-          nowMs: baseMs,
+          nowMs: start.millisecondsSinceEpoch,
         ),
-        0,
+        expected,
+      );
+    });
+
+    test('30m block started at 11:50 PM continues past midnight to 12:20 AM', () {
+      final lateNight = DateTime(2026, 12, 30, 23, 50);
+      final expected = DateTime(2026, 12, 31, 0, 20).millisecondsSinceEpoch;
+      expect(
+        ShieldApp.resolveBlockedUntilMs(
+          ShieldApp.modeThirtyMinutes,
+          nowMs: lateNight.millisecondsSinceEpoch,
+        ),
+        expected,
       );
     });
 
