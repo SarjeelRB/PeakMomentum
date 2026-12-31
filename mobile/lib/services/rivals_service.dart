@@ -728,6 +728,42 @@ class RivalsService extends ChangeNotifier {
       }
     }
 
+    // Automatically include other opted-in users so Momentum Arena shows real
+    // players even without manual @username adding (uses existing index).
+    final seenUids = entries.map((e) => e.uid).toSet();
+    try {
+      final snap = await _db
+          .collection('publicProfiles')
+          .where('showOnLeaderboards', isEqualTo: true)
+          .orderBy('streak', descending: true)
+          .limit(20)
+          .get();
+      for (final doc in snap.docs) {
+        if (seenUids.contains(doc.id)) continue;
+        final p = PublicProfile.fromMap(doc.id, doc.data());
+        if (p.username.isEmpty) continue;
+        final isCurrentWeek = p.weekId == myStats.weekId;
+        final pts = isCurrentWeek ? p.weeklyPoints : 0;
+        entries.add(ArenaEntry(
+          uid: p.uid,
+          username: p.username,
+          level: p.level,
+          streak: p.streak,
+          weeklyPoints: pts,
+          tier: ArenaTierConfig.forPoints(pts).name,
+          isMe: false,
+          totalHabitsDone: p.totalHabitsDone,
+          forgedBadgesCount: p.forgedBadgesCount,
+          bestStreak: p.bestStreak,
+          countryCode: p.countryCode,
+          updatedAt: p.updatedAt,
+        ));
+        seenUids.add(p.uid);
+      }
+    } catch (_) {
+      // Keep friends + self if offline or query temporarily unavailable.
+    }
+
     entries.sort((a, b) {
       final st = b.streak.compareTo(a.streak);
       if (st != 0) return st;

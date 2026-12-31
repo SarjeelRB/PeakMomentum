@@ -454,52 +454,26 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
           },
           onLongPress: () => _showBadgeSheet(context, b, theme),
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(14),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 7, vertical: 2.5),
-                      decoration: BoxDecoration(
-                        color: b.color.withOpacity(0.18),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        b.rarity.label,
-                        style: theme.caption.copyWith(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.7,
-                          color: b.color,
-                        ),
-                      ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 7, vertical: 2.5),
+                  decoration: BoxDecoration(
+                    color: b.color.withOpacity(0.16),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    b.rarity.label.toUpperCase(),
+                    style: theme.caption.copyWith(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.8,
+                      color: b.color,
                     ),
-                    if (!b.isUnlocked)
-                      Container(
-                        width: 22,
-                        height: 22,
-                        decoration: BoxDecoration(
-                          color: b.color.withOpacity(0.14),
-                          shape: BoxShape.circle,
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          Icons.lock_rounded,
-                          size: 12,
-                          color: b.color,
-                        ),
-                      )
-                    else
-                      Icon(
-                        Icons.auto_awesome_rounded,
-                        size: 15,
-                        color: b.color,
-                      ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: 8),
                 _buildRarityTile(b, theme, size: 48, iconSize: 24),
@@ -507,11 +481,11 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                 Text(
                   b.title,
                   style: theme.bodyStrong.copyWith(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     height: 1.18,
                     color: theme.text,
                   ),
-                  textAlign: TextAlign.center,
+                  textAlign: TextAlign.left,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -522,7 +496,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                     fontSize: 11,
                     color: theme.textSecondary,
                   ),
-                  textAlign: TextAlign.center,
+                  textAlign: TextAlign.left,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -2095,18 +2069,16 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                           ? const Color(0xFFD98A54)
                           : theme.textSecondary;
               return Container(
-                margin: const EdgeInsets.only(bottom: 8),
+                margin: const EdgeInsets.only(bottom: 6),
                 decoration: BoxDecoration(
                   color: item.isMe
-                      ? theme.accent.withOpacity(0.12)
-                      : isDark
-                          ? const Color(0xFF0E0E0E)
-                          : theme.surfaceHigh,
+                      ? theme.accent.withOpacity(0.10)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(14),
                   border: item.isMe
                       ? Border.all(
-                          color: theme.accent.withOpacity(0.55),
-                          width: 1.2,
+                          color: theme.accent,
+                          width: 1.5,
                         )
                       : null,
                 ),
@@ -2765,6 +2737,18 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
           ),
           const SizedBox(height: 12),
           body,
+          const SizedBox(height: 12),
+          Center(
+            child: Text(
+              'Their journey started somewhere too. 🚀',
+              style: theme.caption.copyWith(
+                color: theme.textSecondary,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ),
         ],
       ),
     );

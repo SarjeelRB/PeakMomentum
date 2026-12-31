@@ -32,6 +32,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
   int _todayMinutes = 0;
   int _weekMinutes = 0;
   bool _isLoading = true;
+  DateTime? _timerEndAt;
 
   bool _usageLoading = true;
   bool _hasUsageAccess = false;
@@ -52,6 +53,7 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _syncTimerWithClock();
       if (ShieldService.instance.isSupported) {
         ShieldService.instance.refreshUsageToday();
       }
@@ -160,48 +162,67 @@ class _FocusScreenState extends State<FocusScreen> with WidgetsBindingObserver {
     });
   }
 
-  void _toggleTimer() {
-    final theme = ThemeService.instance.current;
+  void _syncTimerWithClock() {
+    if (!_isRunning || _timerEndAt == null) return;
+    final secsLeft =
+        _timerEndAt!.difference(DateTime.now()).inSeconds;
+    if (secsLeft <= 0) {
+      _completeFocusSession();
+    } else if (mounted) {
+      setState(() => _remainingSeconds = secsLeft);
+    }
+  }
 
+  void _completeFocusSession() {
+    _timer?.cancel();
+    _timerEndAt = null;
+    final theme = ThemeService.instance.current;
+    final completedMins = _selectedMinutes;
+    setState(() {
+      _isRunning = false;
+      _todaySessions++;
+      _todayMinutes += completedMins;
+      _weekMinutes += completedMins;
+      _remainingSeconds = _selectedMinutes * 60;
+    });
+    FocusStorage.addSession(completedMins).then((stats) {
+      if (!mounted) return;
+      setState(() {
+        _todaySessions = stats.sessions;
+        _todayMinutes = stats.minutes;
+      });
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('🎉 Focus session complete (+${completedMins}m saved)!'),
+          backgroundColor: theme.primary,
+        ),
+      );
+    }
+  }
+
+  void _toggleTimer() {
     if (_isRunning) {
       _timer?.cancel();
+      if (_timerEndAt != null) {
+        final secsLeft = _timerEndAt!.difference(DateTime.now()).inSeconds;
+        _remainingSeconds = secsLeft > 0 ? secsLeft : 0;
+      }
+      _timerEndAt = null;
       setState(() => _isRunning = false);
     } else {
+      _timerEndAt = DateTime.now().add(Duration(seconds: _remainingSeconds));
       setState(() => _isRunning = true);
-      _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-        if (_remainingSeconds > 0) {
-          setState(() {
-            _remainingSeconds--;
-          });
-        } else {
-          _timer?.cancel();
-          final completedMins = _selectedMinutes;
-          setState(() {
-            _isRunning = false;
-            _todaySessions++;
-            _todayMinutes += completedMins;
-            _remainingSeconds = _selectedMinutes * 60;
-          });
-          FocusStorage.addSession(completedMins).then((stats) {
-            if (!mounted) return;
-            setState(() {
-              _todaySessions = stats.sessions;
-              _todayMinutes = stats.minutes;
-            });
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('🎉 Focus session completed! Great job.'),
-              backgroundColor: theme.primary,
-            ),
-          );
-        }
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        _syncTimerWithClock();
       });
     }
   }
 
   void _resetTimer() {
     _timer?.cancel();
+    _timerEndAt = null;
     setState(() {
       _isRunning = false;
       _remainingSeconds = _selectedMinutes * 60;

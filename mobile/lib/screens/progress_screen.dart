@@ -511,6 +511,37 @@ class _ProgressScreenState extends State<ProgressScreen>
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _snapshotStatTile(
+                                          'HABITS TODAY',
+                                          '${_habits.where((h) => h.done).length}/${_habits.length}',
+                                          theme.accent,
+                                          theme,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: _snapshotStatTile(
+                                          'STREAK',
+                                          '${_streak}d',
+                                          theme.accent,
+                                          theme,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: _snapshotStatTile(
+                                          'WEEK AVG',
+                                          '$_consistencyScore%',
+                                          theme.accent,
+                                          theme,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
                                   Text('TOTAL FOCUS TIME THIS WEEK',
                                       style: theme.overline),
                                   const SizedBox(height: 6),
@@ -742,6 +773,45 @@ class _ProgressScreenState extends State<ProgressScreen>
                       ),
                     ],
                   ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _snapshotStatTile(
+    String label,
+    String value,
+    Color color,
+    AppTheme theme,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+      decoration: BoxDecoration(
+        color: theme.surfaceHigh,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.hairline),
+      ),
+      child: Column(
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              style: theme.title.copyWith(
+                fontSize: 18,
+                color: color,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: theme.overline.copyWith(fontSize: 9.5),
+            ),
           ),
         ],
       ),
